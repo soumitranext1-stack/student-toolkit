@@ -207,13 +207,13 @@ function freshDefaultProfile(targetUid, isGuest){
     uid:targetUid,
     name:isGuest?('Guest '+targetUid.slice(-4)):'Player '+targetUid.slice(-4),
     bio:'',hobbies:'',gender:'',birthday:'',region:'India',moodTag:'',avatar:'av_b1',
-    frame:'none',banner:'bn-aurora',textStyle:'',msgStyle:'',entryEffect:'',title:'',unlockedTitles:[],
+    frame:'none',banner:'bn-aurora',posterUrl:'',textStyle:'',msgStyle:'',entryEffect:'',title:'',unlockedTitles:[],
     tags:[isGuest?'Guest Pass':'Newbie'],
     accountType:isGuest?'guest':'account',accountId:'',authProvider:isGuest?'anonymous':'google.com',
     coins:250,exp:0,charm:0,charmSent:0,giftWallet:{},
     vipTier:'',vipUntil:0,
     likesCount:0,likedBy:[],visitors:[],moments:[],
-    bonds:[],pendingProposals:[],
+    bonds:[],pendingProposals:[],coupleBlessings:0,
     bffState:typeof BffRules!=='undefined'?BffRules.createDefaultBffState():{extraSlots:[],coupleRings:[],equippedBondCardId:'prince_princess',unlockedBondCards:['boss_henchman','prince_princess'],equippedRoomTokenId:'wooden_house',unlockedRoomTokens:['wooden_house'],vibeNote:''},
     equippedRing:'',ownedRings:[],
     ownedRoom:null,
@@ -222,14 +222,18 @@ function freshDefaultProfile(targetUid, isGuest){
     streakClaimDay:'',streakDayIndex:0,dailyChestClaimedDay:'',
     spinFreeDay:'',spinTickets:0,activitySec:0,claimedChestsDay:{},
     dailyCoinsByDay:{},dailyFreeCoinsByDay:{},claimedByDay:{},friends:[],tempUnlocks:{},rankVerified:{},devGrants:{},done:{},bioStyle:'',
-    unreadFrom:{},activeDays:[today()],referredBy:'',referralRewardClaimed:false,
+    unreadFrom:{},activeDays:[today()],referredBy:'',referralRewardClaimed:false,customInviteCode:'',inviteCodes:[],
     lastLoginBonusDay:'',poemReqDay:'',usageSec:0,banned:false,resetAt:0,devStatsUpdatedAt:0,giftResetAt:0,lastRewardedLevel:1,
     activity:{type:'online',label:'Online',updatedAt:Date.now()},lastSeen:Date.now()
   };
 }
 
 const FREE_TAGS=['Guest Pass','Newbie'];
-const REF_PARAM=(new URLSearchParams(location.search).get('ref')||'').toUpperCase();
+const _CAPTURED_REF=typeof InviteRules!=='undefined'&&typeof InviteRules.captureAndPersistRefFromUrl==='function'
+  ? InviteRules.captureAndPersistRefFromUrl(location.search)
+  : {code:(new URLSearchParams(location.search).get('ref')||'').toUpperCase(),fromUrl:Boolean(new URLSearchParams(location.search).get('ref'))};
+const INITIAL_URL_REF=_CAPTURED_REF.fromUrl?_CAPTURED_REF.code:'';
+const REF_PARAM=_CAPTURED_REF.code||'';
 const FX_L=typeof FX_USER_LISTS!=='undefined'?FX_USER_LISTS:{};
 const USER_FRAMES=[['none','Plain'],['flame','Fire Ring'],['wings','Royal Wings'],['crown','Crown'],['star','Starlight'],['neon','Neon'],['ice','Frost'],['rainbow','Rainbow'],...(FX_L.frame||[])];
 const BANNERS=[['bn-aurora','Aurora'],['bn-crimson','Crimson'],['bn-galaxy','Galaxy'],['bn-solar','Solar'],['bn-emerald','Emerald'],['bn-midnight','Midnight'],['bn-rose','Rose'],['bn-ocean','Ocean'],['bn-sunrise','Sunrise'],['bn-candy','Candy'],...(FX_L.banner||[])];
@@ -262,9 +266,13 @@ function normalizeProfile(p,targetUid){
   o.pendingProposals=Array.isArray(o.pendingProposals)?o.pendingProposals.slice(-15):[];
   o.ownedRings=Array.isArray(o.ownedRings)?[...new Set(o.ownedRings.filter(Boolean))].slice(-64):[];
   o.equippedRing=typeof o.equippedRing==='string'?o.equippedRing:'';
+  o.posterUrl=typeof o.posterUrl==='string'&&(/^data:image\//i.test(o.posterUrl)||/^https:\/\//i.test(o.posterUrl))?o.posterUrl.slice(0,180000):'';
+  o.coupleBlessings=clampSafeInt(o.coupleBlessings||0,0,MAX_COINS);
   o.ownedRoom=(o.ownedRoom&&typeof o.ownedRoom==='object'&&!Array.isArray(o.ownedRoom)&&o.ownedRoom.unlocked)?{...o.ownedRoom,unlocked:true,isOwnedRoom:true,isAdvanced:true}:null;
   o.warnings=Array.isArray(o.warnings)?o.warnings.slice(-20):[];
   o.unlockedTitles=Array.isArray(o.unlockedTitles)?o.unlockedTitles:[];
+  o.customInviteCode=typeof InviteRules!=='undefined'?InviteRules.sanitizeRefCode(o.customInviteCode):String(o.customInviteCode||'').trim().toUpperCase().slice(0,24);
+  o.inviteCodes=Array.isArray(o.inviteCodes)?[...new Set(o.inviteCodes.map(c=>String(c||'').trim().toUpperCase()).filter(Boolean))].slice(-12):[];
   if(!o.activeDays.includes(today()))o.activeDays.push(today());
   o.activeDays=o.activeDays.slice(-60);
   o.dailyCoinsByDay=sanitizeDailyMap(o.dailyCoinsByDay);
@@ -520,12 +528,12 @@ function dbOp(fn, onErr){
 
 const base=()=>({
   uid,name:me.name,bio:me.bio,hobbies:me.hobbies,gender:me.gender||'',birthday:me.birthday||'',region:me.region||'India',moodTag:me.moodTag||'',
-  avatar:me.avatar,frame:me.frame,banner:me.banner,
+  avatar:me.avatar,frame:me.frame,banner:me.banner,posterUrl:me.posterUrl||'',
   textStyle:me.textStyle,msgStyle:me.msgStyle,bioStyle:me.bioStyle||'',entryEffect:me.entryEffect||'',
   title:me.title||'',unlockedTitles:me.unlockedTitles||[],
   vipTier:getActiveVipTier(me),vipUntil:Number(me.vipUntil||0),
   likesCount:Number(me.likesCount||0),likedBy:(me.likedBy||[]).slice(-200),visitors:(me.visitors||[]).slice(-20),moments:(me.moments||[]).slice(0,12),
-  bonds:(me.bonds||[]).slice(-10),pendingProposals:(me.pendingProposals||[]).slice(-15),
+  bonds:(me.bonds||[]).slice(-10),pendingProposals:(me.pendingProposals||[]).slice(-15),coupleBlessings:Number(me.coupleBlessings||0),
   bffState:me.bffState||(typeof BffRules!=='undefined'?BffRules.createDefaultBffState():{}),
   equippedRing:me.equippedRing||'',ownedRings:(me.ownedRings||[]).slice(-64),
   ownedRoom:me.ownedRoom&&me.ownedRoom.unlocked?me.ownedRoom:null,
@@ -1107,33 +1115,128 @@ function devSetBan(targetUid, durationHours, reason){
   toast(hrs>0?`Temporary ban applied (${formatCountdownMs(hrs*3600000)})`:'Permanent ban applied');
 }
 
-function getInviteCode(){return me.accountType==='account'?'REF_'+uid.replace(/[^A-Z0-9]/gi,'').slice(-8).toUpperCase():''}
+function getPendingRefCode(){
+  if(typeof InviteRules!=='undefined'&&typeof InviteRules.readSavedRef==='function'){
+    return InviteRules.readSavedRef()||REF_PARAM||'';
+  }
+  return REF_PARAM||'';
+}
+
+function savePendingRefCode(code){
+  if(typeof InviteRules!=='undefined'&&typeof InviteRules.savePendingRef==='function'){
+    return InviteRules.savePendingRef(code);
+  }
+  return String(code||'').trim().toUpperCase();
+}
+
+function copyTextReliable(text, okMsg){
+  const val=String(text||'');
+  if(!val)return Promise.resolve(false);
+  const done=()=>{if(okMsg)toast(okMsg);return true;};
+  if(navigator.clipboard&&typeof navigator.clipboard.writeText==='function'){
+    return navigator.clipboard.writeText(val).then(done).catch(()=>fallbackCopyText(val,okMsg));
+  }
+  return Promise.resolve(fallbackCopyText(val,okMsg));
+}
+
+function fallbackCopyText(val, okMsg){
+  try{
+    const ta=document.createElement('textarea');
+    ta.value=val;
+    ta.setAttribute('readonly','');
+    ta.style.position='fixed';
+    ta.style.opacity='0';
+    ta.style.pointerEvents='none';
+    document.body.appendChild(ta);
+    ta.select();
+    const ok=document.execCommand&&document.execCommand('copy');
+    ta.remove();
+    if(ok){if(okMsg)toast(okMsg);return true;}
+  }catch{}
+  if(okMsg)toast(val);
+  return false;
+}
+
+function getInviteCode(){
+  return me.accountType==='account'?'REF_'+uid.replace(/[^A-Z0-9]/gi,'').slice(-8).toUpperCase():'';
+}
+
+function getAllMyInviteCodes(){
+  const list=[];
+  const defCode=getInviteCode();
+  if(defCode)list.push(defCode);
+  if(me.customInviteCode)list.push(String(me.customInviteCode).toUpperCase());
+  if(Array.isArray(me.inviteCodes)){
+    me.inviteCodes.forEach(c=>{const s=String(c||'').trim().toUpperCase();if(s)list.push(s);});
+  }
+  return [...new Set(list)];
+}
+
+function getActiveInviteCode(){
+  if(me.customInviteCode)return String(me.customInviteCode).toUpperCase();
+  const defCode=getInviteCode();
+  if(defCode)return defCode;
+  const fresh=typeof InviteRules!=='undefined'
+    ? InviteRules.generateNewInviteCode('')
+    : ('SG'+uid.replace(/[^A-Z0-9]/gi,'').slice(-6).toUpperCase());
+  me.customInviteCode=fresh;
+  me.inviteCodes=[...new Set([...(Array.isArray(me.inviteCodes)?me.inviteCodes:[]),fresh])].slice(-12);
+  saveMe();
+  return fresh;
+}
+
+function rotateActiveInviteCode(){
+  const prev=getActiveInviteCode();
+  const next=typeof InviteRules!=='undefined'
+    ? InviteRules.generateNewInviteCode(prev)
+    : ('SG'+Math.random().toString(36).slice(2,8).toUpperCase());
+  me.customInviteCode=next;
+  me.inviteCodes=[...new Set([...(Array.isArray(me.inviteCodes)?me.inviteCodes:[]),prev,next].filter(Boolean))].slice(-12);
+  saveMe();
+  if(typeof patchUser==='function')patchUser(uid,{customInviteCode:me.customInviteCode,inviteCodes:me.inviteCodes});
+  dbOp(()=>F.setDoc(userRef(uid),{customInviteCode:me.customInviteCode,inviteCodes:me.inviteCodes},{merge:true}));
+  return next;
+}
+
+function applyPendingRefToMe(opts){
+  const o=opts||{};
+  const pending=getPendingRefCode();
+  if(!pending||!me)return false;
+  const check=typeof InviteRules!=='undefined'&&typeof InviteRules.shouldApplyRefToProfile==='function'
+    ? InviteRules.shouldApplyRefToProfile(me,pending,getAllMyInviteCodes())
+    : {apply:!me.referredBy,code:pending};
+  if(!check.apply||!check.code)return false;
+  me.referredBy=check.code;
+  saveMe();
+  if(!o.skipSync){
+    if(typeof patchUser==='function')patchUser(uid,{referredBy:me.referredBy});
+    dbOp(()=>F.setDoc(userRef(uid),{referredBy:me.referredBy},{merge:true}));
+  }
+  if(!o.silent)toast('Invite code applied: '+check.code);
+  return true;
+}
+
 function buildReferralSharePayload(customCode){
-  const code=String(customCode||getInviteCode()||'').trim().toUpperCase();
-  const cleanBase=location.href.split('#')[0].split('?')[0];
-  const link=code?`${cleanBase}?ref=${encodeURIComponent(code)}`:cleanBase;
-  const sender=(me.name||'').trim();
-  const intro=sender&&!/^guest /i.test(sender)
-    ? `Join ${sender} on *Study Game* — study tools, live quizzes, daily leaderboard & gift drops!`
-    : `Join *Study Game* — study tools, live quizzes, daily leaderboard & gift drops!`;
-  const text=[
-    intro,
-    '',
-    `Invite Code: *${code}*`,
-    `Bonus: Stay active 3 days to unlock +50 bonus coins`,
-    `Play now: ${link}`
-  ].join('\n');
+  const code=customCode!==undefined
+    ? String(customCode||'').trim().toUpperCase()
+    : getActiveInviteCode();
+  if(typeof InviteRules!=='undefined'&&typeof InviteRules.buildInviteMessage==='function'){
+    return InviteRules.buildInviteMessage({code,senderName:me&&me.name});
+  }
+  const base='https://soumitranext1-stack.github.io/student-toolkit/index.html';
+  const link=code?`${base}?ref=${encodeURIComponent(code)}`:base;
+  const text=`Play Study Game with me ⚡🎮\n🎙️ Voice Party Rooms, Ludo, Jackaroo, 8-Ball & Student Tools!\n${code?`🎁 Invite Code: ${code}\n`:''}👉 Join & Install: ${link}`;
   return {
     code,
     link,
     text,
     whatsappUrl:`https://wa.me/?text=${encodeURIComponent(text)}`,
-    telegramUrl:`https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(intro+'\nInvite Code: '+code+' (+50 bonus coins after 3 active days)')}`
+    telegramUrl:`https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent('Play Study Game with me ⚡🎮')}`
   };
 }
-function shareInvite(mode){
-  const code=getInviteCode();if(!code)return toast('Sign in with Google for your invite code');
-  const p=buildReferralSharePayload(code);
+
+function shareInvite(mode, customCode){
+  const p=buildReferralSharePayload(customCode!==undefined?customCode:getActiveInviteCode());
   if(typeof playSfx==='function')playSfx('click');
   if(mode==='whatsapp'){
     const a=document.createElement('a');a.href=p.whatsappUrl;a.target='_blank';a.rel='noopener noreferrer';a.click();
@@ -1144,64 +1247,288 @@ function shareInvite(mode){
     return;
   }
   if(mode==='copy_code'){
-    navigator.clipboard?.writeText(p.code).then(()=>toast('Invite code copied: '+p.code),()=>toast(p.code));
+    copyTextReliable(p.code,'Invite code copied: '+p.code);
+    return;
+  }
+  if(mode==='copy_link'){
+    copyTextReliable(p.link,'Invite link copied!');
     return;
   }
   if(mode==='copy_card'){
-    navigator.clipboard?.writeText(p.text).then(()=>toast('Invite message copied! Ready to paste in WhatsApp/Telegram'),()=>toast(p.link));
+    copyTextReliable(p.text,'Invite copied! Ready to share ⚡');
     return;
   }
-  /* Pass ONLY title + text (no separate url field) so WhatsApp/Android never duplicates the link */
   if(navigator.share){
-    navigator.share({title:'Study Game — Invite & Earn',text:p.text}).catch(()=>{});
+    navigator.share({title:'Study Game ⚡🎮',text:p.text}).catch(()=>{});
   }else{
-    navigator.clipboard?.writeText(p.text).then(()=>toast('Invite card copied!'),()=>toast(p.link));
+    copyTextReliable(p.text,'Invite copied! Ready to share ⚡');
   }
 }
+
 function openReferShareModal(){
-  const code=getInviteCode();
-  if(!code)return toast('Sign in with Google to unlock your Invite Card');
-  const p=buildReferralSharePayload(code);
+  let currentCode=getActiveInviteCode();
+  const buildView=(code)=>{
+    const p=buildReferralSharePayload(code);
+    const qrSrc=typeof InviteRules!=='undefined'&&typeof InviteRules.buildQrDataUrl==='function'
+      ? InviteRules.buildQrDataUrl(p.link,{sizePx:176,quietZone:4})
+      : '';
+    return {p,qrSrc};
+  };
+  let view=buildView(currentCode);
   const days=Math.min(3,new Set(me.activeDays||[]).size);
-  const m=modal('Refer & Earn Card',`
-    <div class="ref-card-preview">
-      <div class="ref-card-head">
+  const isGoogle=me.accountType==='account';
+
+  const m=modal('Share & Invite',`
+    <div class="sg-inv-card">
+      <div class="sg-inv-top">
+        <div class="sg-inv-qr-wrap">
+          <img id="refQrImg" class="sg-inv-qr-img" src="${view.qrSrc}" alt="Scan QR to open Study Game" width="156" height="156">
+        </div>
+        <div class="sg-inv-info">
+          <div class="sg-inv-kicker">Scan or Share Link</div>
+          <div class="sg-inv-code-row">
+            <b id="refCodeVal" class="sg-inv-code">${esc(view.p.code)}</b>
+            <button type="button" class="btn ghost sm sg-inv-new-btn" id="refNewCodeBtn">New Code</button>
+          </div>
+          <div class="sg-inv-url" id="refLinkVal" title="${esc(view.p.link)}">${esc(view.p.link)}</div>
+          <div class="sg-inv-meta">${isGoogle?`Active streak: <b>${days}/3 days</b> · +50 🪙 friend bonus`:`Scan opens Install &amp; Chrome guide · Sign in with Google for +50 🪙 bonus`}</div>
+        </div>
+      </div>
+
+      <div class="sg-inv-msg" id="refPreviewTxt">${esc(view.p.text).replace(/\n/g,'<br>')}</div>
+
+      <div class="sg-inv-primary-row">
+        <button type="button" class="btn sg-inv-copy-btn" id="refCopyInviteBtn">Copy Invite</button>
+        <button type="button" class="btn ghost" id="refCopyLinkBtn">Copy Link</button>
+      </div>
+
+      <div class="sg-inv-quick-row">
+        <a class="btn ref-wa-btn sm" href="${esc(view.p.whatsappUrl)}" target="_blank" rel="noopener noreferrer" id="refWaBtn">WhatsApp</a>
+        <a class="btn ref-tg-btn sm" href="${esc(view.p.telegramUrl)}" target="_blank" rel="noopener noreferrer" id="refTgBtn">Telegram</a>
+        <button type="button" class="btn ghost sm" id="refNativeBtn">Share</button>
+      </div>
+    </div>
+  `,'ref-modal-sheet sg-inv-sheet');
+
+  const syncModalContent=(code)=>{
+    view=buildView(code);
+    const qrEl=$('#refQrImg',m);
+    const codeEl=$('#refCodeVal',m);
+    const linkEl=$('#refLinkVal',m);
+    const msgEl=$('#refPreviewTxt',m);
+    const waEl=$('#refWaBtn',m);
+    const tgEl=$('#refTgBtn',m);
+    if(qrEl&&view.qrSrc)qrEl.src=view.qrSrc;
+    if(codeEl)codeEl.textContent=view.p.code;
+    if(linkEl){linkEl.textContent=view.p.link;linkEl.title=view.p.link;}
+    if(msgEl)msgEl.innerHTML=esc(view.p.text).replace(/\n/g,'<br>');
+    if(waEl)waEl.href=view.p.whatsappUrl;
+    if(tgEl)tgEl.href=view.p.telegramUrl;
+  };
+
+  $('#refCopyInviteBtn',m).onclick=()=>{
+    const btn=$('#refCopyInviteBtn',m);
+    shareInvite('copy_card',currentCode);
+    if(btn){
+      btn.textContent='Copied ✅';
+      clearTimeout(btn._t);
+      btn._t=setTimeout(()=>{btn.textContent='Copy Invite';},1600);
+    }
+  };
+  $('#refCopyLinkBtn',m).onclick=()=>{
+    const btn=$('#refCopyLinkBtn',m);
+    shareInvite('copy_link',currentCode);
+    if(btn){
+      btn.textContent='Copied ✅';
+      clearTimeout(btn._t);
+      btn._t=setTimeout(()=>{btn.textContent='Copy Link';},1600);
+    }
+  };
+  $('#refNewCodeBtn',m).onclick=()=>{
+    if(typeof playSfx==='function')playSfx('click');
+    currentCode=rotateActiveInviteCode();
+    syncModalContent(currentCode);
+    toast('New invite code ready: '+currentCode);
+  };
+  $('#refNativeBtn',m).onclick=()=>shareInvite('native',currentCode);
+  $('#refWaBtn',m).onclick=()=>{if(typeof playSfx==='function')playSfx('click')};
+  $('#refTgBtn',m).onclick=()=>{if(typeof playSfx==='function')playSfx('click')};
+}
+
+function openInviteLandingModal(refCode, opts){
+  const o=opts||{};
+  const cleanCode=savePendingRefCode(refCode||getPendingRefCode())||'';
+  const dismissedKey=typeof InviteRules!=='undefined'
+    ? InviteRules.DISMISSED_LANDING_PREFIX+(cleanCode||'BASE')
+    : ('sg_invite_landed_'+(cleanCode||'BASE'));
+  const markDismissed=()=>{try{sessionStorage.setItem(dismissedKey,'1');}catch{}};
+
+  const getPwaEnv=()=>{
+    if(typeof window.PWA!=='undefined'&&typeof window.PWA.getInstallState==='function'){
+      const st=window.PWA.getInstallState();
+      return {isStandalone:st.installed,isInstallable:st.installable};
+    }
+    return {isStandalone:false,isInstallable:false};
+  };
+
+  const resolveState=()=>{
+    const env=getPwaEnv();
+    return typeof InviteRules!=='undefined'&&typeof InviteRules.detectInstallLandingState==='function'
+      ? InviteRules.detectInstallLandingState(env)
+      : {mode:env.isStandalone?'installed':(env.isInstallable?'prompt':'guide'),buttonLabel:env.isStandalone?'App Installed ✅':'Download / Install App',helperText:'Add to Home Screen for instant launch.',guideSteps:['Open browser menu (⋮).','Tap Install app or Add to Home screen.'],isInAppBrowser:false};
+  };
+
+  const chromeTarget=typeof InviteRules!=='undefined'&&typeof InviteRules.buildOpenInChromeTarget==='function'
+    ? InviteRules.buildOpenInChromeTarget(cleanCode)
+    : {canonicalUrl:`https://soumitranext1-stack.github.io/student-toolkit/index.html${cleanCode?'?ref='+encodeURIComponent(cleanCode):''}`,href:`https://soumitranext1-stack.github.io/student-toolkit/index.html${cleanCode?'?ref='+encodeURIComponent(cleanCode):''}`,usesAndroidIntent:false,openInNewTab:true};
+
+  const initSt=resolveState();
+  const signedInGoogle=me&&me.accountType==='account';
+  let guideOpen=false;
+
+  const m=modal('Welcome to Study Game',`
+    <div class="sg-land-wrap" data-testid="invite-landing-modal">
+      <div class="sg-land-hero">
         <span class="brand-mark" aria-hidden="true">
-          <svg viewBox="0 0 64 64" width="32" height="32" fill="none">
+          <svg viewBox="0 0 64 64" width="34" height="34" fill="none">
             <rect x="4" y="4" width="56" height="56" rx="16" fill="url(#hdrSgBg)"/>
             <path d="M16 40V25c0-1.5 1.4-2.6 2.9-2.1 4.7 1.5 9.2 3.4 13.1 6.1 3.9-2.7 8.4-4.6 13.1-6.1 1.5-.5 2.9.6 2.9 2.1v15c0 1.4-1.3 2.4-2.6 2-4.6-1.3-9.1-1-13.4 1.5-4.3-2.5-8.8-2.8-13.4-1.5-1.3.4-2.6-.6-2.6-2z" fill="#ffffff"/>
             <path d="M32 29v14.5" stroke="#4f6ef7" stroke-width="2.4" stroke-linecap="round"/>
             <path d="M32 10.5l2.5 5.4 5.9.7-4.4 4 1.2 5.8-5.2-2.9-5.2 2.9 1.2-5.8-4.4-4 5.9-.7 2.5-5.4z" fill="#ffd36b"/>
           </svg>
         </span>
-        <div>
-          <div class="ref-card-brand">Study Game</div>
-          <small>Study tools · Live Multiplayer · Gift Wall</small>
+        <div class="sg-land-hero-txt">
+          <b>You&rsquo;re invited to Study Game ⚡🎮</b>
+          <small>${cleanCode?`Invite code <b class="sg-land-ref-code" id="landRefCode">${esc(cleanCode)}</b> saved safely for login`:'Install the app or open in Chrome for smooth login.'}</small>
         </div>
-        <span class="ref-bonus-tag">+50 🪙</span>
       </div>
-      <div class="ref-code-strip">
-        <div><small>Your Invite Code</small><b id="refCodeVal">${esc(p.code)}</b></div>
-        <button type="button" class="btn ghost sm" id="refCopyCodeBtn">Copy Code</button>
+
+      ${initSt.isInAppBrowser?`<div class="sg-land-tip">In-app browser detected — tap <b>Open in Chrome</b> below for fastest Google Sign-In &amp; app install.</div>`:''}
+
+      <div class="sg-land-sec">
+        <button type="button" class="btn full sg-land-install-btn ${initSt.mode==='installed'?'is-installed':''}" id="landInstallBtn" ${initSt.mode==='installed'?'disabled':''}>
+          <span id="landInstallLbl">${esc(initSt.buttonLabel)}</span>
+        </button>
+        <div class="sg-land-helper" id="landInstallHelper">${esc(initSt.helperText)}</div>
+        <div class="sg-land-guide" id="landGuideBox" hidden>
+          <div class="sg-land-guide-title">Add to Home Screen Guide</div>
+          <ol id="landGuideList">${(initSt.guideSteps||[]).map(s=>`<li>${esc(s)}</li>`).join('')}</ol>
+        </div>
       </div>
-      <div class="ref-msg-box" id="refPreviewTxt">${esc(p.text).replace(/\n/g,'<br>')}</div>
-      <div class="ref-meta-foot">Your active streak: <b>${days}/3 days</b> · Friend stays active 3 days → you earn +50 coins</div>
+
+      <div class="sg-land-chrome-row">
+        <a class="btn ghost sg-land-chrome-btn" id="landChromeBtn" href="${esc(chromeTarget.href)}" ${chromeTarget.openInNewTab?'target="_blank" rel="noopener noreferrer"':''}>
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.5"/><path d="M12 8.5h8.2M8.9 13.7L4.8 6.6M15.1 13.7l-4.1 7.1"/></svg>
+          Open in Chrome
+        </a>
+        <button type="button" class="btn ghost sg-land-copylink-btn" id="landCopyLinkBtn">Copy Link</button>
+      </div>
+
+      <div class="sg-land-divider"><span>Then enter the arena</span></div>
+
+      <div class="sg-land-login-row">
+        ${signedInGoogle?`
+          <button type="button" class="btn ok full" id="landEnterBtn">Enter Study Game</button>
+        `:`
+          <button type="button" class="btn google-btn full" id="landGoogleBtn">
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+              <path fill="#EA4335" d="M12 10.2v3.9h5.5c-.2 1.3-1.5 3.9-5.5 3.9-3.3 0-6-2.7-6-6s2.7-6 6-6c1.9 0 3.1.8 3.9 1.5l2.6-2.5C16.9 3.5 14.7 2.5 12 2.5 6.8 2.5 2.5 6.8 2.5 12S6.8 21.5 12 21.5c6.9 0 9.1-4.8 9.1-7.3 0-.5-.1-.9-.1-1.3H12z"/>
+            </svg>
+            Continue with Google
+          </button>
+          <button type="button" class="btn ghost full" id="landGuestBtn">Continue as Guest</button>
+        `}
+      </div>
     </div>
-    <div class="ref-share-grid">
-      <a class="btn ref-wa-btn" href="${esc(p.whatsappUrl)}" target="_blank" rel="noopener noreferrer" id="refWaBtn">WhatsApp</a>
-      <a class="btn ref-tg-btn" href="${esc(p.telegramUrl)}" target="_blank" rel="noopener noreferrer" id="refTgBtn">Telegram</a>
-    </div>
-    <div class="row" style="margin-top:8px">
-      <button type="button" class="btn ghost" style="flex:1" id="refCopyAllBtn">Copy Message</button>
-      <button type="button" class="btn" style="flex:1" id="refNativeBtn">Share Now</button>
-    </div>
-  `,'ref-modal-sheet');
-  $('#refCopyCodeBtn',m).onclick=()=>shareInvite('copy_code');
-  $('#refCopyAllBtn',m).onclick=()=>shareInvite('copy_card');
-  $('#refNativeBtn',m).onclick=()=>shareInvite();
-  $('#refWaBtn',m).onclick=()=>{if(typeof playSfx==='function')playSfx('click')};
-  $('#refTgBtn',m).onclick=()=>{if(typeof playSfx==='function')playSfx('click')};
+  `,'ref-modal-sheet sg-land-sheet');
+
+  const syncInstallSection=()=>{
+    const st=resolveState();
+    const btn=$('#landInstallBtn',m);
+    const lbl=$('#landInstallLbl',m);
+    const helper=$('#landInstallHelper',m);
+    const guideBox=$('#landGuideBox',m);
+    const guideList=$('#landGuideList',m);
+    if(btn){
+      btn.disabled=st.mode==='installed';
+      btn.classList.toggle('is-installed',st.mode==='installed');
+    }
+    if(lbl)lbl.textContent=st.buttonLabel;
+    if(helper)helper.textContent=st.helperText;
+    if(guideList&&st.guideSteps&&st.guideSteps.length){
+      guideList.innerHTML=st.guideSteps.map(s=>`<li>${esc(s)}</li>`).join('');
+    }
+    if(guideBox){
+      guideBox.hidden=!(guideOpen&&st.mode==='guide');
+    }
+  };
+
+  let unsubPwa=null;
+  if(typeof window.PWA!=='undefined'&&typeof window.PWA.onStateChange==='function'){
+    unsubPwa=window.PWA.onStateChange(()=>{syncInstallSection();});
+  }
+
+  const finishEntry=()=>{
+    markDismissed();
+    if(cleanCode)applyPendingRefToMe({silent:false});
+    m.close();
+    if(typeof o.onContinue==='function')o.onContinue();
+  };
+
+  $('#landInstallBtn',m).onclick=async()=>{
+    const st=resolveState();
+    if(st.mode==='installed')return;
+    if(st.mode==='prompt'&&typeof window.PWA!=='undefined'&&typeof window.PWA.triggerInstall==='function'){
+      const ok=await window.PWA.triggerInstall();
+      syncInstallSection();
+      if(ok)toast('Study Game installed ✅');
+      return;
+    }
+    guideOpen=!guideOpen;
+    syncInstallSection();
+  };
+
+  $('#landCopyLinkBtn',m).onclick=()=>{
+    const btn=$('#landCopyLinkBtn',m);
+    copyTextReliable(chromeTarget.canonicalUrl,'Chrome link copied!');
+    if(btn){
+      btn.textContent='Copied ✅';
+      clearTimeout(btn._t);
+      btn._t=setTimeout(()=>{btn.textContent='Copy Link';},1600);
+    }
+  };
+
+  if($('#landEnterBtn',m)){
+    $('#landEnterBtn',m).onclick=finishEntry;
+  }
+
+  if($('#landGuestBtn',m)){
+    $('#landGuestBtn',m).onclick=finishEntry;
+  }
+
+  if($('#landGoogleBtn',m)){
+    $('#landGoogleBtn',m).onclick=async()=>{
+      if(cleanCode)savePendingRefCode(cleanCode);
+      const btn=$('#landGoogleBtn',m);
+      if(typeof signInWithGoogleReliable==='function'){
+        const ok=await signInWithGoogleReliable(btn);
+        if(ok){
+          finishEntry();
+        }
+        return;
+      }
+      toast('Connecting to Google Sign-In…');
+    };
+  }
+
+  m.onclose=()=>{
+    markDismissed();
+    if(typeof unsubPwa==='function'){try{unsubPwa();}catch{}}
+  };
+  return m;
 }
+window.openReferShareModal=openReferShareModal;
+window.openInviteLandingModal=openInviteLandingModal;
 
 function syncDevInboxToCloud(tid,obj){ls.set('sg_dev_inbox',devInbox);dbOp(()=>F.setDoc(F.doc(db,'dev_inbox',tid),obj,{merge:true}))}
 
@@ -1359,7 +1686,29 @@ window.getRealOnlineUsers=getRealOnlineUsers;
 
 function getUserLiveActivity(u){
   if(!u||isGuestUser(u)){
-    return {isOnline:false,type:'offline',label:'Offline',shortLabel:'Offline',badgeCls:'off',canSpectate:false};
+    return {isOnline:false,type:'offline',status:'offline',label:'Offline',shortLabel:'Offline',badgeCls:'off',canSpectate:false,actionType:null,actionLabel:''};
+  }
+  const roomsList=typeof partyRooms!=='undefined'&&Array.isArray(partyRooms)?partyRooms:[];
+  if(typeof CoupleHomeRules!=='undefined'&&typeof CoupleHomeRules.resolveLiveFriendPresence==='function'){
+    const p=CoupleHomeRules.resolveLiveFriendPresence(u,roomsList,Date.now());
+    if(p.status==='vr'){
+      return {
+        isOnline:true,type:'party',status:'vr',label:'In VR',shortLabel:'In VR',subLabel:p.subLabel,
+        badgeCls:'party',roomId:p.roomId,roomCode:p.roomCode,gameName:p.gameName||'Voice Room',
+        canSpectate:Boolean(p.roomId),actionType:p.actionType,actionLabel:p.actionLabel
+      };
+    }
+    if(p.status==='game'){
+      return {
+        isOnline:true,type:'playing',status:'game',label:`In Game · ${p.subLabel||p.gameName}`,shortLabel:'In Game',subLabel:p.subLabel||p.gameName,
+        badgeCls:'playing',gameId:p.gameId||'ludo',gameName:p.gameName||'Game',roomCode:p.roomCode,roomId:p.roomId,
+        mode:String((u.activity&&u.activity.mode)||''),canSpectate:true,actionType:'live_watch',actionLabel:'Live Watch'
+      };
+    }
+    if(p.status==='online'){
+      return {isOnline:true,type:'online',status:'online',label:'Online',shortLabel:'Online',badgeCls:'on',canSpectate:false,actionType:null,actionLabel:''};
+    }
+    return {isOnline:false,type:'offline',status:'offline',label:'Offline',shortLabel:'Offline',badgeCls:'off',canSpectate:false,actionType:null,actionLabel:''};
   }
   const on=isUserOnline(u);
   const act=u.activity&&typeof u.activity==='object'?u.activity:null;
@@ -1369,36 +1718,22 @@ function getUserLiveActivity(u){
     const gLabel=act.gameName||gMap[act.gameId]||'Game';
     const cleanG=gLabel.replace(/\s+(Royal|Garden)$/i,'');
     return {
-      isOnline:true,
-      type:'playing',
-      label:`Playing ${cleanG}`,
-      shortLabel:`Playing ${cleanG}`,
-      badgeCls:'playing',
-      gameId:String(act.gameId||'ludo'),
-      gameName:gLabel,
-      roomCode:String(act.roomCode||''),
-      roomId:String(act.roomId||''),
-      mode:String(act.mode||''),
-      canSpectate:true
+      isOnline:true,type:'playing',status:'game',label:`In Game · ${cleanG}`,shortLabel:'In Game',subLabel:cleanG,
+      badgeCls:'playing',gameId:String(act.gameId||'ludo'),gameName:gLabel,roomCode:String(act.roomCode||''),roomId:String(act.roomId||''),
+      mode:String(act.mode||''),canSpectate:true,actionType:'live_watch',actionLabel:'Live Watch'
     };
   }
   if(on && act && fresh && act.type==='party'){
     return {
-      isOnline:true,
-      type:'party',
-      label:'In Voice Room',
-      shortLabel:'In Voice Room',
-      badgeCls:'party',
-      roomId:String(act.roomId||''),
-      roomCode:String(act.roomCode||''),
-      gameName:act.gameName||'Voice Room',
-      canSpectate:Boolean(act.roomId)
+      isOnline:true,type:'party',status:'vr',label:'In VR',shortLabel:'In VR',subLabel:act.roomTitle||act.gameName||'Voice Room',
+      badgeCls:'party',roomId:String(act.roomId||''),roomCode:String(act.roomCode||''),gameName:act.gameName||'Voice Room',
+      canSpectate:Boolean(act.roomId),actionType:act.roomId?'enter_vr':null,actionLabel:act.roomId?'Enter':''
     };
   }
   if(on){
-    return {isOnline:true,type:'online',label:'Online',shortLabel:'Online',badgeCls:'on',canSpectate:false};
+    return {isOnline:true,type:'online',status:'online',label:'Online',shortLabel:'Online',badgeCls:'on',canSpectate:false,actionType:null,actionLabel:''};
   }
-  return {isOnline:false,type:'offline',label:'Offline',shortLabel:'Offline',badgeCls:'off',canSpectate:false};
+  return {isOnline:false,type:'offline',status:'offline',label:'Offline',shortLabel:'Offline',badgeCls:'off',canSpectate:false,actionType:null,actionLabel:''};
 }
 window.getUserLiveActivity=getUserLiveActivity;
 
@@ -1970,8 +2305,13 @@ function openPublicProfile(targetUid){
     </section>
   `:'';
 
+  const pubPosterUrl=String(u.posterUrl||'').trim();
+  const pubPosterStyle=pubPosterUrl?`style="background-image:linear-gradient(180deg,rgba(8,14,32,.28) 0%,rgba(8,14,32,.84) 100%),url('${esc(pubPosterUrl)}');background-size:cover;background-position:center"`:'';
+  const pubCornerCpHtml=typeof renderCornerCpPartnerBadgeHtml==='function'?renderCornerCpPartnerBadgeHtml(u,self):'';
+
   const m=modal('Profile',`
-    <div class="wp-prof-cover bn-box pf-hero-v2 ${esc(u.banner||'bn-aurora')}">
+    <div class="wp-prof-cover bn-box pf-hero-v2 ${pubPosterUrl?'has-custom-poster':''} ${esc(u.banner||'bn-aurora')}" ${pubPosterStyle} data-testid="pub-profile-hero">
+      ${pubCornerCpHtml?`<div class="pf-corner-cp-anchor pub">${pubCornerCpHtml}</div>`:''}
       <div class="wp-prof-top pf-hero-main">
         <div class="sg-av-presence-wrap pf-hero-av-slot">
           ${av(u,78)}
@@ -2052,6 +2392,12 @@ function openPublicProfile(targetUid){
   `,'pub-prof-sheet');
 
   if($('#pfCopyId',m))$('#pfCopyId',m).onclick=()=>copyTextClean(u.uid,'UID');
+  $$('[data-open-couple-home]',m).forEach(el=>{
+    el.onclick=e=>{
+      e.stopPropagation();
+      if(typeof openCoupleHomeModal==='function')openCoupleHomeModal(u);
+    };
+  });
   $$('[data-open-bonds]',m).forEach(el=>{
     el.onclick=()=>{if(typeof openBondsShowcaseModal==='function')openBondsShowcaseModal(u)};
   });
@@ -2190,6 +2536,9 @@ function openPublicProfile(targetUid){
   }
   if($('#pfAdd',m))$('#pfAdd',m).onclick=()=>{toggleFriend(u.uid);m.close();openPublicProfile(u.uid)};
   if($('#pfMsg',m))$('#pfMsg',m).onclick=()=>{
+    if(typeof activePartyRoomId!=='undefined'&&activePartyRoomId&&typeof minimizePartyRoom==='function'){
+      minimizePartyRoom({silent:true});
+    }
     if(!chats[u.uid])chats[u.uid]={id:u.uid,name:u.name||'Player',uid:u.uid,messages:[]};
     saveChats();m.close();showTab('chat');openThread(u.uid);
   };
@@ -2199,10 +2548,18 @@ function openPublicProfile(targetUid){
     }
   };
   if($('#pfLike',m))$('#pfLike',m).onclick=()=>{toggleProfileLike(u.uid);m.close();openPublicProfile(u.uid)};
-  const onSpec=()=>{m.close();spectateUserMatch(u);};
+  const onSpec=()=>{
+    if(typeof activePartyRoomId!=='undefined'&&activePartyRoomId&&typeof minimizePartyRoom==='function'){
+      minimizePartyRoom({silent:true});
+    }
+    m.close();spectateUserMatch(u);
+  };
   if($('#pfSpectate',m))$('#pfSpectate',m).onclick=onSpec;
   if($('#pfSpectateTop',m))$('#pfSpectateTop',m).onclick=onSpec;
   if($('#pfChallenge',m))$('#pfChallenge',m).onclick=()=>{
+    if(typeof activePartyRoomId!=='undefined'&&activePartyRoomId&&typeof minimizePartyRoom==='function'){
+      minimizePartyRoom({silent:true});
+    }
     m.close();
     if(typeof openRivalChallenge==='function')openRivalChallenge(u.uid);
     else{showTab('games');toast('Select an Arena game to challenge '+(u.name||'Player'));}
@@ -2557,7 +2914,14 @@ function showTab(tab,opts){
   const info=typeof appViewLifecycle.switchTab==='function'
     ? appViewLifecycle.switchTab(activeAppTab)
     : {shouldRender:true};
-  if(info.shouldRender){
+  if(activeAppTab==='chat'){
+    // Always live-refresh Message presence whenever opening or returning to the Message tab!
+    if(typeof refreshChatPresenceLive==='function'){
+      refreshChatPresenceLive({forceRender:true});
+    }else{
+      renderTabView('chat');
+    }
+  }else if(info.shouldRender){
     renderTabView(activeAppTab);
   }
   if(!o.fromBack&&activeAppTab!=='tools')pushBackGuardState('tab:'+activeAppTab);

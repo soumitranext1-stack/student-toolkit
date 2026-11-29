@@ -24,6 +24,7 @@ function switchToIdentity(nextUid,nextProfileObj,opts){
   stats={calc_open:0,pdf_open:0,tool_open:0,profile_save:0,games_played:0,store_buy:0,ad_watch:0,gifts_sent:0,party_join:0,...ls.get('sg_stats_'+uid,{})};
   chats=ls.get('sg_chats_'+uid,{});ensureDevChat();
   saveMe();saveStats();applyDevUI();checkBan();checkDailyLoginBonus();
+  if(typeof applyPendingRefToMe==='function')applyPendingRefToMe({silent:true,skipSync:true});
   if(typeof checkPendingWarnings==='function')checkPendingWarnings();
   if(typeof checkPendingProposals==='function')checkPendingProposals();
   dbOp(()=>F.setDoc(userRef(uid),{...base(),createdAt:Date.now()},{merge:true}));
@@ -33,6 +34,7 @@ function switchToIdentity(nextUid,nextProfileObj,opts){
 
 function openAuthModal(){
   const signedInGoogle=me.accountType==='account';
+  const savedRef=me.referredBy||(typeof getPendingRefCode==='function'?getPendingRefCode():REF_PARAM)||'';
   const m=modal('Google Account',`
     <div class="auth-status-card">
       <div class="auth-status-label">${signedInGoogle?'Signed in with Google':'Guest Session'}</div>
@@ -41,7 +43,7 @@ function openAuthModal(){
     </div>
     ${!signedInGoogle?`
       <label for="auRef">Invite Code (optional)</label>
-      <input id="auRef" type="text" placeholder="REF_..." value="${esc(me.referredBy||REF_PARAM)}" autocomplete="off">
+      <input id="auRef" type="text" placeholder="SG... or REF_..." value="${esc(savedRef)}" autocomplete="off">
       <button type="button" class="btn google-btn full" id="auGoogle">
         <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
           <path fill="#EA4335" d="M12 10.2v3.9h5.5c-.2 1.3-1.5 3.9-5.5 3.9-3.3 0-6-2.7-6-6s2.7-6 6-6c1.9 0 3.1.8 3.9 1.5l2.6-2.5C16.9 3.5 14.7 2.5 12 2.5 6.8 2.5 2.5 6.8 2.5 12S6.8 21.5 12 21.5c6.9 0 9.1-4.8 9.1-7.3 0-.5-.1-.9-.1-1.3H12z"/>
@@ -54,7 +56,11 @@ function openAuthModal(){
   if($('#auGoogle',m)){
     $('#auGoogle',m).onclick=async()=>{
       const refCode=($('#auRef',m)?.value||'').trim().toUpperCase();
-      if(refCode){me.referredBy=refCode;saveMe()}
+      if(refCode){
+        if(typeof savePendingRefCode==='function')savePendingRefCode(refCode);
+        me.referredBy=refCode;
+        saveMe();
+      }
       const btn=$('#auGoogle',m);
       if(typeof signInWithGoogleReliable==='function'){
         const ok=await signInWithGoogleReliable(btn);
@@ -135,17 +141,94 @@ function cropSquareAvatarDataUrl(file, size=200){
   });
 }
 
+/* ===== Client-Side Widescreen Poster Cover Crop & Compression (760x380 JPEG) ===== */
+function cropCoverPosterDataUrl(file, targetW=760, targetH=380){
+  return new Promise((resolve,reject)=>{
+    if(!file||!file.type||!file.type.startsWith('image/'))return reject(new Error('Invalid image'));
+    const reader=new FileReader();
+    reader.onerror=reject;
+    reader.onload=()=>{
+      const img=new Image();
+      img.onerror=reject;
+      img.onload=()=>{
+        const iw=img.naturalWidth||img.width||targetW;
+        const ih=img.naturalHeight||img.height||targetH;
+        const targetRatio=targetW/targetH;
+        const imgRatio=iw/ih;
+        let sx=0,sy=0,sw=iw,sh=ih;
+        if(imgRatio>targetRatio){
+          sw=Math.round(ih*targetRatio);
+          sx=Math.floor((iw-sw)/2);
+        }else{
+          sh=Math.round(iw/targetRatio);
+          sy=Math.floor((ih-sh)/2);
+        }
+        const c=document.createElement('canvas');
+        c.width=targetW;c.height=targetH;
+        const ctx=c.getContext('2d');
+        ctx.drawImage(img,sx,sy,sw,sh,0,0,targetW,targetH);
+        let q=0.8, out=c.toDataURL('image/jpeg',q);
+        while(out.length>96000&&q>0.42){q-=0.08;out=c.toDataURL('image/jpeg',q)}
+        resolve(out);
+      };
+      img.src=reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
 function openBannerPicker(bannerList){
   const unlocked=bannerList.filter(b=>isUnlocked('banner:'+b[0]));
-  const m=modal('Cover Banner',`
-    <div class="bn-pick-grid">
-      ${unlocked.map(b=>`<button type="button" class="bn-pick-item bn-box ${esc(b[0])} ${b[0]===me.banner?'on':''}" data-pickbn="${esc(b[0])}">${esc(b[1])}</button>`).join('')}
+  const hasPoster=Boolean(me.posterUrl);
+  const prevStyle=hasPoster
+    ? `style="background-image:linear-gradient(180deg,rgba(8,14,32,.2),rgba(8,14,32,.72)),url('${esc(me.posterUrl)}');background-size:cover;background-position:center"`
+    : '';
+  const m=modal('Profile Poster & Cover',`
+    <div class="pf-poster-picker" data-testid="pf-poster-picker">
+      <div class="pf-poster-preview bn-box ${hasPoster?'has-custom-poster':esc(me.banner||'bn-aurora')}" ${prevStyle}>
+        <span class="pf-poster-prev-badge">${hasPoster?'Custom Poster Active':'Preset Cover Active'}</span>
+      </div>
+      <div class="pf-poster-upload-row">
+        <label class="btn gold sm" style="cursor:pointer;flex:1" data-testid="pf-upload-poster-btn">
+          🖼️ Upload Large Poster
+          <input type="file" id="pfPosterFileIn" accept="image/*" hidden>
+        </label>
+        ${hasPoster?`<button type="button" class="btn ghost sm" id="pfClearPosterBtn" data-testid="pf-clear-poster-btn">Remove Poster</button>`:''}
+      </div>
+      <small class="pf-poster-hint">Auto-fitted widescreen cover banner · Compressed for instant loading &amp; cloud sync.</small>
+      <div class="pf-poster-presets-lbl">Preset Cover Themes</div>
+      <div class="bn-pick-grid">
+        ${unlocked.map(b=>`<button type="button" class="bn-pick-item bn-box ${esc(b[0])} ${!hasPoster&&b[0]===me.banner?'on':''}" data-pickbn="${esc(b[0])}">${esc(b[1])}</button>`).join('')}
+      </div>
     </div>
   `);
+  const fileIn=$('#pfPosterFileIn',m);
+  if(fileIn){
+    fileIn.onchange=async e=>{
+      const file=e.target.files?.[0];if(!file)return;
+      try{
+        const dataUrl=await cropCoverPosterDataUrl(file,760,380);
+        me.posterUrl=dataUrl;
+        m.close();
+        persistProfileChanges('Profile poster updated!');
+      }catch{
+        toast('Could not process poster image. Try a JPG or PNG file.');
+      }
+    };
+  }
+  const clrBtn=$('#pfClearPosterBtn',m);
+  if(clrBtn){
+    clrBtn.onclick=()=>{
+      me.posterUrl='';
+      m.close();
+      persistProfileChanges('Custom poster removed');
+    };
+  }
   m.onclick=e=>{
     const btn=e.target.closest('[data-pickbn]');if(!btn)return;
     me.banner=btn.dataset.pickbn;
-    m.close();persistProfileChanges('Banner updated');
+    me.posterUrl='';
+    m.close();persistProfileChanges('Cover banner updated');
   };
 }
 
@@ -786,13 +869,24 @@ function buildProfile(){
     ? renderGiftWallCompactStripHtml(me,true)
     : (typeof renderGiftWallHtml==='function'?renderGiftWallHtml(me,true):'');
 
+  const hasCustomPoster=Boolean(me.posterUrl);
+  const posterBgStyle=hasCustomPoster
+    ? `style="background-image:linear-gradient(180deg,rgba(8,14,32,.14) 0%,rgba(8,14,32,.66) 100%),url('${esc(me.posterUrl)}');background-size:cover;background-position:center"`
+    : '';
+  const cornerCpBadgeHtml=typeof renderCornerCpPartnerBadgeHtml==='function'
+    ? renderCornerCpPartnerBadgeHtml(me,true)
+    : '';
+
   $('#v-profile').innerHTML=`
     <div class="pf-page-shell" data-testid="profile-page-v2">
-      <div class="wp-prof-cover bn-box pf-banner-tap v13-prof-hero pf-hero-v2 ${esc(me.banner||'bn-aurora')}" id="pBanner" data-testid="pf-hero-card">
-        <div class="wp-prof-cover-acts pf-hero-acts">
-          <button type="button" class="wp-cover-pill" id="editProfileBtn">Edit</button>
-          <button type="button" class="wp-cover-pill" id="accBtn">${me.accountType==='account'?'Google ✓':'Sign In'}</button>
-          <button type="button" class="wp-cover-pill" id="tapBannerBtn">Cover</button>
+      <div class="wp-prof-cover bn-box pf-banner-tap v13-prof-hero pf-hero-v2 ${hasCustomPoster?'has-custom-poster':''} ${esc(me.banner||'bn-aurora')}" id="pBanner" ${posterBgStyle} data-testid="pf-hero-card">
+        <div class="pf-hero-top-row">
+          ${cornerCpBadgeHtml?`<div class="pf-corner-cp-anchor">${cornerCpBadgeHtml}</div>`:'<span></span>'}
+          <div class="wp-prof-cover-acts pf-hero-acts">
+            <button type="button" class="wp-cover-pill" id="editProfileBtn">Edit</button>
+            <button type="button" class="wp-cover-pill" id="accBtn">${me.accountType==='account'?'Google ✓':'Sign In'}</button>
+            <button type="button" class="wp-cover-pill" id="tapBannerBtn" data-testid="pf-poster-btn">Poster</button>
+          </div>
         </div>
 
         <div class="wp-prof-top pf-hero-main">
@@ -885,8 +979,8 @@ function buildProfile(){
               <span class="wp-er-val"><em>${esc(curFrameLabel)}</em><i class="wp-chev">›</i></span>
             </button>
             <button type="button" class="wp-edit-row" id="pickBannerRow">
-              <span class="wp-er-lbl">Cover Banner</span>
-              <span class="wp-er-val"><em>${esc(curBannerLabel)}</em><i class="wp-chev">›</i></span>
+              <span class="wp-er-lbl">Profile Poster &amp; Cover</span>
+              <span class="wp-er-val"><em>${me.posterUrl?'Custom Poster':esc(curBannerLabel)}</em><i class="wp-chev">›</i></span>
             </button>
             <button type="button" class="wp-edit-row" id="pickTextRow">
               <span class="wp-er-lbl">Name Glow</span>
@@ -905,8 +999,8 @@ function buildProfile(){
               <span class="wp-er-val"><em>${esc((me.tags||[]).slice(0,2).join(' · '))}</em><i class="wp-chev">›</i></span>
             </button>
             <button type="button" class="wp-edit-row" id="pfInviteRow">
-              <span class="wp-er-lbl">Invite Friends</span>
-              <span class="wp-er-val"><em style="color:var(--gold)">+50 🪙 (${Math.min(3,daysCount)}/3)</em><i class="wp-chev">›</i></span>
+              <span class="wp-er-lbl">Share / Invite &amp; QR</span>
+              <span class="wp-er-val"><em style="color:var(--gold)">QR · +50 🪙</em><i class="wp-chev">›</i></span>
             </button>
             <button type="button" class="wp-edit-row" id="pfSfxRow" data-sfx-toggle="1" aria-pressed="${typeof SFX!=='undefined'&&SFX.isMuted()?'true':'false'}">
               <span class="wp-er-lbl">Sound FX</span>
@@ -976,8 +1070,14 @@ function buildProfile(){
       persistProfileChanges('Moment removed');
     };
   });
-  if($('#pfInviteRow'))$('#pfInviteRow').onclick=()=>{if(invCode)openReferShareModal();else openAuthModal()};
+  if($('#pfInviteRow'))$('#pfInviteRow').onclick=()=>{if(typeof openReferShareModal==='function')openReferShareModal()};
 
+  $$('[data-open-couple-home]',$('#v-profile')).forEach(el=>{
+    el.onclick=e=>{
+      e.stopPropagation();
+      if(typeof openCoupleHomeModal==='function')openCoupleHomeModal(me);
+    };
+  });
   $$('[data-open-bonds]',$('#v-profile')).forEach(el=>{
     el.onclick=e=>{e.stopPropagation();if(typeof openBondsShowcaseModal==='function')openBondsShowcaseModal(me)};
   });

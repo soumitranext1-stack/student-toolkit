@@ -95,6 +95,14 @@ function mergeAppearanceFromCloud(m){
   if(typeof m.banner==='string'&&m.banner){
     if(isDevAccount(me)||m.banner!=='bn-dev')me.banner=m.banner;
   }
+  if(typeof m.posterUrl==='string'){
+    if(!m.posterUrl||/^data:image\//i.test(m.posterUrl)||/^https:\/\//i.test(m.posterUrl)){
+      me.posterUrl=m.posterUrl.slice(0,180000);
+    }
+  }
+  if(typeof m.coupleBlessings==='number'){
+    me.coupleBlessings=Math.max(Number(me.coupleBlessings||0),clampSafeInt(m.coupleBlessings,0,MAX_COINS));
+  }
   if(typeof m.textStyle==='string')me.textStyle=m.textStyle;
   if(typeof m.msgStyle==='string')me.msgStyle=m.msgStyle;
   if(typeof m.bioStyle==='string')me.bioStyle=m.bioStyle;
@@ -178,9 +186,13 @@ function isWebViewOrStandalone(){
 }
 
 async function signInWithGoogleReliable(btnEl){
-  if(!AUTH||!auth)return toast('Connecting to Google Sign-In... please wait');
+  if(!AUTH||!auth){toast('Connecting to Google Sign-In... please wait');return false;}
   const origText=btnEl?btnEl.textContent:'';
   if(btnEl){btnEl.disabled=true;btnEl.textContent='Connecting to Google...';}
+  if(typeof getPendingRefCode==='function'&&typeof savePendingRefCode==='function'){
+    const pending=getPendingRefCode();
+    if(pending)savePendingRefCode(pending);
+  }
   const provider=new AUTH.GoogleAuthProvider();
   provider.setCustomParameters({prompt:'select_account'});
 
@@ -193,26 +205,31 @@ async function signInWithGoogleReliable(btnEl){
   try{
     if(isWebViewOrStandalone()){
       await triggerRedirect();
-      return;
+      return false;
     }
     const res=await AUTH.signInWithPopup(auth,provider);
     if(res&&res.user){
       await adoptAuthUser(res.user);
       toast('Signed in with Google ✓');
       if(typeof buildProfile==='function')buildProfile();
+      return true;
     }
+    return false;
   }catch(e){
     const code=String((e&&e.code)||'');
-    if(code.includes('popup-blocked')||code.includes('operation-not-supported')||code.includes('cancelled-popup-request')||code.includes('popup-closed-by-user')){
+    if(code.includes('popup-blocked')||code.includes('operation-not-supported')||code.includes('cancelled-popup-request')){
       try{
         await triggerRedirect();
-        return;
+        return false;
       }catch(re){
         toast(authMsg(re));
       }
+    }else if(code.includes('popup-closed-by-user')){
+      toast('Google Sign-In cancelled');
     }else{
       toast(authMsg(e));
     }
+    return false;
   }finally{
     if(btnEl){btnEl.disabled=false;btnEl.textContent=origText||'Sign in with Google';}
   }
@@ -230,8 +247,10 @@ async function adoptAuthUser(u){
     me.accountType=anon?'guest':'account';me.accountId=email;me.authProvider=authProvider;
     if((hasGoogle||isAuthDev)&&u.displayName&&/^guest /i.test(me.name||''))me.name=u.displayName.slice(0,24);
     me=normalizeProfile(me,uid);refreshDevMode();
+    if(typeof applyPendingRefToMe==='function')applyPendingRefToMe({silent:true,skipSync:true});
     saveMe();applyDevUI();checkBan();
     patchUser(uid,base());dbOp(()=>F.setDoc(userRef(uid),base(),{merge:true}));
+    if(typeof checkReferralPayout==='function')checkReferralPayout();
     renderAll();
     return;
   }
@@ -247,9 +266,11 @@ async function adoptAuthUser(u){
   const next={...(start||{}),uid:u.uid,accountType:anon?'guest':'account',accountId:email,authProvider};
   if(hasGoogle&&u.displayName&&(!next.name||/^guest /i.test(next.name)))next.name=u.displayName.slice(0,24);
   switchToIdentity(u.uid,next);
+  if(typeof applyPendingRefToMe==='function')applyPendingRefToMe({silent:true});
   if(!cloud){
     dbOp(()=>F.setDoc(userRef(u.uid),{...base(),coins:clampCoins(me.coins),createdAt:Date.now()},{merge:true}));
   }
+  if(typeof checkReferralPayout==='function')checkReferralPayout();
   attachUserListeners();attachDevListeners();
 }
 
@@ -475,8 +496,9 @@ async function initFirebase(){
     },()=>{});
 
     S.onSnapshot(S.collection(db,'referrals'),snap=>{
-      const code=getInviteCode();if(!code)return;
-      snap.docs.forEach(d=>{const r=d.data();if(r.code===code&&!r.paid&&d.id!==uid&&!me.done['ref_'+d.id]){me.done['ref_'+d.id]=1;addReward(50,10);saveMe();dbOp(()=>F.setDoc(F.doc(db,'referrals',d.id),{paid:true},{merge:true}));toast('Referral bonus +50 coins!')}});
+      const codes=typeof getAllMyInviteCodes==='function'?getAllMyInviteCodes():[getInviteCode()].filter(Boolean);
+      if(!codes.length)return;
+      snap.docs.forEach(d=>{const r=d.data();if(codes.includes(String(r.code||'').toUpperCase())&&!r.paid&&d.id!==uid&&!me.done['ref_'+d.id]){me.done['ref_'+d.id]=1;addReward(50,10);saveMe();dbOp(()=>F.setDoc(F.doc(db,'referrals',d.id),{paid:true},{merge:true}));toast('Referral bonus +50 coins!')}});
     },()=>{});
   }catch(e){console.warn('firebase init',e);setStatus(false);_resolveFirebaseReady(false);if(e&&e.code)toast(authMsg(e))}
 }

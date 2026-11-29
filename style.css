@@ -21885,3 +21885,1206 @@ body.light .bff-hd-info small {
     gap: 8px;
   }
 }
+
+/* ===== Compact Invite Button in Home Bar ===== */
+.wp-hb-btn.invite {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  white-space: nowrap;
+  background: rgba(110, 126, 255, .16);
+  border-color: rgba(110, 126, 255, .36);
+  color: var(--tx);
+}
+body.light .wp-hb-btn.invite {
+  background: rgba(79, 70, 229, .1);
+  border-color: rgba(79, 70, 229, .24);
+  color: #312e81;
+}
+@media (max-width: 370px) {
+  .wp-hb-btn.invite span {
+    display: none;
+  }
+}
+
+/* ===== Share / Invite + Scannable QR Modal (Zero-Lag, Dark & Light) ===== */
+.sg-inv-sheet {
+  max-width: 440px !important;
+  animation: none !important;
+  opacity: 1;
+}
+.sg-inv-card {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  min-width: 0;
+}
+.sg-inv-top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  border-radius: 14px;
+  background: var(--card2);
+  border: 1px solid var(--bd);
+  min-width: 0;
+  overflow: hidden;
+}
+.sg-inv-qr-wrap {
+  flex-shrink: 0;
+  width: 138px;
+  height: 138px;
+  padding: 6px;
+  border-radius: 12px;
+  background: #ffffff;
+  border: 1px solid rgba(15, 23, 42, .12);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.sg-inv-qr-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+  border-radius: 6px;
+}
+.sg-inv-info {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  overflow: hidden;
+}
+.sg-inv-kicker {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--mu);
+}
+.sg-inv-code-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+.sg-inv-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: .04em;
+  color: var(--gold);
+  font-variant-numeric: tabular-nums;
+}
+.sg-inv-new-btn {
+  padding: 4px 9px !important;
+  min-height: 30px !important;
+  font-size: 11.5px !important;
+  white-space: nowrap;
+}
+.sg-inv-url {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  color: var(--mu);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sg-inv-meta {
+  font-size: 11.5px;
+  line-height: 1.38;
+  color: var(--mu);
+  overflow-wrap: anywhere;
+}
+.sg-inv-meta b {
+  color: var(--tx);
+}
+.sg-inv-msg {
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--tx);
+  background: var(--card2);
+  border: 1px solid var(--bd);
+  border-radius: 12px;
+  padding: 10px 12px;
+  word-break: break-word;
+}
+.sg-inv-primary-row {
+  display: grid;
+  grid-template-columns: 1.35fr 1fr;
+  gap: 8px;
+}
+.sg-inv-primary-row .btn {
+  min-height: 44px;
+  justify-content: center;
+  white-space: nowrap;
+}
+.sg-inv-quick-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+}
+.sg-inv-quick-row .btn {
+  min-height: 38px;
+  justify-content: center;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+/* ===== QR / Invite Landing Modal (Install / Open in Chrome / Smooth Login) ===== */
+.sg-land-sheet {
+  max-width: 430px !important;
+  animation: none !important;
+  opacity: 1;
+}
+.sg-land-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+.sg-land-hero {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 12px;
+  border-radius: 14px;
+  background: var(--card2);
+  border: 1px solid var(--bd);
+}
+.sg-land-hero-txt {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.sg-land-hero-txt > b {
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--tx);
+  line-height: 1.25;
+}
+.sg-land-hero-txt small {
+  font-size: 12px;
+  color: var(--mu);
+  line-height: 1.35;
+}
+.sg-land-ref-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: var(--gold);
+  letter-spacing: .04em;
+}
+.sg-land-tip {
+  font-size: 12px;
+  line-height: 1.42;
+  padding: 9px 11px;
+  border-radius: 11px;
+  background: rgba(245, 158, 11, .14);
+  border: 1px solid rgba(245, 158, 11, .35);
+  color: var(--tx);
+}
+.sg-land-sec {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.sg-land-install-btn {
+  min-height: 46px;
+  justify-content: center;
+  font-size: 14px;
+  font-weight: 800;
+}
+.sg-land-install-btn.is-installed {
+  background: rgba(34, 197, 94, .18) !important;
+  border-color: rgba(34, 197, 94, .45) !important;
+  color: #4ade80 !important;
+  cursor: default;
+  opacity: 1 !important;
+}
+body.light .sg-land-install-btn.is-installed {
+  background: rgba(22, 163, 74, .12) !important;
+  border-color: rgba(22, 163, 74, .34) !important;
+  color: #15803d !important;
+}
+.sg-land-helper {
+  font-size: 11.5px;
+  color: var(--mu);
+  text-align: center;
+  line-height: 1.35;
+}
+.sg-land-guide {
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--card2);
+  border: 1px solid var(--bd);
+  font-size: 12px;
+  line-height: 1.48;
+  color: var(--tx);
+}
+.sg-land-guide-title {
+  font-size: 12px;
+  font-weight: 800;
+  margin-bottom: 5px;
+  color: var(--tx);
+}
+.sg-land-guide ol {
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--mu);
+}
+.sg-land-chrome-row {
+  display: grid;
+  grid-template-columns: 1.35fr 1fr;
+  gap: 8px;
+}
+.sg-land-chrome-btn,
+.sg-land-copylink-btn {
+  min-height: 42px;
+  justify-content: center;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.sg-land-divider {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11.5px;
+  color: var(--mu);
+}
+.sg-land-divider::before,
+.sg-land-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--bd);
+}
+.sg-land-login-row {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.sg-land-login-row .btn {
+  min-height: 44px;
+  justify-content: center;
+}
+
+body.light .sg-inv-top,
+body.light .sg-inv-msg,
+body.light .sg-land-hero,
+body.light .sg-land-guide {
+  background: #f4f7fc;
+  border-color: rgba(15, 23, 42, .12);
+}
+body.light .sg-inv-code,
+body.light .sg-land-ref-code {
+  color: #b45309;
+}
+
+@media (max-width: 400px) {
+  .sg-inv-top {
+    flex-direction: column;
+    align-items: stretch;
+    text-align: center;
+  }
+  .sg-inv-info {
+    width: 100%;
+  }
+  .sg-inv-code-row {
+    justify-content: center;
+  }
+  .sg-inv-qr-wrap {
+    width: 148px;
+    height: 148px;
+    margin: 0 auto;
+  }
+}
+
+/* =====================================================================
+   v64: PROFILE POSTER, CORNER CP RING BADGE, MY HOME / RING BOX,
+        RING DETAIL SHOWCASE, MESSAGE LIVE PRESENCE & VR PROFILE VISIT
+   ===================================================================== */
+
+/* Always keep modals above Full-Screen VR overlay (z-index:110) */
+#modals .mb {
+  z-index: 240 !important;
+}
+
+/* 1. Profile Custom Poster & Poster Upload Picker */
+.wp-prof-cover.has-custom-poster {
+  position: relative;
+  background-size: cover !important;
+  background-position: center !important;
+  color: #f8fafc;
+}
+.wp-prof-cover.has-custom-poster::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(180deg, rgba(6, 10, 24, .08) 0%, rgba(6, 10, 24, .28) 54%, rgba(6, 10, 24, .68) 100%);
+  z-index: 0;
+}
+.wp-prof-cover.has-custom-poster > :not(.pf-corner-cp-anchor) {
+  position: relative;
+  z-index: 1;
+}
+.pf-hero-top-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 14px;
+  position: relative;
+  z-index: 4;
+}
+.pf-hero-top-row .pf-hero-acts {
+  position: static !important;
+  margin: 0 !important;
+  margin-left: auto !important;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.pf-hero-top-row .wp-cover-pill {
+  padding: 5px 10px;
+  font-size: 11.5px;
+}
+.pf-poster-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.pf-poster-preview {
+  height: 128px;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, .18);
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-start;
+  padding: 10px 12px;
+  overflow: hidden;
+  position: relative;
+}
+.pf-poster-prev-badge {
+  font-size: 11px;
+  font-weight: 800;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(7, 11, 26, .74);
+  border: 1px solid rgba(255, 255, 255, .22);
+  color: #f8fafc;
+}
+.pf-poster-upload-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.pf-poster-hint {
+  display: block;
+  font-size: 11.5px;
+  color: var(--mu);
+  line-height: 1.4;
+}
+.pf-poster-presets-lbl {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: var(--mu);
+  margin-top: 2px;
+}
+
+/* 2. Corner Ring / CP Partner Badge on Profile Poster */
+.pf-corner-cp-anchor {
+  position: relative;
+  z-index: 6;
+  flex-shrink: 1;
+  min-width: 0;
+}
+.pf-corner-cp-anchor.pub {
+  position: absolute !important;
+  top: 12px;
+  right: 12px;
+  z-index: 6;
+}
+.pf-corner-cp-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 10px 4px 5px;
+  border-radius: 999px;
+  border: 1px solid rgba(251, 191, 36, .52);
+  background: linear-gradient(135deg, rgba(16, 22, 48, .88), rgba(52, 22, 74, .88));
+  color: #f8fafc;
+  box-shadow: 0 8px 20px rgba(4, 8, 22, .42), inset 0 1px 0 rgba(255, 255, 255, .18);
+  backdrop-filter: blur(10px);
+  cursor: pointer;
+  max-width: 172px;
+  transition: transform .16s ease, border-color .16s ease, box-shadow .16s ease;
+}
+.pf-corner-cp-badge:hover {
+  transform: translateY(-1px);
+  border-color: rgba(253, 224, 71, .84);
+  box-shadow: 0 10px 24px rgba(244, 114, 182, .3);
+}
+.pf-corner-cp-badge.solo {
+  border-color: rgba(196, 181, 253, .45);
+  background: rgba(15, 23, 48, .82);
+}
+.pf-cp-av-wrap {
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+}
+.pf-cp-ring-crest {
+  position: absolute;
+  right: -5px;
+  bottom: -4px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #312e81 0%, #0f172a 100%);
+  border: 1px solid rgba(253, 224, 71, .75);
+  display: grid;
+  place-items: center;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, .45);
+}
+.pf-cp-solo-ring {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(251, 191, 36, .24), rgba(15, 23, 42, .85));
+  border: 1px solid rgba(251, 191, 36, .48);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+.pf-cp-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+  text-align: left;
+  line-height: 1.15;
+}
+.pf-cp-meta b {
+  font-size: 11px;
+  font-weight: 800;
+  color: #fff;
+  max-width: 96px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pf-cp-meta small {
+  font-size: 9.5px;
+  font-weight: 700;
+  color: #fde68a;
+  white-space: nowrap;
+}
+
+@media (max-width: 440px) {
+  .pf-hero-top-row {
+    gap: 6px;
+  }
+  .pf-hero-top-row .wp-cover-pill {
+    padding: 4px 8px;
+    font-size: 11px;
+  }
+  .pf-corner-cp-badge {
+    max-width: 146px;
+    padding: 3px 8px 3px 4px;
+    gap: 6px;
+  }
+  .pf-cp-meta b {
+    max-width: 78px;
+    font-size: 10.5px;
+  }
+}
+
+/* 3. My Home / Couple Ring Space Modal */
+.ch-home-sheet .sh {
+  max-width: 520px;
+}
+.ch-root {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.ch-hero {
+  border-radius: 18px;
+  padding: 14px;
+  border: 1px solid rgba(251, 191, 36, .34);
+  background:
+    radial-gradient(circle at 50% 0%, rgba(244, 114, 182, .28), transparent 60%),
+    linear-gradient(155deg, #171c3d 0%, #241942 54%, #111834 100%);
+  color: #f8fafc;
+  position: relative;
+  overflow: hidden;
+}
+.ch-hero-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.ch-space-badge {
+  font-size: 10.5px;
+  font-weight: 900;
+  letter-spacing: .07em;
+  color: #fde68a;
+  background: rgba(9, 13, 30, .58);
+  border: 1px solid rgba(251, 191, 36, .36);
+  padding: 4px 10px;
+  border-radius: 999px;
+}
+.ch-days-pill {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #fbcfe8;
+  background: rgba(244, 114, 182, .2);
+  border: 1px solid rgba(244, 114, 182, .45);
+  padding: 4px 10px;
+  border-radius: 999px;
+}
+.ch-couple-row {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.ch-av-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  background: rgba(9, 13, 30, .42);
+  border: 1px solid rgba(255, 255, 255, .14);
+  border-radius: 14px;
+  padding: 10px 8px;
+  color: #fff;
+  cursor: pointer;
+  transition: transform .15s ease, border-color .15s ease;
+}
+.ch-av-card:hover {
+  transform: translateY(-1px);
+  border-color: rgba(253, 224, 71, .55);
+}
+.ch-av-card b {
+  font-size: 12px;
+  font-weight: 800;
+  max-width: 110px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ch-av-card.empty .ch-empty-av {
+  width: 60px;
+  height: 60px;
+  border-radius: 50%;
+  border: 2px dashed rgba(251, 191, 36, .55);
+  display: grid;
+  place-items: center;
+  font-size: 26px;
+  color: #fde68a;
+  background: rgba(251, 191, 36, .1);
+}
+.ch-crest-mid {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+.ch-crest-ring {
+  width: 58px;
+  height: 58px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(251, 191, 36, .28) 0%, rgba(15, 23, 42, .82) 72%);
+  border: 1.5px solid rgba(253, 224, 71, .62);
+  display: grid;
+  place-items: center;
+  box-shadow: 0 0 22px rgba(251, 191, 36, .28);
+}
+.ch-love-lv-pill {
+  font-size: 10.5px;
+  font-weight: 900;
+  color: #1e1b4b;
+  background: linear-gradient(135deg, #fde68a, #f59e0b);
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+.ch-stats-bar {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+  background: rgba(7, 11, 26, .66);
+  border: 1px solid rgba(255, 255, 255, .14);
+  border-radius: 14px;
+  padding: 9px 10px;
+}
+.ch-stat-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  min-width: 0;
+}
+.ch-stat-cell small {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .05em;
+  color: rgba(226, 232, 240, .74);
+}
+.ch-stat-cell b {
+  font-size: 14px;
+  font-weight: 900;
+  color: #fff;
+  margin-top: 2px;
+}
+.ch-bless-btn {
+  padding: 8px 12px;
+  min-height: 36px;
+  border-radius: 11px;
+  border: 1px solid rgba(253, 224, 71, .6);
+  background: linear-gradient(135deg, #f59e0b, #ec4899);
+  color: #fff;
+  font-size: 11.5px;
+  font-weight: 900;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.ch-bless-btn.done {
+  background: rgba(255, 255, 255, .12);
+  border-color: rgba(255, 255, 255, .24);
+  color: #fde68a;
+}
+
+.ch-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  padding: 4px;
+  border-radius: 13px;
+  background: var(--s2, rgba(15, 23, 42, .65));
+  border: 1px solid var(--bd);
+}
+.ch-tab {
+  min-height: 40px;
+  border-radius: 10px;
+  border: none;
+  background: transparent;
+  color: var(--mu);
+  font-size: 12.5px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+}
+.ch-tab.active {
+  background: linear-gradient(135deg, rgba(99, 102, 241, .28), rgba(236, 72, 153, .24));
+  color: var(--tx);
+  box-shadow: inset 0 0 0 1px rgba(251, 191, 36, .42);
+}
+.ch-tab-cnt {
+  font-size: 10.5px;
+  font-weight: 900;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, .12);
+}
+
+.ch-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.ch-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.ch-panel-head b {
+  display: block;
+  font-size: 13.5px;
+  font-weight: 900;
+  color: var(--tx);
+}
+.ch-panel-head small {
+  display: block;
+  font-size: 11px;
+  color: var(--mu);
+}
+.ch-ring-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.ch-ring-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 11px 7px 9px;
+  border-radius: 14px;
+  border: 1px solid var(--bd);
+  background: linear-gradient(160deg, rgba(30, 41, 78, .66), rgba(15, 23, 42, .86));
+  color: var(--tx);
+  cursor: pointer;
+  text-align: center;
+  transition: transform .15s ease, border-color .15s ease;
+}
+.ch-ring-tile:hover {
+  transform: translateY(-2px);
+  border-color: rgba(251, 191, 36, .62);
+}
+.ch-ring-tile.equipped {
+  border-color: rgba(251, 191, 36, .75);
+  box-shadow: 0 0 0 1px rgba(251, 191, 36, .28) inset;
+}
+.ch-ring-eq {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  font-size: 9px;
+  font-weight: 900;
+  padding: 1px 5px;
+  border-radius: 6px;
+  background: #f59e0b;
+  color: #111827;
+}
+.ch-ring-qty {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  font-size: 9.5px;
+  font-weight: 900;
+  padding: 1px 5px;
+  border-radius: 6px;
+  background: rgba(99, 102, 241, .35);
+  color: #e0e7ff;
+}
+.ch-ring-svg {
+  width: 54px;
+  height: 54px;
+  display: grid;
+  place-items: center;
+}
+.ch-ring-nm {
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1.2;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ch-ring-meta {
+  font-size: 10px;
+  font-weight: 700;
+  color: #f9a8d4;
+}
+
+.ch-gift-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ch-gift-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 11px;
+  border-radius: 13px;
+  border: 1px solid var(--bd);
+  background: var(--s2, rgba(15, 23, 42, .6));
+}
+.ch-gift-row[data-ch-ring] {
+  cursor: pointer;
+}
+.ch-gift-ico {
+  width: 40px;
+  height: 40px;
+  border-radius: 11px;
+  background: rgba(255, 255, 255, .06);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+.ch-gift-mid {
+  flex: 1;
+  min-width: 0;
+}
+.ch-gift-mid b {
+  display: block;
+  font-size: 12.5px;
+  font-weight: 800;
+  color: var(--tx);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ch-gift-mid small {
+  display: block;
+  font-size: 11px;
+  color: var(--mu);
+}
+.ch-gift-right {
+  text-align: right;
+  flex-shrink: 0;
+}
+.ch-gift-right b {
+  display: block;
+  font-size: 12px;
+  font-weight: 800;
+  color: #f9a8d4;
+}
+.ch-gift-right small {
+  display: block;
+  font-size: 10px;
+  color: var(--mu);
+}
+.ch-empty {
+  padding: 20px 14px;
+  text-align: center;
+  border-radius: 14px;
+  border: 1px dashed var(--bd);
+  color: var(--mu);
+}
+.ch-empty b {
+  display: block;
+  color: var(--tx);
+  margin-bottom: 4px;
+}
+
+/* CP Ring Picker Sheet (Unlimited Partner CP Rings) */
+.ch-picker-shell {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.ch-picker-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.ch-picker-head small {
+  font-size: 11.5px;
+  color: var(--mu);
+  line-height: 1.35;
+}
+.ch-coin-pill {
+  flex-shrink: 0;
+  font-size: 12px;
+  font-weight: 900;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: rgba(245, 158, 11, .16);
+  border: 1px solid rgba(245, 158, 11, .42);
+  color: #fbbf24;
+}
+.ch-picker-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  max-height: 56vh;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+.ch-pick-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 9px;
+  border-radius: 13px;
+  border: 1px solid var(--bd);
+  background: var(--s2, rgba(15, 23, 42, .65));
+}
+.ch-pick-card.owned {
+  border-color: rgba(52, 211, 153, .45);
+}
+.ch-pick-info-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  background: transparent;
+  border: none;
+  padding: 0;
+  color: var(--tx);
+  cursor: pointer;
+  text-align: center;
+}
+.ch-pick-name {
+  font-size: 11.5px;
+  font-weight: 800;
+  line-height: 1.2;
+}
+.ch-pick-charm {
+  font-size: 10.5px;
+  color: #f9a8d4;
+}
+
+/* 4. Ring Detail Showcase Modal ("Ring of Dominion" Style) */
+.rd-detail-sheet .sh {
+  max-width: 440px;
+}
+.rd-shell {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.rd-stage {
+  position: relative;
+  border-radius: 18px;
+  padding: 24px 16px 18px;
+  text-align: center;
+  border: 1px solid rgba(251, 191, 36, .42);
+  background:
+    radial-gradient(circle at 50% 34%, rgba(251, 191, 36, .28) 0%, rgba(99, 102, 241, .16) 44%, transparent 72%),
+    linear-gradient(165deg, #131a3a 0%, #1c1438 56%, #0d1226 100%);
+  color: #fff;
+}
+.rd-rarity-tag {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: .07em;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(251, 191, 36, .22);
+  border: 1px solid rgba(251, 191, 36, .52);
+  color: #fde68a;
+}
+.rd-owned-pill {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  font-size: 10.5px;
+  font-weight: 800;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(16, 185, 129, .22);
+  border: 1px solid rgba(52, 211, 153, .5);
+  color: #a7f3d0;
+}
+.rd-owned-pill.locked {
+  background: rgba(255, 255, 255, .12);
+  border-color: rgba(255, 255, 255, .24);
+  color: #e2e8f0;
+}
+.rd-art-halo {
+  width: 126px;
+  height: 126px;
+  margin: 6px auto 10px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(253, 224, 71, .26) 0%, rgba(168, 85, 247, .14) 55%, transparent 74%);
+  border: 1.5px solid rgba(253, 224, 71, .45);
+  display: grid;
+  place-items: center;
+  box-shadow: 0 0 32px rgba(251, 191, 36, .22);
+}
+.rd-name {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 900;
+  letter-spacing: -.01em;
+}
+.rd-source-line {
+  font-size: 11.5px;
+  color: rgba(226, 232, 240, .82);
+  margin-top: 4px;
+}
+.rd-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+.rd-stat-box {
+  padding: 10px 8px;
+  border-radius: 13px;
+  border: 1px solid var(--bd);
+  background: var(--s2, rgba(15, 23, 42, .68));
+  text-align: center;
+}
+.rd-stat-box small {
+  display: block;
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: .06em;
+  color: var(--mu);
+}
+.rd-stat-box b {
+  display: block;
+  font-size: 15px;
+  font-weight: 900;
+  margin-top: 3px;
+}
+.rd-stat-box.charm b { color: #f472b6; }
+.rd-stat-box.shield b { color: #38bdf8; }
+.rd-stat-box.love b { color: #fbbf24; }
+.rd-story-card {
+  padding: 11px 13px;
+  border-radius: 13px;
+  border: 1px solid var(--bd);
+  background: var(--s2, rgba(15, 23, 42, .56));
+}
+.rd-story-lbl {
+  display: block;
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: .07em;
+  color: var(--mu);
+  margin-bottom: 5px;
+}
+.rd-story-txt {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--tx);
+}
+.rd-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* 5. Message Tab Live Presence Badges & Enter / Live Watch Buttons */
+.msg-pres-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10px;
+  font-weight: 800;
+  padding: 2px 7px;
+  border-radius: 999px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.msg-pres-badge i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  display: inline-block;
+}
+.msg-pres-badge.vr {
+  background: rgba(139, 92, 246, .22);
+  border: 1px solid rgba(167, 139, 250, .55);
+  color: #ddd6fe;
+}
+.msg-pres-badge.vr i { background: #a78bfa; box-shadow: 0 0 6px #a78bfa; }
+.msg-pres-badge.game {
+  background: rgba(245, 158, 11, .18);
+  border: 1px solid rgba(251, 191, 36, .48);
+  color: #fde68a;
+}
+.msg-pres-badge.game i { background: #fbbf24; box-shadow: 0 0 6px #fbbf24; }
+.msg-pres-badge.on {
+  background: rgba(16, 185, 129, .18);
+  border: 1px solid rgba(52, 211, 153, .45);
+  color: #6ee7b7;
+}
+.msg-pres-badge.on i { background: #34d399; }
+.msg-pres-badge.off {
+  background: rgba(148, 163, 184, .14);
+  border: 1px solid rgba(148, 163, 184, .28);
+  color: var(--mu);
+}
+.msg-pres-badge.off i { background: #94a3b8; }
+
+.btn.vr-enter {
+  background: linear-gradient(135deg, #7c3aed, #ec4899);
+  border-color: rgba(244, 114, 182, .62);
+  color: #fff;
+  font-weight: 800;
+}
+.msg-pres-act {
+  min-height: 30px;
+  padding: 4px 10px !important;
+  font-size: 11px !important;
+  white-space: nowrap;
+}
+.sg-online-dot.vr { background: #a78bfa !important; }
+.sg-online-dot.game { background: #fbbf24 !important; }
+
+/* 6. VR Profile Visit Clickable Elements */
+.sas-head.is-clickable,
+.ri-member-row.is-clickable {
+  cursor: pointer;
+  width: 100%;
+  text-align: left;
+  transition: background .15s ease, border-color .15s ease;
+}
+.sas-head.is-clickable:hover,
+.ri-member-row.is-clickable:hover {
+  background: rgba(99, 102, 241, .16);
+  border-color: rgba(129, 140, 248, .5);
+}
+.pfs-msg-author {
+  background: transparent;
+  border: none;
+  padding: 0;
+  margin: 0;
+  font: inherit;
+  font-weight: 800;
+  color: #fde68a;
+  cursor: pointer;
+  text-decoration: none;
+}
+.pfs-msg-author:hover {
+  text-decoration: underline;
+}
+#partyFsRoot[data-room-theme="light"] .pfs-msg-author {
+  color: #4f46e5;
+}
+
+/* Light theme adaptations for v64 components */
+body.light .ch-ring-tile {
+  background: linear-gradient(160deg, #ffffff, #f1f5fb);
+  border-color: rgba(15, 23, 42, .12);
+}
+body.light .ch-ring-meta,
+body.light .ch-gift-right b,
+body.light .ch-pick-charm {
+  color: #db2777;
+}
+body.light .ch-coin-pill {
+  color: #b45309;
+  background: rgba(245, 158, 11, .14);
+}
+body.light .msg-pres-badge.vr {
+  background: rgba(124, 58, 237, .12);
+  color: #6d28d9;
+}
+body.light .msg-pres-badge.game {
+  background: rgba(217, 119, 6, .14);
+  color: #b45309;
+}
+body.light .msg-pres-badge.on {
+  background: rgba(5, 150, 105, .12);
+  color: #047857;
+}
+body.light .rd-stat-box.charm b { color: #db2777; }
+body.light .rd-stat-box.shield b { color: #0284c7; }
+body.light .rd-stat-box.love b { color: #d97706; }
+
+

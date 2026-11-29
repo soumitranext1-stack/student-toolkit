@@ -108,16 +108,46 @@
     return false;
   }
 
+  const listeners = new Set();
+
+  function getInstallState() {
+    const standalone = installed || isStandalone();
+    const env = typeof InviteRules !== 'undefined' && typeof InviteRules.detectEnvironment === 'function'
+      ? InviteRules.detectEnvironment({ isStandalone: standalone, isInstallable: !!deferredPrompt })
+      : {
+          isIOS: isIOS(),
+          isAndroid: /android/i.test(window.navigator.userAgent || ''),
+          isInAppBrowser: false,
+          isChrome: false,
+          isStandalone: standalone,
+          isInstallable: !!deferredPrompt
+        };
+    return {
+      installed: standalone,
+      installable: !standalone && !!deferredPrompt,
+      ...env
+    };
+  }
+
+  function notifyListeners() {
+    const state = getInstallState();
+    listeners.forEach((fn) => {
+      try { fn(state); } catch {}
+    });
+  }
+
   window.addEventListener('beforeinstallprompt', (e) => {
     e.preventDefault();
     deferredPrompt = e;
     syncInstallUI();
+    notifyListeners();
   });
 
   window.addEventListener('appinstalled', () => {
     installed = true;
     deferredPrompt = null;
     syncInstallUI();
+    notifyListeners();
     if (typeof toast === 'function') toast('Study Game installed!');
   });
 
@@ -136,13 +166,13 @@
       navigator.serviceWorker.addEventListener('controllerchange', () => {
         if (!hadController) return;
         try {
-          if (sessionStorage.getItem('sg_sw_reloaded_v38')) return;
-          sessionStorage.setItem('sg_sw_reloaded_v38', '1');
+          if (sessionStorage.getItem('sg_sw_reloaded_v64')) return;
+          sessionStorage.setItem('sg_sw_reloaded_v64', '1');
         } catch {}
         window.location.reload();
       });
       navigator.serviceWorker
-        .register('./sw.js?v=38', { scope: './', updateViaCache: 'none' })
+        .register('./sw.js?v=64', { scope: './', updateViaCache: 'none' })
         .then((reg) => {
           if (!reg) return;
           if (reg.waiting) {
@@ -195,10 +225,17 @@
     isStandalone,
     isIOS,
     isInstallable: () => !!deferredPrompt,
+    getInstallState,
+    onStateChange: (fn) => {
+      if (typeof fn !== 'function') return () => {};
+      listeners.add(fn);
+      return () => listeners.delete(fn);
+    },
     triggerInstall,
     syncUI: () => {
       syncInstallUI();
       syncOfflineUI();
+      notifyListeners();
     },
   };
 })();

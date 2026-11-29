@@ -277,6 +277,16 @@
     if (!s) {
       // Seat 0: dedicated Owner slot; Guest seats 1..8: Owner manages seats but stays strictly in Seat 0
       if (idx === 0) {
+        const ownerUid = (rm && (rm.ownerUid || rm.activeHostUid || rm.hostUid)) || '';
+        if (ownerUid) {
+          actions.push({
+            id: 'view_profile',
+            label: 'View Owner Profile',
+            icon: '👤',
+            allowed: true,
+            reason: ''
+          });
+        }
         actions.push({
           id: 'sit',
           label: amOwner ? 'Take Owner Mic' : 'Owner Slot Only',
@@ -317,6 +327,14 @@
     const isMe = s.uid === actorUid;
     const targetIsOwner = prr ? prr.isRoomOwner(rm, s.uid) : false;
     const targetIsAdmin = !targetIsOwner && (prr ? prr.isRoomAdminOnly(rm, s.uid) : false);
+
+    actions.push({
+      id: 'view_profile',
+      label: isMe ? 'View My Profile' : 'View Profile',
+      icon: '👤',
+      allowed: true,
+      reason: ''
+    });
 
     if (isMe) {
       actions.push({

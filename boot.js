@@ -101,22 +101,58 @@ try{
     setTimeout(()=>{if(typeof openGiftSendModal==='function')openGiftSendModal(null,{allowPickPlayer:true})},450);
   }
   const sp=new URLSearchParams(location.search);
+  const urlRef=(typeof INITIAL_URL_REF!=='undefined'&&INITIAL_URL_REF)?INITIAL_URL_REF:(sp.get('ref')||sp.get('invite')||'').trim().toUpperCase();
   const urlRoom=sp.get('room')||sp.get('jkRoom')||'';
   const urlRoomId=sp.get('rid')||'';
   const urlParty=sp.get('party')||'';
   const urlGame=sp.get('game')||(sp.get('jkRoom')?'jackaroo':'');
   const urlMode=sp.get('mode')||'';
+  const roomKey=(typeof InviteRules!=='undefined'&&InviteRules.PENDING_ROOM_KEY)||'sg_pending_room_invite_v1';
+
+  let pendingRoomInv=null;
   if(urlRoom||urlRoomId||urlParty){
-    const inv=typeof parseRoomInviteFromText==='function'
+    pendingRoomInv=typeof parseRoomInviteFromText==='function'
       ? parseRoomInviteFromText(location.search,{roomCode:urlRoom,roomId:urlParty||urlRoomId,gameId:urlGame,mode:urlMode})
       : null;
-    try{history.replaceState(null,'',location.pathname);}catch{}
-    if(inv&&typeof joinFromInvitePayload==='function'){
-      const readyP=typeof window.waitForFirebaseReady==='function'
-        ? window.waitForFirebaseReady(4500)
-        : new Promise(r=>setTimeout(r,520));
-      readyP.then(()=>joinFromInvitePayload(inv)).catch(()=>joinFromInvitePayload(inv));
+    if(pendingRoomInv){
+      try{sessionStorage.setItem(roomKey,JSON.stringify(pendingRoomInv));}catch{}
     }
+  }else{
+    try{
+      const savedRoomRaw=sessionStorage.getItem(roomKey);
+      if(savedRoomRaw)pendingRoomInv=JSON.parse(savedRoomRaw);
+    }catch{}
+  }
+
+  if(urlRef&&typeof savePendingRefCode==='function'){
+    savePendingRefCode(urlRef);
+  }
+  if(urlRef||urlRoom||urlRoomId||urlParty){
+    try{history.replaceState(null,'',location.pathname);}catch{}
+  }
+
+  const runPendingRoomJoin=()=>{
+    if(!pendingRoomInv||typeof joinFromInvitePayload!=='function')return;
+    const invToJoin=pendingRoomInv;
+    pendingRoomInv=null;
+    try{sessionStorage.removeItem(roomKey);}catch{}
+    const readyP=typeof window.waitForFirebaseReady==='function'
+      ? window.waitForFirebaseReady(4500)
+      : new Promise(r=>setTimeout(r,520));
+    readyP.then(()=>joinFromInvitePayload(invToJoin)).catch(()=>joinFromInvitePayload(invToJoin));
+  };
+
+  const dismissedKey=(typeof InviteRules!=='undefined'?InviteRules.DISMISSED_LANDING_PREFIX:'sg_invite_landed_')+(urlRef||'BASE');
+  let alreadyLanded=false;
+  try{alreadyLanded=Boolean(sessionStorage.getItem(dismissedKey));}catch{}
+
+  if(urlRef&&!alreadyLanded&&typeof openInviteLandingModal==='function'){
+    setTimeout(()=>{
+      openInviteLandingModal(urlRef,{onContinue:runPendingRoomJoin});
+    },220);
+  }else{
+    if(typeof applyPendingRefToMe==='function')applyPendingRefToMe({silent:true});
+    if(pendingRoomInv)runPendingRoomJoin();
   }
 }catch{}
 setInterval(()=>{if(!document.hidden)sweepDuels()},30000);

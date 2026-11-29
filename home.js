@@ -126,7 +126,11 @@ function renderHomeHub(){
         </div>
       </button>
       <div class="wp-hb-acts">
-        <button type="button" class="wp-hb-btn gold" id="aqGiftBtn" title="Send Gift">🎁</button>
+        <button type="button" class="wp-hb-btn invite" id="aqInviteBtn" title="Share / Invite & QR" aria-label="Share Invite and QR Code">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.2"/><rect x="14" y="3" width="7" height="7" rx="1.2"/><rect x="3" y="14" width="7" height="7" rx="1.2"/><path d="M14 14h3v3h-3zM20 14v3h-1M14 20h3M20 20h.01"/></svg>
+          <span>Invite</span>
+        </button>
+        <button type="button" class="wp-hb-btn gold" id="aqGiftBtn" title="Send Gift" aria-label="Send Gift">🎁</button>
         <button type="button" class="wp-hb-btn" id="heroToolsShortcut" title="Student Tools">Tools</button>
       </div>
     </div>
@@ -153,6 +157,9 @@ function renderHomeHub(){
 
   if($('#heroProfileBtn',host))$('#heroProfileBtn',host).onclick=()=>showTab('profile');
   if($('#heroToolsShortcut',host))$('#heroToolsShortcut',host).onclick=openToolsDrawer;
+  if($('#aqInviteBtn',host))$('#aqInviteBtn',host).onclick=()=>{
+    if(typeof openReferShareModal==='function')openReferShareModal();
+  };
   if($('#aqGiftBtn',host))$('#aqGiftBtn',host).onclick=()=>{
     if(typeof openGiftSendModal==='function')openGiftSendModal(null,{allowPickPlayer:true});
   };

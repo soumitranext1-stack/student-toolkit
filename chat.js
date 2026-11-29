@@ -290,20 +290,35 @@ function renderChats(){
     const hasUnread=Boolean(me.unreadFrom&&me.unreadFrom[peerUid]);
     const last=t.messages&&t.messages.length?t.messages[t.messages.length-1]:null;
     const preview=last?(last.type==='red_packet'?'🧧 Lifafa':(last.type==='gift'?'🎁 Gift':(last.type==='party_invite'?'🎙️ Voice Invite':(last.type==='game_invite'?'🎮 Game Invite':(last.type==='duel'?'⚔️ Duel':last.text))))):'Tap to message';
-    const peerOn=typeof isUserOnline==='function'&&isUserOnline(peerUser);
-    const peerAct=typeof getUserLiveActivity==='function'?getUserLiveActivity(peerUser):{online:peerOn,canSpectate:false,label:peerOn?'Online':'Offline'};
-    const actBadge=typeof renderOnlineActivityBadge==='function'?renderOnlineActivityBadge(peerUser,{compact:true}):'';
-    return `<div class="wp-chat-row" data-th="${esc(t.id)}">
+    const roomsNow=typeof partyRooms!=='undefined'&&Array.isArray(partyRooms)?partyRooms:[];
+    const pres=typeof CoupleHomeRules!=='undefined'&&typeof CoupleHomeRules.resolveLiveFriendPresence==='function'
+      ? CoupleHomeRules.resolveLiveFriendPresence(peerUser,roomsNow,Date.now())
+      : null;
+    const peerAct=pres||((typeof getUserLiveActivity==='function')?getUserLiveActivity(peerUser):{isOnline:false,status:'offline',label:'Offline',actionType:null,actionLabel:''});
+    const statusKey=peerAct.status||(peerAct.type==='party'?'vr':(peerAct.type==='playing'?'game':(peerAct.isOnline?'online':'offline')));
+    const statusLabel=statusKey==='vr'
+      ? 'In VR'
+      : (statusKey==='game'
+        ? (peerAct.subLabel?`In Game · ${peerAct.subLabel}`:'In Game')
+        : (statusKey==='online'?'Online':'Offline'));
+    const statusBadge=`<span class="msg-pres-badge ${esc(statusKey)}" data-testid="msg-pres-${esc(peerUid)}" data-pres-status="${esc(statusKey)}"><i></i>${esc(statusLabel)}</span>`;
+    let actionBtnHtml='';
+    if(statusKey==='vr'&&peerAct.roomId){
+      actionBtnHtml=`<button type="button" class="btn sm vr-enter msg-pres-act" data-enter-vr-room="${esc(peerAct.roomId)}" data-enter-vr-uid="${esc(peerUid)}" data-testid="msg-enter-vr-${esc(peerUid)}" title="Enter friend's VR room">Enter</button>`;
+    }else if(statusKey==='game'){
+      actionBtnHtml=`<button type="button" class="btn sm gold msg-pres-act" data-spectate-uid="${esc(peerUid)}" data-testid="msg-watch-game-${esc(peerUid)}" title="Watch friend's live game">Live Watch</button>`;
+    }
+    return `<div class="wp-chat-row" data-th="${esc(t.id)}" data-friend-row="${esc(peerUid)}">
       <button type="button" class="th-av-btn wp-cr-av" data-chatprof="${esc(peerUid)}" title="Player Profile" aria-label="Player Profile">
-        <span class="sg-av-presence-wrap">${av(peerUser,46)}${peerOn?'<span class="sg-online-dot" title="Online"></span>':''}</span>
+        <span class="sg-av-presence-wrap">${av(peerUser,46)}${peerAct.isOnline?`<span class="sg-online-dot ${statusKey==='vr'?'vr':(statusKey==='game'?'game':'')}" title="${esc(statusLabel)}"></span>`:''}</span>
         ${hasUnread?'<span class="wp-unread-badge">1</span>':''}
       </button>
       <div class="wp-cr-mid">
-        <div class="wp-cr-top"><b>${styledName(peerUser)}</b>${peerUser.clanTag?`<span class="wp-tag-pill violet">[${esc(peerUser.clanTag)}]</span>`:''}${actBadge}</div>
+        <div class="wp-cr-top"><b>${styledName(peerUser)}</b>${peerUser.clanTag?`<span class="wp-tag-pill violet">[${esc(peerUser.clanTag)}]</span>`:''}${statusBadge}</div>
         <small>${esc(preview)}</small>
       </div>
       <div class="wp-cr-right">
-        ${peerAct.canSpectate?`<button type="button" class="btn sm gold sg-row-spec-btn" data-spectate-uid="${esc(peerUid)}" title="Watch live match">👁️ View</button>`:''}
+        ${actionBtnHtml}
         <span class="wp-cr-time">${esc(fmtChatShortTime(last?.ts))}</span>
       </div>
     </div>`;
@@ -344,12 +359,99 @@ function renderChats(){
   };
 }
 
+let _lastChatCloudSyncTs=0;
+let _chatCloudSyncInFlight=false;
+
+function refreshChatPresenceLive(opts){
+  const o=opts||{};
+  // 1. Immediate synchronous repaint so tab switch / return NEVER shows stale presence
+  if(o.forceRender!==false){
+    const thr=$('#thread');
+    if(cur&&thr&&!thr.hidden){
+      renderThread();
+    }else if($('#chatList')){
+      renderChats();
+    }
+  }
+
+  // 2. Non-blocking throttled Firestore refresh for real-time friend status & live VR rooms
+  const now=Date.now();
+  if(!online||!db||!F||_chatCloudSyncInFlight)return;
+  if(!o.forceCloud&&(now-_lastChatCloudSyncTs)<4000)return;
+  _lastChatCloudSyncTs=now;
+  _chatCloudSyncInFlight=true;
+
+  (async()=>{
+    try{
+      let changed=false;
+      const friendIds=[...new Set([
+        ...(Array.isArray(me.friends)?me.friends:[]),
+        ...Object.values(chats||{}).map(t=>t&&!t.dev&&(t.uid||t.id)).filter(Boolean)
+      ])].filter(id=>id&&id!==uid&&!String(id).startsWith('demo_')&&!String(id).startsWith('bot_')).slice(0,20);
+
+      if(friendIds.length&&typeof F.getDoc==='function'){
+        const snaps=await Promise.all(friendIds.map(fid=>F.getDoc(userRef(fid)).catch(()=>null)));
+        snaps.forEach((snap,i)=>{
+          if(snap&&snap.exists&&snap.exists()){
+            const d=snap.data();
+            if(d){
+              patchUser(friendIds[i],{...d,uid:friendIds[i]});
+              changed=true;
+            }
+          }
+        });
+      }
+
+      if(typeof F.getDocs==='function'&&typeof F.collection==='function'&&typeof partyRooms!=='undefined'){
+        const rSnap=await F.getDocs(F.collection(db,'party_rooms')).catch(()=>null);
+        if(rSnap&&rSnap.docs){
+          const liveById=new Map(partyRooms.map(r=>[r.id,r]));
+          rSnap.docs.forEach(d=>{
+            const raw=d.data();
+            if(raw&&raw.status!=='closed'){
+              liveById.set(d.id,{...raw,id:d.id});
+              changed=true;
+            }else if(liveById.has(d.id)){
+              liveById.delete(d.id);
+              changed=true;
+            }
+          });
+          partyRooms=[...liveById.values()];
+        }
+      }
+
+      if(changed&&activeAppTab==='chat'){
+        const thr=$('#thread');
+        if(cur&&thr&&!thr.hidden)renderThread();
+        else if($('#chatList'))renderChats();
+      }
+    }catch{}finally{
+      _chatCloudSyncInFlight=false;
+    }
+  })();
+}
+window.refreshChatPresenceLive=refreshChatPresenceLive;
+
+document.addEventListener('visibilitychange',()=>{
+  if(!document.hidden&&typeof activeAppTab!=='undefined'&&activeAppTab==='chat'){
+    refreshChatPresenceLive({forceRender:true});
+  }
+});
+
 $('#clearDevInboxBtn').onclick=()=>{
   if(!devMode)return toast('Developer only');
   Object.keys(devInbox).forEach(k=>dbOp(()=>F.deleteDoc(F.doc(db,'dev_inbox',k))));
   devInbox={};ls.set('sg_dev_inbox',devInbox);renderChats();toast('Inbox cleared');
 };
 $('#chatList').onclick=e=>{
+  const vrBtn=e.target.closest('[data-enter-vr-room]');
+  if(vrBtn&&vrBtn.dataset.enterVrRoom){
+    e.stopPropagation();
+    const rId=vrBtn.dataset.enterVrRoom;
+    if(typeof openPartyRoom==='function')openPartyRoom(rId);
+    else if(typeof openPartyRoomModal==='function')openPartyRoomModal(rId);
+    return;
+  }
   const specBtn=e.target.closest('[data-spectate-uid]');
   if(specBtn&&specBtn.dataset.spectateUid){
     e.stopPropagation();
@@ -403,7 +505,7 @@ function renderThread(){
   if(cur==='world'){
     $('#thHead').className='thh';
     $('#thHead').innerHTML=`<button class="x" id="thBack" aria-label="Back">←</button><div class="mid"><b>World Chat</b><small>${worldMsgs.length} messages · Coin Lifafa &amp; 10s Flash Drops</small></div>`;
-    $('#thBack').onclick=()=>{$('#thread').hidden=true;cur=null;renderChats()};
+    $('#thBack').onclick=()=>{$('#thread').hidden=true;cur=null;refreshChatPresenceLive({forceRender:true})};
     $('#chBtn').hidden=true;
 
     $('#msgs').innerHTML=(worldMsgs||[]).map(m=>{
@@ -446,15 +548,37 @@ function renderThread(){
   const realDevUser=allUsers().find(u=>isDevAccount(u))||{uid:DEV_UID,name:'Developer',avatar:'av_b1',frame:'none'};
   const peerUid=t.dev?realDevUser.uid:(t.uid||(isInbox?cur.slice(6):cur));
   const peerUser=t.dev?realDevUser:(allUsers().find(u=>u.uid===peerUid)||{uid:peerUid,name:t.name||peerUid,avatar:'av_b1',frame:'none'});
-  const peerOn=typeof isUserOnline==='function'&&isUserOnline(peerUser);
-  const peerAct=typeof getUserLiveActivity==='function'?getUserLiveActivity(peerUser):{online:peerOn,canSpectate:false,label:peerOn?'Online':'Offline'};
-  const spectateHeadBtn=!t.dev&&!isInbox&&peerAct.canSpectate?`<button type="button" class="btn gold sm" id="dmSpectateBtn" title="Watch friend's live match">👁️ View</button>`:'';
+  const roomsNow=typeof partyRooms!=='undefined'&&Array.isArray(partyRooms)?partyRooms:[];
+  const pres=typeof CoupleHomeRules!=='undefined'&&typeof CoupleHomeRules.resolveLiveFriendPresence==='function'
+    ? CoupleHomeRules.resolveLiveFriendPresence(peerUser,roomsNow,Date.now())
+    : null;
+  const peerAct=pres||((typeof getUserLiveActivity==='function')?getUserLiveActivity(peerUser):{isOnline:peerOn,status:peerOn?'online':'offline',label:peerOn?'Online':'Offline'});
+  const statusKey=peerAct.status||(peerAct.type==='party'?'vr':(peerAct.type==='playing'?'game':(peerAct.isOnline?'online':'offline')));
+  const statusLine=statusKey==='vr'
+    ? `In VR${peerAct.subLabel?' · '+peerAct.subLabel:''}`
+    : (statusKey==='game'
+      ? `In Game${peerAct.subLabel?' · '+peerAct.subLabel:''}`
+      : (statusKey==='online'?'Online':'Offline'));
+  let headActionBtn='';
+  if(!t.dev&&!isInbox){
+    if(statusKey==='vr'&&peerAct.roomId){
+      headActionBtn=`<button type="button" class="btn sm vr-enter" id="dmEnterVrBtn" data-room-id="${esc(peerAct.roomId)}" title="Enter friend's VR room">Enter</button>`;
+    }else if(statusKey==='game'){
+      headActionBtn=`<button type="button" class="btn gold sm" id="dmSpectateBtn" title="Watch friend's live game">Live Watch</button>`;
+    }
+  }
   const invitePartyBtn=!t.dev&&!isInbox?`<button type="button" class="btn ghost sm" id="dmPartyInviteBtn" title="Invite to Voice Room">🎙️ Invite</button>`:'';
   $('#thHead').className='thh'+(t.dev?' dv':'');
-  $('#thHead').innerHTML=`<button class="x" id="thBack" aria-label="Back">←</button><button type="button" class="th-prof-trigger" data-headprof="${esc(peerUid)}" title="Tap to view player profile"><span class="sg-av-presence-wrap">${av(peerUser,36)}${peerOn?'<span class="sg-online-dot sm"></span>':''}</span><div class="mid"><b>${t.dev?'<span class="anim-firetxt">Developer</span>':styledName(peerUser)}</b><small>${esc(peerAct.label)} · Tap for profile</small></div></button>${spectateHeadBtn}${invitePartyBtn}${devMode&&isInbox?`<button class="btn red sm" id="clrSingle">Clear</button>`:''}`;
-  $('#thBack').onclick=()=>{$('#thread').hidden=true;cur=null;renderChats()};
+  $('#thHead').innerHTML=`<button class="x" id="thBack" aria-label="Back">←</button><button type="button" class="th-prof-trigger" data-headprof="${esc(peerUid)}" title="Tap to view player profile"><span class="sg-av-presence-wrap">${av(peerUser,36)}${peerAct.isOnline?'<span class="sg-online-dot sm"></span>':''}</span><div class="mid"><b>${t.dev?'<span class="anim-firetxt">Developer</span>':styledName(peerUser)}</b><small>${esc(statusLine)} · Tap for profile</small></div></button>${headActionBtn}${invitePartyBtn}${devMode&&isInbox?`<button class="btn red sm" id="clrSingle">Clear</button>`:''}`;
+  $('#thBack').onclick=()=>{$('#thread').hidden=true;cur=null;refreshChatPresenceLive({forceRender:true})};
   const headProfBtn=$('#thHead').querySelector('[data-headprof]');
   if(headProfBtn)headProfBtn.onclick=()=>openPublicProfile(headProfBtn.dataset.headprof);
+  if($('#dmEnterVrBtn'))$('#dmEnterVrBtn').onclick=()=>{
+    const rid=$('#dmEnterVrBtn').dataset.roomId;
+    $('#thread').hidden=true;cur=null;
+    if(rid&&typeof openPartyRoom==='function')openPartyRoom(rid);
+    else if(rid&&typeof openPartyRoomModal==='function')openPartyRoomModal(rid);
+  };
   if($('#dmSpectateBtn'))$('#dmSpectateBtn').onclick=()=>{
     $('#thread').hidden=true;cur=null;
     if(typeof spectateUserMatch==='function')spectateUserMatch(peerUid);

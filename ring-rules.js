@@ -351,6 +351,13 @@
         }
       });
     }
+    if (userObj && userObj.bffState && Array.isArray(userObj.bffState.coupleRings)) {
+      userObj.bffState.coupleRings.forEach(entry => {
+        if (entry && entry.ringId && WEDDING_RING_BY_ID[entry.ringId]) {
+          owned.add(entry.ringId);
+        }
+      });
+    }
     if (userObj && userObj.equippedRing && WEDDING_RING_BY_ID[userObj.equippedRing]) {
       owned.add(userObj.equippedRing);
     }

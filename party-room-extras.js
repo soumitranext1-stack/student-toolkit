@@ -479,19 +479,20 @@
       ? (ownerInfo && !ownerInfo.online ? 'Room Owner · Offline' : 'Owner Stage · Mic #1')
       : (idx === 1 && rm.partnerSeat ? '💞 Partner Seat · Mic #2' : (idx < 4 ? `Seat ${idx} · Mic #${idx + 1}` : `Seat ${idx} · Listener`));
 
+    const headProfileUid = (s && s.uid) || (resolvedHead && resolvedHead.uid) || '';
     const m = modal(resolvedHead ? esc(resolvedHead.name) : `Seat ${idx}`, `
       <div class="sas-shell" data-testid="vr-seat-action-sheet" data-seat-target="${idx}">
-        <div class="sas-head">
+        <div class="sas-head ${headProfileUid ? 'is-clickable' : ''}" ${headProfileUid ? `data-sas-act="view_profile" role="button" tabindex="0" title="Tap to visit ${esc(resolvedHead ? resolvedHead.name : 'Player')}'s profile"` : ''}>
           ${resolvedHead ? av(resolvedHead.userForAvatar, 46) : `<div class="sas-empty-ico">${plan.isLocked ? '🔒' : '💺'}</div>`}
           <div class="sas-meta">
             <b>${resolvedHead ? esc(resolvedHead.name) : (plan.isLocked ? `Seat ${idx} (Closed)` : `Seat ${idx} (Open)`)}</b>
-            <small>${esc(seatLabel)}</small>
+            <small>${esc(seatLabel)}${headProfileUid ? ' · Tap for Profile ›' : ''}</small>
             ${badgesHtml}
           </div>
         </div>
         <div class="sas-actions">
           ${plan.actions.map(act => {
-            const cls = act.id === 'cancel' ? 'ghost' : (act.id === 'kick' || act.id === 'leave_seat' ? 'red' : (act.id === 'sit' || act.id === 'gift' ? 'ok' : 'ghost'));
+            const cls = act.id === 'cancel' ? 'ghost' : (act.id === 'kick' || act.id === 'leave_seat' ? 'red' : (act.id === 'sit' || act.id === 'gift' ? 'ok' : (act.id === 'view_profile' ? 'gold' : 'ghost')));
             return `<button type="button" class="btn ${cls} full sas-btn ${act.allowed ? '' : 'is-locked'}" data-sas-act="${esc(act.id)}" data-testid="sas-act-${esc(act.id)}">
               <span>${act.icon} ${esc(act.label)}</span>
               ${!act.allowed ? '<small class="sas-lock-tag">🔒</small>' : ''}
@@ -508,6 +509,12 @@
       const actDef = plan.actions.find(a => a.id === actId);
       if (actId === 'cancel') {
         m.close();
+        return;
+      }
+      if (actId === 'view_profile') {
+        if (!headProfileUid) return;
+        m.close();
+        if (typeof openPublicProfile === 'function') openPublicProfile(headProfileUid);
         return;
       }
       if (actDef && !actDef.allowed) {
@@ -547,11 +554,19 @@
         const occ = cur.seats && cur.seats[String(idx)];
         if (!occ) { m.close(); return; }
         if (occ.uid !== uid && !assertRoomPerm(cur, 'mute_member')) return;
-        occ.muted = !occ.muted;
-        occ.speaking = !occ.muted && idx < 4;
+        const nextMuted = !occ.muted;
         if (occ.uid === uid && typeof PartyWebRtcMesh !== 'undefined') {
-          if (!occ.muted) await PartyWebRtcMesh.enableMic(true);
-          else PartyWebRtcMesh.setMicMuted(true);
+          if (!nextMuted) {
+            const micOk = await PartyWebRtcMesh.enableMic(true, { hqAudio: Boolean(cur.hqAudio), fromToggle: true });
+            if (!micOk) return;
+          } else {
+            PartyWebRtcMesh.setMicMuted(true);
+          }
+        }
+        occ.muted = nextMuted;
+        occ.speaking = !nextMuted && idx < 4;
+        if (occ.uid === uid && !nextMuted && typeof PartyWebRtcMesh !== 'undefined' && typeof PartyWebRtcMesh.syncMicPeers === 'function') {
+          PartyWebRtcMesh.syncMicPeers(cur);
         }
         logRoomOperation(cur, occ.muted ? 'Muted Seat' : 'Unmuted Seat', `${occ.name} (Seat ${idx})`);
         persistPartyRoom(cur);
@@ -807,15 +822,15 @@
                 const subTxt = isOwn
                   ? (mb.offlineOwner ? 'Offline · Permanent Owner' : (mb.seatIdx != null ? `Online · Seat ${mb.seatIdx}` : 'Online · Owner'))
                   : (mb.seatIdx != null ? `Seat ${mb.seatIdx}` : 'Listener');
-                return `<div class="ri-member-row ${isOwn ? 'is-owner-row' : ''}" data-user-frame="${esc(resolvedMb.frame || 'none')}">
+                return `<button type="button" class="ri-member-row is-clickable ${isOwn ? 'is-owner-row' : ''}" data-vr-member-prof="${esc(mb.uid || '')}" data-user-frame="${esc(resolvedMb.frame || 'none')}" title="Visit ${esc(resolvedMb.name)}'s profile">
                   ${av(resolvedMb.userForAvatar, 38)}
                   <div class="ri-m-info">
                     <b>${esc(resolvedMb.name)}</b>
                     <small>${esc(subTxt)}</small>
                     ${mbBadges}
                   </div>
-                  ${isOwn ? '<span class="pfs-owner-tag" data-testid="ri-owner-badge">OWNER</span>' : (isAdm ? '<span class="pfs-role-chip admin" data-testid="ri-admin-badge">ADMIN</span>' : '<span class="ri-m-role">Member</span>')}
-                </div>`;
+                  ${isOwn ? '<span class="pfs-owner-tag" data-testid="ri-owner-badge">OWNER</span>' : (isAdm ? '<span class="pfs-role-chip admin" data-testid="ri-admin-badge">ADMIN</span>' : '<span class="ri-m-role">Profile ›</span>')}
+                </button>`;
               }).join('') || '<div class="mp-empty">No active members</div>'}
             </div>
           </div>
@@ -977,6 +992,13 @@
     }
 
     m.addEventListener('click', (e) => {
+      const memProf = e.target.closest('[data-vr-member-prof]');
+      if (memProf && memProf.dataset.vrMemberProf) {
+        const targetUid = memProf.dataset.vrMemberProf;
+        m.close();
+        if (typeof openPublicProfile === 'function') openPublicProfile(targetUid);
+        return;
+      }
       const tabBtn = e.target.closest('[data-rlv-tab]');
       if (tabBtn && tabBtn.dataset.rlvTab) {
         activeTab = tabBtn.dataset.rlvTab;
