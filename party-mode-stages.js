@@ -79,13 +79,19 @@
   function buildStageSignature(rm) {
     const m = PMSR() ? PMSR().sanitizeMode(rm.mode) : String(rm.mode || 'normal');
     const prr = typeof window !== 'undefined' && window.PartyRoomRules ? window.PartyRoomRules : null;
+    const resolveProf = typeof window !== 'undefined' && typeof window.resolvePartyUserProfile === 'function' ? window.resolvePartyUserProfile : null;
     const ownerInfo = prr && typeof prr.getRoomOwnerDisplayInfo === 'function'
       ? prr.getRoomOwnerDisplayInfo(rm, Date.now(), prr.DEFAULT_STALE_MS)
-      : { uid: rm.ownerUid || rm.hostUid || '', name: rm.ownerName || rm.hostName || '', avatar: rm.ownerAvatar || '', online: Boolean(rm.seats && rm.seats['0']) };
+      : { uid: rm.ownerUid || rm.hostUid || '', name: rm.ownerName || rm.hostName || '', avatar: rm.ownerAvatar || '', frame: rm.ownerFrame || 'none', online: Boolean(rm.seats && rm.seats['0']) };
+    const ownerResolved = resolveProf
+      ? resolveProf({ uid: ownerInfo.uid, name: ownerInfo.name, avatar: ownerInfo.avatar, frame: ownerInfo.frame })
+      : ownerInfo;
     const seats = rm.seats || {};
     const seatSig = Object.keys(seats).sort().map(k => {
       const s = seats[k];
-      return `${k}:${s?.uid || ''}:${s?.muted ? 1 : 0}:${s?.speaking ? 1 : 0}:${s?.name || ''}`;
+      const sp = resolveProf && s ? resolveProf(s) : s;
+      const bSig = sp && Array.isArray(sp.badges) ? sp.badges.map(b => b.label).join(',') : '';
+      return `${k}:${s?.uid || ''}:${s?.muted ? 1 : 0}:${s?.speaking ? 1 : 0}:${sp?.name || s?.name || ''}:${sp?.avatar || s?.avatar || ''}:${sp?.frame || s?.frame || 'none'}:${bSig}`;
     }).join('|');
     const lockSig = (rm.lockedSeats || []).join(',');
     const adminSig = (rm.admins || []).join(',');
@@ -94,7 +100,8 @@
     else if (m === 'auction') modeSig = JSON.stringify(rm.auctionState || {});
     else if (m === 'games') modeSig = JSON.stringify(rm.gamesStageState || {});
     else if (m === 'video') modeSig = `${rm.mediaPlayMode || ''}:${rm.youtubeId || ''}:${(rm.queue || []).length}`;
-    return `${rm.id}::${m}::${rm.partnerSeat ? 1 : 0}::${ownerInfo.uid}:${ownerInfo.name}:${ownerInfo.avatar}:${ownerInfo.online ? 1 : 0}::${seatSig}::${lockSig}::${adminSig}::${modeSig}`;
+    const ownerBadgeSig = ownerResolved && Array.isArray(ownerResolved.badges) ? ownerResolved.badges.map(b => b.label).join(',') : '';
+    return `${rm.id}::${m}::${rm.partnerSeat ? 1 : 0}::${ownerInfo.uid}:${ownerResolved.name}:${ownerResolved.avatar}:${ownerResolved.frame || 'none'}:${ownerBadgeSig}:${ownerInfo.online ? 1 : 0}::${seatSig}::${lockSig}::${adminSig}::${modeSig}`;
   }
 
   /* ===== 1. Normal Mode Stage ===== */
@@ -261,13 +268,17 @@
     const activeTier = tiers.find(t => t.id === st.tierId) || tiers[0] || { id: 'classic_free', label: 'Classic Free', fee: 0, badge: 'Free' };
 
     const prr = typeof window !== 'undefined' && window.PartyRoomRules ? window.PartyRoomRules : null;
+    const resolveProf = typeof window !== 'undefined' && typeof window.resolvePartyUserProfile === 'function' ? window.resolvePartyUserProfile : null;
+    const renderBadges = typeof window !== 'undefined' && typeof window.renderPartyUserBadgesHtml === 'function' ? window.renderPartyUserBadgesHtml : null;
     const ownerInfo = prr && typeof prr.getRoomOwnerDisplayInfo === 'function'
       ? prr.getRoomOwnerDisplayInfo(rm, Date.now(), prr.DEFAULT_STALE_MS)
-      : { uid: rm.ownerUid || rm.hostUid, name: rm.ownerName || rm.hostName || 'Owner', avatar: rm.ownerAvatar || 'av_b1', online: false };
-    const hostSeat = (rm.seats && rm.seats['0']) || { uid: ownerInfo.uid, name: ownerInfo.name || 'Owner', avatar: ownerInfo.avatar || 'av_b1', frame: 'none' };
-    const rivalSeat = Object.keys(rm.seats || {})
-      .filter(k => rm.seats[k] && rm.seats[k].uid !== hostSeat.uid)
+      : { uid: rm.ownerUid || rm.hostUid, name: rm.ownerName || rm.hostName || 'Owner', avatar: rm.ownerAvatar || 'av_b1', frame: rm.ownerFrame || 'none', online: false };
+    const rawHostSeat = (rm.seats && rm.seats['0']) || { uid: ownerInfo.uid, name: ownerInfo.name || 'Owner', avatar: ownerInfo.avatar || 'av_b1', frame: ownerInfo.frame || 'none' };
+    const hostProf = resolveProf ? resolveProf(rawHostSeat, { fallbackName: ownerInfo.name || 'Host', fallbackAvatar: ownerInfo.avatar || 'av_b1', fallbackFrame: ownerInfo.frame || 'none' }) : { ...rawHostSeat, badges: [], userForAvatar: rawHostSeat };
+    const rawRivalSeat = Object.keys(rm.seats || {})
+      .filter(k => rm.seats[k] && rm.seats[k].uid !== rawHostSeat.uid)
       .map(k => rm.seats[k])[0] || null;
+    const rivalProf = rawRivalSeat && resolveProf ? resolveProf(rawRivalSeat) : (rawRivalSeat ? { ...rawRivalSeat, badges: [], userForAvatar: rawRivalSeat } : null);
     const isLobbyOpen = st.lobbyStatus === 'waiting' || st.lobbyStatus === 'ready';
 
     return `
@@ -301,16 +312,18 @@
             <span class="pms-gm-tier-pill">${esc(activeTier.label)} · ${esc(activeTier.badge)}</span>
           </div>
           <div class="pms-gm-vs-arena">
-            <div class="pms-gm-player">
-              <div class="pms-gm-av">${typeof av === 'function' ? av(hostSeat, 40) : '<span>🎮</span>'}</div>
-              <b>${esc(hostSeat.name || 'Host')}</b>
+            <div class="pms-gm-player" data-user-frame="${esc(hostProf.frame || 'none')}">
+              <div class="pms-gm-av">${typeof av === 'function' ? av(hostProf.userForAvatar, 46) : '<span>🎮</span>'}</div>
+              <b>${esc(hostProf.name || 'Host')}</b>
               <small>Host Ready</small>
+              ${renderBadges ? renderBadges(hostProf.badges) : ''}
             </div>
             <div class="pms-gm-vs-badge" aria-hidden="true">VS</div>
-            <div class="pms-gm-player ${rivalSeat ? 'joined' : 'waiting'}">
-              <div class="pms-gm-av">${rivalSeat && typeof av === 'function' ? av(rivalSeat, 40) : '<span class="pms-gm-wait-ico">?</span>'}</div>
-              <b>${rivalSeat ? esc(rivalSeat.name) : (isLobbyOpen ? 'Waiting...' : 'Open Slot')}</b>
-              <small>${rivalSeat ? 'Ready' : 'Invite or Bot'}</small>
+            <div class="pms-gm-player ${rivalProf ? 'joined' : 'waiting'}" data-user-frame="${esc((rivalProf && rivalProf.frame) || 'none')}">
+              <div class="pms-gm-av">${rivalProf && typeof av === 'function' ? av(rivalProf.userForAvatar, 46) : '<span class="pms-gm-wait-ico">?</span>'}</div>
+              <b>${rivalProf ? esc(rivalProf.name) : (isLobbyOpen ? 'Waiting...' : 'Open Slot')}</b>
+              <small>${rivalProf ? 'Ready' : 'Invite or Bot'}</small>
+              ${rivalProf && renderBadges ? renderBadges(rivalProf.badges) : ''}
             </div>
           </div>
           <div class="pms-gm-vs-acts">

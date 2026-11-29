@@ -1337,7 +1337,25 @@ function launchUnoGame(stakeRaw, rival, modeRaw, botTierRaw, roomCodeRaw, launch
     }
     try {
       if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
-        micState.stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        const prr = typeof window !== 'undefined' && window.PartyRoomRules ? window.PartyRoomRules : null;
+        const cfg = prr && typeof prr.buildVoiceAudioConstraints === 'function'
+          ? prr.buildVoiceAudioConstraints({ hqAudio: true })
+          : {
+              primary: { audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 }, video: false },
+              safe: { audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false },
+              basic: { audio: true, video: false }
+            };
+        for (const c of [cfg.primary, cfg.safe, cfg.basic]) {
+          try {
+            micState.stream = await navigator.mediaDevices.getUserMedia(c);
+            if (micState.stream) break;
+          } catch {}
+        }
+        if (micState.stream) {
+          micState.stream.getAudioTracks().forEach(t => {
+            try { if ('contentHint' in t) t.contentHint = 'speech'; } catch {}
+          });
+        }
       }
       micState.live = true;
       players[0].micOn = true;

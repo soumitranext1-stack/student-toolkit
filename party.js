@@ -645,11 +645,51 @@ const PartyAudioPlayer = (() => {
   let wantPlaying = false;
   let wantLoop = true;
   let volume01 = 0.65;
+  let voiceDuckFactor = 1;
+  let targetDuckFactor = 1;
+  let duckRampIv = 0;
   let onEndedCb = null;
   let onErrorCb = null;
   let lastError = null;
   let isAudioScrubbing = false;
   let progressIv = 0;
+
+  function getEffectiveVolume01() {
+    return Math.max(0, Math.min(1, volume01 * voiceDuckFactor));
+  }
+
+  function applyEffectiveAudioVolume() {
+    const eff = getEffectiveVolume01();
+    try {
+      if (el) el.volume = eff;
+    } catch {}
+    if (ytPlayer && ytReady && typeof ytPlayer.setVolume === 'function') {
+      try { ytPlayer.setVolume(Math.round(eff * 100)); } catch {}
+    }
+  }
+
+  function setVoiceDucking(factor01) {
+    const clamped = Math.max(0.12, Math.min(1, Number.isFinite(Number(factor01)) ? Number(factor01) : 1));
+    targetDuckFactor = clamped;
+    if (Math.abs(voiceDuckFactor - targetDuckFactor) < 0.015) {
+      voiceDuckFactor = targetDuckFactor;
+      if (duckRampIv) { clearInterval(duckRampIv); duckRampIv = 0; }
+      applyEffectiveAudioVolume();
+      return;
+    }
+    if (duckRampIv) return;
+    duckRampIv = setInterval(() => {
+      const diff = targetDuckFactor - voiceDuckFactor;
+      if (Math.abs(diff) < 0.025) {
+        voiceDuckFactor = targetDuckFactor;
+        clearInterval(duckRampIv);
+        duckRampIv = 0;
+      } else {
+        voiceDuckFactor += diff * 0.36;
+      }
+      applyEffectiveAudioVolume();
+    }, 45);
+  }
 
   // Hidden offscreen 1x1 audio-only YouTube player state (zero big video box, plays FULL 3-6 min songs)
   let ytApiPromise = null;
@@ -794,7 +834,7 @@ const PartyAudioPlayer = (() => {
   function applyYtAudioVolumeAndMute() {
     if (!ytPlayer || !ytReady) return;
     try {
-      if (typeof ytPlayer.setVolume === 'function') ytPlayer.setVolume(Math.round(volume01 * 100));
+      if (typeof ytPlayer.setVolume === 'function') ytPlayer.setVolume(Math.round(getEffectiveVolume01() * 100));
       if (partySpeakerOn && typeof ytPlayer.unMute === 'function') ytPlayer.unMute();
       else if (!partySpeakerOn && typeof ytPlayer.mute === 'function') ytPlayer.mute();
     } catch {}
@@ -1247,11 +1287,8 @@ const PartyAudioPlayer = (() => {
   function setVolume(vol01) {
     const v = Math.max(0, Math.min(1, Number(vol01)));
     volume01 = v;
-    const audio = ensureHtml5();
-    audio.volume = v;
-    if (ytPlayer && ytReady && typeof ytPlayer.setVolume === 'function') {
-      try { ytPlayer.setVolume(Math.round(v * 100)); } catch {}
-    }
+    ensureHtml5();
+    applyEffectiveAudioVolume();
   }
 
   function getState() {
@@ -1261,6 +1298,8 @@ const PartyAudioPlayer = (() => {
       engine: activeEngine,
       playing: wantPlaying,
       volume: volume01,
+      effectiveVolume: getEffectiveVolume01(),
+      duckFactor: voiceDuckFactor,
       expectedDurationSec,
       synthActive: false,
       lastError,
@@ -1273,6 +1312,7 @@ const PartyAudioPlayer = (() => {
     playUrl,
     setPlaying,
     setVolume,
+    setVoiceDucking,
     seekTo,
     setScrubbing,
     getProgress,
@@ -1317,6 +1357,10 @@ const PartyVideoSync = (() => {
 
   const failedVideoIds = new Set();
   let lastEmbedNotice = '';
+  let baseVideoVolPct = 75;
+  let videoDuckFactor = 1;
+  let videoTargetDuckFactor = 1;
+  let videoDuckIv = 0;
 
   const SGR = () => window.ShowGamesRules || null;
 
@@ -2148,12 +2192,41 @@ const PartyVideoSync = (() => {
     return true;
   }
 
-  function setVolume(volPct) {
-    const pct = Math.max(0, Math.min(100, Math.round(Number(volPct))));
+  function applyEffectiveVideoVolume() {
+    const effPct = Math.max(0, Math.min(100, Math.round(baseVideoVolPct * videoDuckFactor)));
     try {
-      if (htmlVideoEl) htmlVideoEl.volume = pct / 100;
-      if (ytPlayer && ytReady && typeof ytPlayer.setVolume === 'function') ytPlayer.setVolume(pct);
+      if (htmlVideoEl) htmlVideoEl.volume = effPct / 100;
+      if (ytPlayer && ytReady && typeof ytPlayer.setVolume === 'function') ytPlayer.setVolume(effPct);
     } catch {}
+    return effPct;
+  }
+
+  function setVolume(volPct) {
+    baseVideoVolPct = Math.max(0, Math.min(100, Math.round(Number(volPct))));
+    applyEffectiveVideoVolume();
+  }
+
+  function setVoiceDucking(factor01) {
+    const clamped = Math.max(0.12, Math.min(1, Number.isFinite(Number(factor01)) ? Number(factor01) : 1));
+    videoTargetDuckFactor = clamped;
+    if (Math.abs(videoDuckFactor - videoTargetDuckFactor) < 0.015) {
+      videoDuckFactor = videoTargetDuckFactor;
+      if (videoDuckIv) { clearInterval(videoDuckIv); videoDuckIv = 0; }
+      applyEffectiveVideoVolume();
+      return;
+    }
+    if (videoDuckIv) return;
+    videoDuckIv = setInterval(() => {
+      const diff = videoTargetDuckFactor - videoDuckFactor;
+      if (Math.abs(diff) < 0.025) {
+        videoDuckFactor = videoTargetDuckFactor;
+        clearInterval(videoDuckIv);
+        videoDuckIv = 0;
+      } else {
+        videoDuckFactor += diff * 0.36;
+      }
+      applyEffectiveVideoVolume();
+    }, 45);
   }
 
   return {
@@ -2162,10 +2235,12 @@ const PartyVideoSync = (() => {
     broadcastSyncUpdate,
     syncSpeaker,
     setVolume,
+    setVoiceDucking,
     destroy,
     updateControlsUI,
     setLocalAdStateForTest,
     handlePlayerErrorForTest,
+    getEffectiveVolumePct: () => Math.max(0, Math.min(100, Math.round(baseVideoVolPct * videoDuckFactor))),
     getCurrentState: () => currentSyncState,
     getLocalViewerStatus: () => localViewerStatus,
     getLastEmbedNotice: () => lastEmbedNotice
@@ -2173,17 +2248,252 @@ const PartyVideoSync = (() => {
 })();
 window.PartyVideoSync = PartyVideoSync;
 
-/* ===== 4-User Peer-to-Peer WebRTC Audio Mesh (Mic Seats 0..3 -> Room Audio) ===== */
+/* ===== 4-User Peer-to-Peer WebRTC Crystal-Clear Audio Mesh + Zero-Lag VAD & Smooth Ducking ===== */
 const PartyWebRtcMesh = (() => {
-  let localStream = null;
+  let rawLocalStream = null;
+  let processedLocalStream = null;
+  let voiceCtx = null;
+  let localAnalyser = null;
+  let localSourceNode = null;
+  let localMicLive = false;
+  let hqModeActive = false;
+  let appliedAudioConstraints = null;
   let roomKey = '';
   let signalUnsub = null;
+  let vadInterval = 0;
   const seenSignalIds = new Set();
   const peers = new Map();
   const remoteAudios = new Map();
+  const remoteAnalysers = new Map(); // uid -> { analyser, source, data }
+  const speakingUsers = new Map(); // uid -> { active, level, forced }
   const iceConfig = {
     iceServers: [{ urls: 'stun:stun.l.google.com:19302' }]
   };
+
+  function getActiveOutboundStream() {
+    return processedLocalStream || rawLocalStream || null;
+  }
+
+  function enhanceOpusSdp(sdp, hq) {
+    if (!sdp || typeof sdp !== 'string') return sdp;
+    try {
+      const m = sdp.match(/a=rtpmap:(\d+) opus\/48000\/2/i);
+      if (!m) return sdp;
+      const pt = m[1];
+      const fmtpRe = new RegExp(`a=fmtp:${pt} ([^\\r\\n]+)`, 'i');
+      const bitrate = hq ? 64000 : 38000;
+      const extras = `useinbandfec=1;usedtx=1;stereo=0;maxaveragebitrate=${bitrate}`;
+      if (fmtpRe.test(sdp)) {
+        return sdp.replace(fmtpRe, (line) => (line.includes('useinbandfec') ? line : `${line};${extras}`));
+      }
+      return sdp.replace(m[0], `${m[0]}\r\na=fmtp:${pt} minptime=10;${extras}`);
+    } catch {
+      return sdp;
+    }
+  }
+
+  function ensureVoiceContext() {
+    if (voiceCtx && voiceCtx.state !== 'closed') {
+      if (voiceCtx.state === 'suspended') voiceCtx.resume().catch(() => {});
+      return voiceCtx;
+    }
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return null;
+    try {
+      voiceCtx = new Ctx({ latencyHint: 'interactive' });
+      return voiceCtx;
+    } catch {
+      return null;
+    }
+  }
+
+  function setupLocalVoicePipeline(stream, cfg) {
+    teardownLocalPipelineNodes();
+    const ctx = ensureVoiceContext();
+    if (!ctx || !stream) {
+      processedLocalStream = stream || null;
+      return;
+    }
+    try {
+      const proc = (cfg && cfg.processing) || {
+        highpassHz: 85,
+        compressorThresholdDb: -19,
+        compressorKneeDb: 18,
+        compressorRatio: 3.4,
+        compressorAttackSec: 0.008,
+        compressorReleaseSec: 0.18,
+        outputGain: 1.05
+      };
+      const src = ctx.createMediaStreamSource(stream);
+      // Remove low-frequency mic rumble / AC hum so speech is clean and natural
+      const hp = ctx.createBiquadFilter();
+      hp.type = 'highpass';
+      hp.frequency.value = proc.highpassHz;
+      hp.Q.value = 0.7;
+
+      // Gentle voice dynamics leveling prevents harsh peaks & keeps quiet speech audible
+      const comp = ctx.createDynamicsCompressor();
+      comp.threshold.value = proc.compressorThresholdDb;
+      comp.knee.value = proc.compressorKneeDb;
+      comp.ratio.value = proc.compressorRatio;
+      comp.attack.value = proc.compressorAttackSec;
+      comp.release.value = proc.compressorReleaseSec;
+
+      const gain = ctx.createGain();
+      gain.gain.value = proc.outputGain;
+
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 256;
+      analyser.smoothingTimeConstant = 0.72;
+
+      const dest = ctx.createMediaStreamDestination();
+      src.connect(hp);
+      hp.connect(comp);
+      comp.connect(gain);
+      gain.connect(analyser);
+      analyser.connect(dest);
+
+      localSourceNode = src;
+      localAnalyser = analyser;
+      processedLocalStream = dest.stream;
+    } catch {
+      processedLocalStream = stream;
+    }
+  }
+
+  function teardownLocalPipelineNodes() {
+    try { if (localSourceNode) localSourceNode.disconnect(); } catch {}
+    localSourceNode = null;
+    localAnalyser = null;
+    processedLocalStream = null;
+  }
+
+  function attachRemoteAnalyser(remoteUid, stream) {
+    if (!remoteUid || !stream) return;
+    detachRemoteAnalyser(remoteUid);
+    const ctx = ensureVoiceContext();
+    if (!ctx) return;
+    try {
+      const source = ctx.createMediaStreamSource(stream);
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 256;
+      analyser.smoothingTimeConstant = 0.72;
+      source.connect(analyser);
+      remoteAnalysers.set(remoteUid, { analyser, source, data: new Uint8Array(analyser.fftSize) });
+    } catch {}
+  }
+
+  function detachRemoteAnalyser(remoteUid) {
+    const prev = remoteAnalysers.get(remoteUid);
+    if (prev) {
+      try { prev.source.disconnect(); } catch {}
+      remoteAnalysers.delete(remoteUid);
+    }
+  }
+
+  function computeAnalyserRms(analyser, buf) {
+    if (!analyser || !buf) return 0;
+    try {
+      analyser.getByteTimeDomainData(buf);
+      let sumSq = 0;
+      for (let i = 0; i < buf.length; i++) {
+        const v = (buf[i] - 128) / 128;
+        sumSq += v * v;
+      }
+      return Math.sqrt(sumSq / buf.length);
+    } catch {
+      return 0;
+    }
+  }
+
+  function updateSeatWaveClassDom(targetUid, active, level) {
+    const root = document.getElementById('partyFsRoot');
+    if (!root || root.hidden || !targetUid) return;
+    const seats = root.querySelectorAll(`[data-seat-uid="${CSS.escape ? CSS.escape(targetUid) : targetUid}"]`);
+    seats.forEach(el => {
+      el.classList.toggle('is-voice-active', Boolean(active));
+      if (active) {
+        el.style.setProperty('--voice-lvl', String(Math.max(0.25, Math.min(1, Number(level || 0.65)))));
+      } else {
+        el.style.removeProperty('--voice-lvl');
+      }
+    });
+  }
+
+  function syncVoiceMediaDucking() {
+    const rules = PRR();
+    let localSpeaking = false;
+    let remoteSpeaking = false;
+    speakingUsers.forEach((st, u) => {
+      if (!st || !st.active) return;
+      if (u === uid) localSpeaking = true;
+      else remoteSpeaking = true;
+    });
+    const anyVoiceSpeaking = localSpeaking || remoteSpeaking;
+    const activeRm = activePartyRoomId ? partyRooms.find(r => r && r.id === activePartyRoomId) : null;
+    const activeMicCount = activeRm
+      ? Object.entries(activeRm.seats || {}).filter(([k, s]) => s && s.uid && isMicSeatIndex(k) && !s.muted).length
+      : 0;
+    const factor = rules && typeof rules.computeDuckedMediaVolume === 'function'
+      ? rules.computeDuckedMediaVolume(1, { anyVoiceSpeaking, localSpeaking, remoteSpeaking, localMicLive, activeMicCount })
+      : (anyVoiceSpeaking ? 0.4 : (localMicLive ? 0.72 : 1));
+    if (PartyAudioPlayer && typeof PartyAudioPlayer.setVoiceDucking === 'function') {
+      PartyAudioPlayer.setVoiceDucking(factor);
+    }
+    if (PartyVideoSync && typeof PartyVideoSync.setVoiceDucking === 'function') {
+      PartyVideoSync.setVoiceDucking(factor);
+    }
+    return factor;
+  }
+
+  function runVadTick() {
+    const rules = PRR();
+    const evalVad = (rms, prev) => (rules && typeof rules.evaluateVoiceActivityLevel === 'function'
+      ? rules.evaluateVoiceActivityLevel(rms, prev)
+      : { speaking: prev ? rms >= 0.016 : rms >= 0.032, level: Math.min(1, rms * 5) });
+
+    let changed = false;
+    if (localMicLive && localAnalyser) {
+      const prev = speakingUsers.get(uid) || { active: false, level: 0, forced: false };
+      if (!prev.forced) {
+        const buf = new Uint8Array(localAnalyser.fftSize);
+        const rms = computeAnalyserRms(localAnalyser, buf);
+        const res = evalVad(rms, prev.active);
+        if (res.speaking !== prev.active || Math.abs(res.level - prev.level) > 0.14) {
+          speakingUsers.set(uid, { active: res.speaking, level: res.level, forced: false });
+          updateSeatWaveClassDom(uid, res.speaking, res.level);
+          changed = true;
+        }
+      }
+    }
+
+    remoteAnalysers.forEach((info, rUid) => {
+      const prev = speakingUsers.get(rUid) || { active: false, level: 0, forced: false };
+      if (prev.forced) return;
+      const rms = computeAnalyserRms(info.analyser, info.data);
+      const res = evalVad(rms, prev.active);
+      if (res.speaking !== prev.active || Math.abs(res.level - prev.level) > 0.14) {
+        speakingUsers.set(rUid, { active: res.speaking, level: res.level, forced: false });
+        updateSeatWaveClassDom(rUid, res.speaking, res.level);
+        changed = true;
+      }
+    });
+
+    if (changed) syncVoiceMediaDucking();
+  }
+
+  function ensureVoiceMonitorRunning() {
+    if (vadInterval) return;
+    if (!localMicLive && remoteAnalysers.size === 0) return;
+    vadInterval = setInterval(runVadTick, 140);
+  }
+
+  function stopVoiceMonitorIfIdle() {
+    if (!localMicLive && remoteAnalysers.size === 0 && vadInterval) {
+      clearInterval(vadInterval);
+      vadInterval = 0;
+    }
+  }
 
   function unsubscribeSignals() {
     if (typeof signalUnsub === 'function') {
@@ -2222,6 +2532,7 @@ const PartyWebRtcMesh = (() => {
       a = document.createElement('audio');
       a.autoplay = true;
       a.playsInline = true;
+      a.volume = 0.96;
       a.muted = !partySpeakerOn;
       document.body.appendChild(a);
       remoteAudios.set(remoteUid, a);
@@ -2229,26 +2540,97 @@ const PartyWebRtcMesh = (() => {
     return a;
   }
 
-  async function enableMic(shouldUnmute = true) {
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      toast('Microphone not supported in this browser');
-      return false;
-    }
-    if (!localStream) {
+  function attachOutboundTrackToExistingPeers() {
+    const outStream = getActiveOutboundStream();
+    if (!outStream) return;
+    const outTrack = outStream.getAudioTracks()[0];
+    if (!outTrack) return;
+    peers.forEach(pc => {
       try {
-        localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
-      } catch {
+        const sender = pc.getSenders().find(s => s.track && s.track.kind === 'audio');
+        if (sender && typeof sender.replaceTrack === 'function') {
+          sender.replaceTrack(outTrack).catch(() => {});
+        } else {
+          pc.addTrack(outTrack, outStream);
+        }
+      } catch {}
+    });
+  }
+
+  async function enableMic(shouldUnmute = true, opts = {}) {
+    const activeRm = activePartyRoomId ? partyRooms.find(r => r && r.id === activePartyRoomId) : null;
+    hqModeActive = Boolean(opts.hqAudio != null ? opts.hqAudio : (activeRm && activeRm.hqAudio));
+    const rules = PRR();
+    const cfg = rules && typeof rules.buildVoiceAudioConstraints === 'function'
+      ? rules.buildVoiceAudioConstraints({ hqAudio: hqModeActive })
+      : {
+          hq: hqModeActive,
+          primary: { audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 }, video: false },
+          safe: { audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false },
+          basic: { audio: true, video: false }
+        };
+    appliedAudioConstraints = cfg;
+
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      localMicLive = Boolean(shouldUnmute);
+      syncVoiceMediaDucking();
+      toast('Microphone hardware unavailable — Voice Room UI active');
+      return true;
+    }
+    if (!rawLocalStream) {
+      const attempts = [cfg.primary, cfg.safe, cfg.basic];
+      let captured = null;
+      for (const constraints of attempts) {
+        try {
+          captured = await navigator.mediaDevices.getUserMedia(constraints);
+          if (captured) break;
+        } catch {}
+      }
+      if (!captured) {
         toast('Mic permission denied');
         return false;
       }
+      rawLocalStream = captured;
+      rawLocalStream.getAudioTracks().forEach(t => {
+        try { if ('contentHint' in t) t.contentHint = 'speech'; } catch {}
+      });
+      setupLocalVoicePipeline(rawLocalStream, cfg);
+      attachOutboundTrackToExistingPeers();
     }
-    localStream.getAudioTracks().forEach(t => { t.enabled = Boolean(shouldUnmute); });
+    const unmute = Boolean(shouldUnmute);
+    localMicLive = unmute;
+    rawLocalStream.getAudioTracks().forEach(t => { t.enabled = unmute; });
+    if (processedLocalStream) {
+      processedLocalStream.getAudioTracks().forEach(t => { t.enabled = unmute; });
+    }
+    if (unmute) {
+      ensureVoiceMonitorRunning();
+    } else {
+      speakingUsers.delete(uid);
+      updateSeatWaveClassDom(uid, false, 0);
+      stopVoiceMonitorIfIdle();
+    }
+    syncVoiceMediaDucking();
     return true;
   }
 
   function setMicMuted(muted) {
-    if (!localStream) return;
-    localStream.getAudioTracks().forEach(t => { t.enabled = !muted; });
+    const isMuted = Boolean(muted);
+    localMicLive = !isMuted;
+    if (rawLocalStream) {
+      rawLocalStream.getAudioTracks().forEach(t => { t.enabled = !isMuted; });
+    }
+    if (processedLocalStream) {
+      processedLocalStream.getAudioTracks().forEach(t => { t.enabled = !isMuted; });
+    }
+    if (isMuted) {
+      speakingUsers.delete(uid);
+      updateSeatWaveClassDom(uid, false, 0);
+      stopVoiceMonitorIfIdle();
+    } else {
+      ensureVoiceMonitorRunning();
+    }
+    syncVoiceMediaDucking();
   }
 
   function syncSpeaker(on) {
@@ -2258,12 +2640,17 @@ const PartyWebRtcMesh = (() => {
   function createPeer(remoteUid, currentRoomId) {
     if (peers.has(remoteUid)) return peers.get(remoteUid);
     const pc = new RTCPeerConnection(iceConfig);
-    if (localStream) {
-      localStream.getTracks().forEach(track => pc.addTrack(track, localStream));
+    const outStream = getActiveOutboundStream();
+    if (outStream) {
+      outStream.getTracks().forEach(track => pc.addTrack(track, outStream));
     }
     pc.ontrack = ev => {
       const audioEl = getRemoteAudioEl(remoteUid);
-      if (ev.streams && ev.streams[0]) audioEl.srcObject = ev.streams[0];
+      if (ev.streams && ev.streams[0]) {
+        audioEl.srcObject = ev.streams[0];
+        attachRemoteAnalyser(remoteUid, ev.streams[0]);
+        ensureVoiceMonitorRunning();
+      }
     };
     pc.onicecandidate = ev => {
       if (!ev.candidate || !online || !db || !F || !currentRoomId) return;
@@ -2282,6 +2669,7 @@ const PartyWebRtcMesh = (() => {
 
   async function syncMicPeers(rm) {
     if (!rm || !rm.id) return;
+    hqModeActive = Boolean(rm.hqAudio);
     subscribeSignals(rm.id);
     const micUids = Object.entries(rm.seats || {})
       .filter(([k, s]) => s && s.uid && isMicSeatIndex(k) && !s.muted)
@@ -2289,16 +2677,22 @@ const PartyWebRtcMesh = (() => {
       .slice(0, MIC_SEAT_LIMIT);
 
     const iAmActiveMic = micUids.includes(uid);
-    if (!iAmActiveMic) {
+    if (!iAmActiveMic && localMicLive) {
       setMicMuted(true);
+    } else {
+      syncVoiceMediaDucking();
     }
 
     [...peers.keys()].forEach(pUid => {
       if (!micUids.includes(pUid)) {
         try { peers.get(pUid).close(); } catch {}
         peers.delete(pUid);
+        detachRemoteAnalyser(pUid);
+        speakingUsers.delete(pUid);
+        updateSeatWaveClassDom(pUid, false, 0);
       }
     });
+    stopVoiceMonitorIfIdle();
 
     if (!online || !db || !F || String(rm.id).startsWith('pr_seed_')) return;
 
@@ -2309,6 +2703,7 @@ const PartyWebRtcMesh = (() => {
         const pc = createPeer(targetUid, rm.id);
         try {
           const offer = await pc.createOffer({ offerToReceiveAudio: true, offerToReceiveVideo: false });
+          if (offer && offer.sdp) offer.sdp = enhanceOpusSdp(offer.sdp, hqModeActive);
           await pc.setLocalDescription(offer);
           const sigId = `${rm.id}_${uid}_${targetUid}_offer_${Date.now().toString(36)}`;
           await dbOp(() => F.setDoc(F.doc(db, 'party_rooms', rm.id, 'webrtc_signals', sigId), {
@@ -2331,6 +2726,7 @@ const PartyWebRtcMesh = (() => {
       if (sig.kind === 'offer') {
         await pc.setRemoteDescription(new RTCSessionDescription(data));
         const ans = await pc.createAnswer();
+        if (ans && ans.sdp) ans.sdp = enhanceOpusSdp(ans.sdp, hqModeActive);
         await pc.setLocalDescription(ans);
         const sigId = `${currentRoomId}_${uid}_${sig.from}_ans_${Date.now().toString(36)}`;
         await dbOp(() => F.setDoc(F.doc(db, 'party_rooms', currentRoomId, 'webrtc_signals', sigId), {
@@ -2348,21 +2744,74 @@ const PartyWebRtcMesh = (() => {
     } catch {}
   }
 
-  function cleanup() {
-    unsubscribeSignals();
-    peers.forEach(pc => { try { pc.close(); } catch {} });
-    peers.clear();
-    remoteAudios.forEach(a => { try { a.srcObject = null; a.remove(); } catch {} });
-    remoteAudios.clear();
-    if (localStream) {
-      localStream.getTracks().forEach(t => { try { t.stop(); } catch {} });
-      localStream = null;
-    }
-    roomKey = '';
+  function isUserVoiceActive(targetUid) {
+    const st = speakingUsers.get(targetUid);
+    return Boolean(st && st.active);
   }
 
-  return { enableMic, setMicMuted, syncSpeaker, syncMicPeers, subscribeSignals, unsubscribeSignals, handleSignalDoc, cleanup };
+  function setVoiceActivityForTest(targetUid, active, level = 0.85) {
+    if (!targetUid) return false;
+    if (active) {
+      speakingUsers.set(targetUid, { active: true, level: Number(level || 0.85), forced: true });
+    } else {
+      speakingUsers.delete(targetUid);
+    }
+    updateSeatWaveClassDom(targetUid, Boolean(active), level);
+    syncVoiceMediaDucking();
+    return true;
+  }
+
+  function getAudioPipelineState() {
+    const rules = PRR();
+    const fallbackCfg = rules && typeof rules.buildVoiceAudioConstraints === 'function'
+      ? rules.buildVoiceAudioConstraints({ hqAudio: hqModeActive })
+      : null;
+    return {
+      localMicLive,
+      hqModeActive,
+      constraints: appliedAudioConstraints || fallbackCfg,
+      activeSpeakers: [...speakingUsers.entries()].filter(([, v]) => v && v.active).map(([k]) => k),
+      duckFactor: PartyAudioPlayer && typeof PartyAudioPlayer.getState === 'function' ? PartyAudioPlayer.getState().duckFactor : 1
+    };
+  }
+
+  function cleanup() {
+    unsubscribeSignals();
+    if (vadInterval) { clearInterval(vadInterval); vadInterval = 0; }
+    peers.forEach(pc => { try { pc.close(); } catch {} });
+    peers.clear();
+    remoteAnalysers.forEach((_, u) => detachRemoteAnalyser(u));
+    remoteAnalysers.clear();
+    remoteAudios.forEach(a => { try { a.srcObject = null; a.remove(); } catch {} });
+    remoteAudios.clear();
+    speakingUsers.clear();
+    teardownLocalPipelineNodes();
+    if (rawLocalStream) {
+      rawLocalStream.getTracks().forEach(t => { try { t.stop(); } catch {} });
+      rawLocalStream = null;
+    }
+    localMicLive = false;
+    roomKey = '';
+    if (PartyAudioPlayer && typeof PartyAudioPlayer.setVoiceDucking === 'function') PartyAudioPlayer.setVoiceDucking(1);
+    if (PartyVideoSync && typeof PartyVideoSync.setVoiceDucking === 'function') PartyVideoSync.setVoiceDucking(1);
+  }
+
+  return {
+    enableMic,
+    setMicMuted,
+    syncSpeaker,
+    syncMicPeers,
+    subscribeSignals,
+    unsubscribeSignals,
+    handleSignalDoc,
+    isUserVoiceActive,
+    setVoiceActivityForTest,
+    syncVoiceMediaDucking,
+    getAudioPipelineState,
+    cleanup
+  };
 })();
+window.PartyWebRtcMesh = PartyWebRtcMesh;
 
 /* ===== Presence Heartbeat, Seat-Order Host Handoff & Auto-Close Engine ===== */
 let partyPresenceIv = 0;
@@ -3741,10 +4190,10 @@ function openCreatePartyRoomModal() {
       hostName: me.name || 'Player',
       admins: [],
       seats: {
-        '0': { uid, name: me.name || 'Player', avatar: me.avatar || 'av_b1', frame: me.frame || 'fx_gold', muted: false, speaking: true, joinedAt: now, lastSeen: now, connected: true }
+        '0': { uid, name: me.name || 'Player', avatar: me.avatar || 'av_b1', frame: me.frame || 'none', muted: false, speaking: true, joinedAt: now, lastSeen: now, connected: true }
       },
       members: {
-        [uid]: { uid, name: me.name || 'Player', avatar: me.avatar || 'av_b1', frame: me.frame || 'fx_gold', seatIdx: 0, joinedAt: now, lastSeen: now, connected: true }
+        [uid]: { uid, name: me.name || 'Player', avatar: me.avatar || 'av_b1', frame: me.frame || 'none', seatIdx: 0, joinedAt: now, lastSeen: now, connected: true }
       },
       reactions: [],
       videoViewerStates: {},
@@ -3910,6 +4359,48 @@ if (!window.__sgPartyUnloadBound) {
   window.addEventListener('beforeunload', handlePageLeave);
 }
 
+function resolvePartyUserProfile(entry, fallbackOpts) {
+  const rules = PRR();
+  const o = fallbackOpts || {};
+  const usersList = typeof allUsers === 'function' ? allUsers() : [];
+  const rawEntry = entry && typeof entry === 'object' ? entry : {};
+  const targetUid = String(rawEntry.uid || o.uid || '').trim();
+  const matchedLive = targetUid && targetUid === uid && typeof me !== 'undefined' && me
+    ? me
+    : (targetUid ? usersList.find(u => u && String(u.uid || '') === targetUid) : null);
+  const rankBadge = typeof getActiveRankBadge === 'function' && (matchedLive || rawEntry)
+    ? getActiveRankBadge(matchedLive || rawEntry)
+    : null;
+  if (rules && typeof rules.resolveSeatProfileAppearance === 'function') {
+    return rules.resolveSeatProfileAppearance(rawEntry, {
+      ...o,
+      currentUid: typeof uid !== 'undefined' ? uid : '',
+      currentUser: typeof me !== 'undefined' ? me : null,
+      usersList,
+      rankBadge
+    });
+  }
+  const frame = String((matchedLive && matchedLive.frame) || rawEntry.frame || o.fallbackFrame || 'none').trim() || 'none';
+  return {
+    uid: targetUid,
+    name: String((matchedLive && matchedLive.name) || rawEntry.name || o.fallbackName || 'Player'),
+    avatar: String((matchedLive && matchedLive.avatar) || rawEntry.avatar || o.fallbackAvatar || 'av_b1'),
+    frame,
+    hasCustomFrame: frame !== 'none',
+    badges: [],
+    userForAvatar: { ...(matchedLive || rawEntry), uid: targetUid, avatar: (matchedLive && matchedLive.avatar) || rawEntry.avatar || 'av_b1', frame }
+  };
+}
+window.resolvePartyUserProfile = resolvePartyUserProfile;
+
+function renderPartyUserBadgesHtml(badges) {
+  if (!Array.isArray(badges) || !badges.length) return '';
+  return `<div class="pfs-user-badges" data-testid="vr-user-badges">${badges.slice(0, 2).map(b =>
+    `<span class="pfs-ubadge tone-${esc(b.tone || 'tag')}">${esc(b.label)}</span>`
+  ).join('')}</div>`;
+}
+window.renderPartyUserBadgesHtml = renderPartyUserBadgesHtml;
+
 function renderSeatTile(rm, idx) {
   const seats = rm.seats || {};
   const s = seats[String(idx)];
@@ -3919,7 +4410,7 @@ function renderSeatTile(rm, idx) {
   const isLocked = Array.isArray(rm.lockedSeats) && rm.lockedSeats.includes(Number(idx));
   const rules = PRR();
 
-  // Seat 0: ALWAYS show the Owner's logo/avatar (whether Online or Offline) with ZERO glowing effects!
+  // Seat 0: ALWAYS show the Owner's own profile frame, transparent DP, badges & transparent speaking wave ring
   if (Number(idx) === 0) {
     const ownerInfo = rules && typeof rules.getRoomOwnerDisplayInfo === 'function'
       ? rules.getRoomOwnerDisplayInfo(rm, Date.now(), rules.DEFAULT_STALE_MS)
@@ -3927,13 +4418,18 @@ function renderSeatTile(rm, idx) {
           uid: getEffectiveOwnerUid(rm),
           name: getEffectiveOwnerName(rm),
           avatar: (s && s.avatar) || rm.ownerAvatar || 'av_b1',
-          frame: 'none',
+          frame: (s && s.frame) || rm.ownerFrame || 'none',
           online: Boolean(s),
           seated: Boolean(s)
         };
-    const ownerAvatarUser = { avatar: ownerInfo.avatar || 'av_b1', frame: 'none' };
+    const ownerProfile = resolvePartyUserProfile(
+      { ...(s || {}), uid: ownerInfo.uid, name: ownerInfo.name, avatar: ownerInfo.avatar, frame: ownerInfo.frame },
+      { fallbackName: ownerInfo.name, fallbackAvatar: ownerInfo.avatar, fallbackFrame: ownerInfo.frame }
+    );
     const isOccupiedByOwner = Boolean(s && (!ownerInfo.uid || s.uid === ownerInfo.uid));
     const isMeOwner = Boolean(ownerInfo.uid && ownerInfo.uid === uid);
+    const ownerSpeaking = Boolean(isOccupiedByOwner && !s.muted);
+    const ownerVoiceActive = ownerSpeaking && PartyWebRtcMesh && typeof PartyWebRtcMesh.isUserVoiceActive === 'function' && PartyWebRtcMesh.isUserVoiceActive(ownerInfo.uid);
     const ownerSeatRx = ownerInfo.uid ? activeSeatReactions.get(ownerInfo.uid) : null;
     const ownerRxHtml = ownerSeatRx && ownerSeatRx.expiresAt > Date.now()
       ? `<span class="pfs-seat-rx" data-testid="vr-seat-reaction">${esc(ownerSeatRx.emoji)}</span>`
@@ -3941,27 +4437,33 @@ function renderSeatTile(rm, idx) {
     const statusText = ownerInfo.online ? 'Online' : 'Offline';
     const statusCls = ownerInfo.online ? 'online' : 'offline';
     const dataAttrs = isOccupiedByOwner
-      ? `data-seat-idx="0" data-seat-uid="${esc(s.uid)}" data-owner-uid="${esc(ownerInfo.uid)}"`
-      : `data-sit="0" data-owner-uid="${esc(ownerInfo.uid)}"`;
+      ? `data-seat-idx="0" data-seat-uid="${esc(s.uid)}" data-owner-uid="${esc(ownerInfo.uid)}" data-user-frame="${esc(ownerProfile.frame)}"`
+      : `data-sit="0" data-owner-uid="${esc(ownerInfo.uid)}" data-user-frame="${esc(ownerProfile.frame)}"`;
     const dotHtml = isOccupiedByOwner
       ? `<span class="pfs-mic-dot ${s.muted ? 'muted' : 'live'}">${s.muted ? '🔇' : '🎙️'}</span>`
       : `<span class="pfs-owner-presence-dot ${statusCls}" title="${statusText}" aria-hidden="true"></span>`;
 
-    const ownerRoleFrameCls = ownerInfo.online ? 'pfs-frame-owner online' : 'pfs-frame-owner offline';
+    const ownerRoleFrameCls = ownerProfile.hasCustomFrame
+      ? `pfs-user-framed ${ownerInfo.online ? 'online' : 'offline'}`
+      : (ownerInfo.online ? 'pfs-frame-owner online' : 'pfs-frame-owner offline');
+    const ownerWavesHtml = ownerSpeaking
+      ? `<span class="pfs-voice-waves" data-testid="vr-voice-wave-0" aria-hidden="true"><i class="pfs-vw w1"></i><i class="pfs-vw w2"></i></span>`
+      : '';
 
     return `<div class="pfs-seat-wrap compact is-owner-wrap">
-      <button type="button" class="pfs-seat ${isOccupiedByOwner ? 'occupied' : 'owner-away'} compact is-owner-slot ${ownerInfo.online ? 'is-owner-online' : 'is-owner-offline'} ${isMeOwner ? 'is-me' : ''}" ${dataAttrs} data-testid="vr-seat-0" aria-label="Room Owner ${esc(ownerInfo.name)} (${statusText})">
+      <button type="button" class="pfs-seat ${isOccupiedByOwner ? 'occupied' : 'owner-away'} compact is-owner-slot ${ownerInfo.online ? 'is-owner-online' : 'is-owner-offline'} ${ownerSpeaking ? 'is-speaking' : ''} ${ownerVoiceActive ? 'is-voice-active' : ''} ${ownerProfile.hasCustomFrame ? 'has-user-frame' : ''} ${isMeOwner ? 'is-me' : ''}" ${dataAttrs} data-testid="vr-seat-0" aria-label="Room Owner ${esc(ownerProfile.name)} (${statusText})">
         <div class="pfs-seat-ring owner-clean-ring ${ownerRoleFrameCls}">
-          <span class="pfs-frame-crest owner" aria-hidden="true">👑</span>
-          ${av(ownerAvatarUser, 44)}
+          ${ownerWavesHtml}
+          ${av(ownerProfile.userForAvatar, 46)}
           ${ownerRxHtml}
           ${dotHtml}
         </div>
-        <div class="pfs-seat-name">${esc(ownerInfo.name)}</div>
+        <div class="pfs-seat-name">${esc(ownerProfile.name)}</div>
         <div class="pfs-seat-meta owner-meta-row">
           <span class="pfs-owner-tag" data-testid="vr-owner-badge">OWNER</span>
           <span class="pfs-owner-status ${statusCls}" data-testid="vr-owner-status">${statusText}</span>
         </div>
+        ${renderPartyUserBadgesHtml(ownerProfile.badges)}
       </button>
     </div>`;
   }
@@ -3976,9 +4478,15 @@ function renderSeatTile(rm, idx) {
     </button>`;
   }
 
+  const guestProfile = resolvePartyUserProfile(occ, {
+    fallbackName: occ.name || 'Player',
+    fallbackAvatar: occ.avatar || 'av_b1',
+    fallbackFrame: occ.frame || 'none'
+  });
   const isAdm = isRoomAdmin(rm, occ.uid);
   const isGuard = Array.isArray(rm.guards) && rm.guards.some(g => g && g.uid === occ.uid);
   const speaking = micEligible && !occ.muted;
+  const voiceActive = speaking && PartyWebRtcMesh && typeof PartyWebRtcMesh.isUserVoiceActive === 'function' && PartyWebRtcMesh.isUserVoiceActive(occ.uid);
   const seatRx = activeSeatReactions.get(occ.uid);
   const rxHtml = seatRx && seatRx.expiresAt > Date.now()
     ? `<span class="pfs-seat-rx" data-testid="vr-seat-reaction">${esc(seatRx.emoji)}</span>`
@@ -3990,25 +4498,26 @@ function renderSeatTile(rm, idx) {
     ? window.PartyRoomExtrasRules.getMicOutfitTier(pkScore)
     : null;
 
-  const roleFrameCls = isAdm
-    ? 'pfs-frame-admin'
-    : (isPartnerSlot
-      ? 'pfs-frame-partner'
-      : (micEligible ? 'pfs-frame-mic' : 'pfs-frame-listener'));
-  const roleCrestHtml = isAdm
-    ? '<span class="pfs-frame-crest admin" aria-hidden="true">🛡️</span>'
-    : (isPartnerSlot ? '<span class="pfs-frame-crest partner" aria-hidden="true">💞</span>' : '');
+  const roleFrameCls = guestProfile.hasCustomFrame
+    ? 'pfs-user-framed'
+    : (isAdm
+      ? 'pfs-frame-admin'
+      : (isPartnerSlot
+        ? 'pfs-frame-partner'
+        : (micEligible ? 'pfs-frame-mic' : 'pfs-frame-listener')));
+  const wavesHtml = speaking
+    ? `<span class="pfs-voice-waves" data-testid="vr-voice-wave-${idx}" aria-hidden="true"><i class="pfs-vw w1"></i><i class="pfs-vw w2"></i></span>`
+    : '';
 
   return `<div class="pfs-seat-wrap compact">
-    <button type="button" class="pfs-seat occupied compact ${speaking ? 'is-speaking' : ''} ${occ.uid === uid ? 'is-me' : ''} ${isPartnerSlot ? 'is-partner' : ''}" data-seat-idx="${idx}" data-seat-uid="${esc(occ.uid)}" data-testid="vr-seat-${idx}" title="${occ.uid === uid ? 'Tap seat to mute or leave seat' : esc(occ.name || 'Player')}">
-      <div class="pfs-seat-ring ${roleFrameCls}" ${pkTier && pkTier.minScore > 0 ? `style="border-color:${pkTier.color}"` : ''}>
-        ${roleCrestHtml}
-        ${speaking ? '<span class="pfs-wave w1"></span>' : ''}
-        ${av(occ, 44)}
+    <button type="button" class="pfs-seat occupied compact ${speaking ? 'is-speaking' : ''} ${voiceActive ? 'is-voice-active' : ''} ${guestProfile.hasCustomFrame ? 'has-user-frame' : ''} ${occ.uid === uid ? 'is-me' : ''} ${isPartnerSlot ? 'is-partner' : ''}" data-seat-idx="${idx}" data-seat-uid="${esc(occ.uid)}" data-user-frame="${esc(guestProfile.frame)}" data-testid="vr-seat-${idx}" title="${occ.uid === uid ? 'Tap seat to mute or leave seat' : esc(guestProfile.name)}">
+      <div class="pfs-seat-ring ${roleFrameCls}" ${pkTier && pkTier.minScore > 0 && !guestProfile.hasCustomFrame ? `style="border-color:${pkTier.color}"` : ''}>
+        ${wavesHtml}
+        ${av(guestProfile.userForAvatar, 46)}
         ${rxHtml}
         <span class="pfs-mic-dot ${!micEligible ? 'muted' : (occ.muted ? 'muted' : 'live')}">${!micEligible ? '👂' : (occ.muted ? '🔇' : '🎙️')}</span>
       </div>
-      <div class="pfs-seat-name">${esc(occ.name || 'Player')}</div>
+      <div class="pfs-seat-name">${esc(guestProfile.name)}</div>
       <div class="pfs-seat-meta">
         ${isAdm
           ? '<span class="pfs-role-chip admin" data-testid="vr-admin-badge">ADMIN</span>'
@@ -4018,6 +4527,7 @@ function renderSeatTile(rm, idx) {
               ? '<span class="pfs-role-chip guard">⚔️ GUARD</span>'
               : `<span class="pfs-role-chip ${micEligible ? 'mic' : 'listener'}" data-testid="vr-seat-role-${idx}">${roleTag}</span>`))}
       </div>
+      ${renderPartyUserBadgesHtml(guestProfile.badges)}
     </button>
   </div>`;
 }
@@ -4419,12 +4929,14 @@ function openSeatModModal(rm, seatIdx) {
   const maxAdmins = (rules && rules.MAX_ROOM_ADMINS) || 3;
   const curAdminCnt = Array.isArray(rm.admins) ? rm.admins.length : 0;
 
-  const m = modal(`${esc(s.name)}`, `
+  const seatProf = resolvePartyUserProfile(s, { fallbackName: s.name, fallbackAvatar: s.avatar, fallbackFrame: s.frame });
+  const m = modal(`${esc(seatProf.name)}`, `
     <div class="row" style="gap:10px;margin-bottom:12px">
-      ${av(s, 48)}
+      ${av(seatProf.userForAvatar, 48)}
       <div class="mid">
-        <b>${esc(s.name)}</b>
+        <b>${esc(seatProf.name)}</b>
         <small style="color:var(--mu)">${targetIsOwner ? '👑 Room Owner' : (targetIsAdmin ? '🛡️ Room Admin' : (isMicSeatIndex(seatIdx) ? '🎙️ Mic Seat' : '👂 Listener'))}</small>
+        ${renderPartyUserBadgesHtml(seatProf.badges)}
       </div>
     </div>
     <div class="list" style="gap:7px">
@@ -6921,8 +7433,7 @@ function bindPartyRootDelegation(root) {
       }
       const nextMuted = !rm.seats[key].muted;
       if (!nextMuted) {
-        const ok = await PartyWebRtcMesh.enableMic(true);
-        if (!ok) return;
+        await PartyWebRtcMesh.enableMic(true, { hqAudio: Boolean(rm.hqAudio) });
       } else {
         PartyWebRtcMesh.setMicMuted(true);
       }

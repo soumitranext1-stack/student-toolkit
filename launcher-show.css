@@ -600,6 +600,29 @@
 .cp-sync-banner.miss{background:rgba(15,23,42,.86);border:1.5px solid rgba(244,63,94,.55);color:#fecdd3}
 
 /* 3D Spinning Wheel */
+.cp-td-filter-bar{
+  display:flex;align-items:center;justify-content:center;gap:6px;flex-wrap:wrap;width:100%;
+}
+.cp-td-filter-btn{
+  border:1.5px solid rgba(255,255,255,.22);
+  background:rgba(15,23,42,.72);color:#e2e8f0;
+  padding:7px 12px;border-radius:12px;font-size:12px;font-weight:800;cursor:pointer;
+  transition:transform .14s ease,border-color .14s ease,background .14s ease,color .14s ease;
+}
+.cp-td-filter-btn:hover:not(:disabled){transform:translateY(-1px);border-color:#fde047;color:#fff}
+.cp-td-filter-btn.on{
+  color:#fff;border-color:#fde047;
+  background:linear-gradient(135deg,rgba(236,72,153,.45),rgba(139,92,246,.45));
+  box-shadow:0 4px 14px rgba(236,72,153,.28);
+}
+.cp-td-filter-btn.on[data-tdf="truth"]{
+  background:linear-gradient(135deg,rgba(99,102,241,.68),rgba(14,165,233,.56));
+  border-color:#7dd3fc;
+}
+.cp-td-filter-btn.on[data-tdf="dare"]{
+  background:linear-gradient(135deg,rgba(236,72,153,.68),rgba(239,68,68,.56));
+  border-color:#fda4af;
+}
 .cp-wheel-wrap{position:relative;width:252px;height:252px;display:grid;place-items:center;margin:4px auto}
 .cp-wheel-pointer{
   position:absolute;top:-12px;left:50%;transform:translateX(-50%);z-index:4;
@@ -609,16 +632,25 @@
   width:242px;height:242px;display:block;border-radius:999px;
   box-shadow:0 16px 34px rgba(0,0,0,.55),0 0 28px rgba(236,72,153,.48);
   transition:transform 2.4s cubic-bezier(.16,.84,.24,1);
+  will-change:transform;
 }
 .cp-dare-result{
   width:100%;padding:14px;border-radius:16px;text-align:center;
-  background:rgba(15,23,42,.84);border:1.5px solid rgba(250,204,21,.48);
+  background:rgba(15,23,42,.86);border:1.5px solid rgba(250,204,21,.48);
+}
+.cp-dare-result.kind-truth{
+  border-color:rgba(125,211,252,.65);
+  background:linear-gradient(155deg,rgba(30,27,75,.92),rgba(15,23,42,.92));
+}
+.cp-dare-result.kind-dare{
+  border-color:rgba(251,113,133,.65);
+  background:linear-gradient(155deg,rgba(68,14,44,.92),rgba(15,23,42,.92));
 }
 .cp-dare-badge{
   display:inline-block;padding:4px 12px;border-radius:999px;font-size:11.5px;font-weight:900;
   color:#fff;margin-bottom:8px;letter-spacing:.04em;
 }
-.cp-dare-result p{margin:4px 0 8px;font-size:14.5px;font-weight:800;color:#fff;line-height:1.4}
+.cp-dare-result p{margin:4px 0 8px;font-size:14.5px;font-weight:800;color:#fff;line-height:1.45}
 
 /* Who's Most Likely To */
 .cp-vote-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}

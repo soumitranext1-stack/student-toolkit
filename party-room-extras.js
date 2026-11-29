@@ -468,18 +468,25 @@
     const ownerInfo = idx === 0 && prr && typeof prr.getRoomOwnerDisplayInfo === 'function'
       ? prr.getRoomOwnerDisplayInfo(rm, Date.now(), prr.DEFAULT_STALE_MS)
       : null;
-    const displayHeadUser = s || (idx === 0 && ownerInfo ? { name: ownerInfo.name, avatar: ownerInfo.avatar, frame: 'none' } : null);
+    const rawHeadUser = s || (idx === 0 && ownerInfo ? { uid: ownerInfo.uid, name: ownerInfo.name, avatar: ownerInfo.avatar, frame: ownerInfo.frame || 'none' } : null);
+    const resolvedHead = rawHeadUser && typeof window.resolvePartyUserProfile === 'function'
+      ? window.resolvePartyUserProfile(rawHeadUser, { fallbackName: rawHeadUser.name, fallbackAvatar: rawHeadUser.avatar, fallbackFrame: rawHeadUser.frame })
+      : (rawHeadUser ? { ...rawHeadUser, badges: [], userForAvatar: rawHeadUser } : null);
+    const badgesHtml = resolvedHead && typeof window.renderPartyUserBadgesHtml === 'function'
+      ? window.renderPartyUserBadgesHtml(resolvedHead.badges)
+      : '';
     const seatLabel = idx === 0
       ? (ownerInfo && !ownerInfo.online ? 'Room Owner · Offline' : 'Owner Stage · Mic #1')
       : (idx === 1 && rm.partnerSeat ? '💞 Partner Seat · Mic #2' : (idx < 4 ? `Seat ${idx} · Mic #${idx + 1}` : `Seat ${idx} · Listener`));
 
-    const m = modal(displayHeadUser ? esc(displayHeadUser.name) : `Seat ${idx}`, `
+    const m = modal(resolvedHead ? esc(resolvedHead.name) : `Seat ${idx}`, `
       <div class="sas-shell" data-testid="vr-seat-action-sheet" data-seat-target="${idx}">
         <div class="sas-head">
-          ${displayHeadUser ? av({ avatar: displayHeadUser.avatar, frame: idx === 0 ? 'none' : (displayHeadUser.frame || 'none') }, 44) : `<div class="sas-empty-ico">${plan.isLocked ? '🔒' : '💺'}</div>`}
+          ${resolvedHead ? av(resolvedHead.userForAvatar, 46) : `<div class="sas-empty-ico">${plan.isLocked ? '🔒' : '💺'}</div>`}
           <div class="sas-meta">
-            <b>${displayHeadUser ? esc(displayHeadUser.name) : (plan.isLocked ? `Seat ${idx} (Closed)` : `Seat ${idx} (Open)`)}</b>
+            <b>${resolvedHead ? esc(resolvedHead.name) : (plan.isLocked ? `Seat ${idx} (Closed)` : `Seat ${idx} (Open)`)}</b>
             <small>${esc(seatLabel)}</small>
+            ${badgesHtml}
           </div>
         </div>
         <div class="sas-actions">
@@ -736,7 +743,7 @@
             uid: ownerInfo.uid,
             name: ownerInfo.name,
             avatar: ownerInfo.avatar,
-            frame: 'none',
+            frame: ownerInfo.frame || 'none',
             seatIdx: null,
             offlineOwner: true
           });
@@ -791,15 +798,21 @@
               ${rows.map(mb => {
                 const isOwn = isSingleOwner(live, mb.uid);
                 const isAdm = !isOwn && admins.includes(mb.uid);
-                const avUser = isOwn ? { avatar: mb.avatar || 'av_b1', frame: 'none' } : mb;
+                const resolvedMb = typeof window.resolvePartyUserProfile === 'function'
+                  ? window.resolvePartyUserProfile(mb, { fallbackName: mb.name, fallbackAvatar: mb.avatar, fallbackFrame: mb.frame })
+                  : { ...mb, badges: [], userForAvatar: mb };
+                const mbBadges = typeof window.renderPartyUserBadgesHtml === 'function'
+                  ? window.renderPartyUserBadgesHtml(resolvedMb.badges)
+                  : '';
                 const subTxt = isOwn
                   ? (mb.offlineOwner ? 'Offline · Permanent Owner' : (mb.seatIdx != null ? `Online · Seat ${mb.seatIdx}` : 'Online · Owner'))
                   : (mb.seatIdx != null ? `Seat ${mb.seatIdx}` : 'Listener');
-                return `<div class="ri-member-row ${isOwn ? 'is-owner-row' : ''}">
-                  ${av(avUser, 34)}
+                return `<div class="ri-member-row ${isOwn ? 'is-owner-row' : ''}" data-user-frame="${esc(resolvedMb.frame || 'none')}">
+                  ${av(resolvedMb.userForAvatar, 38)}
                   <div class="ri-m-info">
-                    <b>${esc(mb.name)}</b>
+                    <b>${esc(resolvedMb.name)}</b>
                     <small>${esc(subTxt)}</small>
+                    ${mbBadges}
                   </div>
                   ${isOwn ? '<span class="pfs-owner-tag" data-testid="ri-owner-badge">OWNER</span>' : (isAdm ? '<span class="pfs-role-chip admin" data-testid="ri-admin-badge">ADMIN</span>' : '<span class="ri-m-role">Member</span>')}
                 </div>`;

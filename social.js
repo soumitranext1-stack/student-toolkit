@@ -279,40 +279,52 @@ function renderBondsGridHtml(userObj, isSelf) {
     ? RingRules.getUserOwnedRingIds(userObj, typeof getGiftWallStatsForUser === 'function' ? getGiftWallStatsForUser(userObj) : null).length
     : 0;
   const ringShowcaseHtml = (eqRing || isSelf) ? `
-    <div class="pf-ring-row" data-testid="profile-equipped-ring">
+    <div class="pf-ring-row pf-ring-row-v2" data-testid="profile-equipped-ring">
       <div class="pf-ring-left">
         ${typeof RingArt !== 'undefined' ? RingArt.renderRingSvg(eqRing || 'g_wring_diamond', 44, { plate: true }) : ''}
         <div class="pf-ring-copy">
-          <small>Equipped Wedding Ring${ownedRingsCount ? ` · ${ownedRingsCount} Owned` : ''}</small>
+          <small>Wedding Ring${ownedRingsCount ? ` · ${ownedRingsCount} Owned` : ''}</small>
           <b>${esc(eqRing ? eqRing.name : 'No ring equipped yet')}</b>
         </div>
       </div>
-      ${isSelf ? `<div class="row" style="gap:6px;flex-shrink:0">
-        <button type="button" class="btn ghost sm" data-open-ring-bag>Ring Bag</button>
-        <button type="button" class="btn gold sm" data-open-wedding-store>Rings</button>
+      ${isSelf ? `<div class="pf-ring-acts">
+        <button type="button" class="btn ghost sm" data-open-ring-bag data-testid="pf-ring-bag-btn">Ring Bag</button>
+        <button type="button" class="btn gold sm" data-open-wedding-store data-testid="pf-rings-store-btn">Rings</button>
       </div>` : ''}
     </div>
   ` : '';
 
+  const bffState = typeof BffRules !== 'undefined' ? BffRules.normalizeBffState(userObj?.bffState, normList) : { extraSlots: [], coupleRings: [] };
+  const extraActive = bffState.extraSlots.filter(s => s.partnerUid).length;
+  const totalSlots = 3 + bffState.extraSlots.length;
+  const totalActive = activeCount + extraActive;
+  const cpRingsCount = bffState.coupleRings.length;
+
   return `
-    <div class="wp-section-card wp-bff-card v13-bonds-card">
-      <div class="wp-sec-head" data-open-bonds="${esc(userObj.uid || '')}">
-        <div class="row" style="gap:6px">
-          <b>Exclusive Bonds</b>
-          <span class="wp-heart-cnt">♥ ${activeCount}/3</span>
-          ${pendingReqs.length ? `<span class="bond-req-pill">${pendingReqs.length} Request${pendingReqs.length > 1 ? 's' : ''}</span>` : ''}
+    <section class="wp-section-card wp-bff-card v13-bonds-card pf-card-v2 pf-bonds-card-v2" data-testid="pf-bonds-card" aria-label="Exclusive Bonds and BFF">
+      <div class="pf-sec-head" data-open-bonds="${esc(userObj.uid || '')}" data-testid="pf-open-bff-btn" role="button" tabindex="0">
+        <div class="pf-sec-title">
+          <b>Exclusive Bonds &amp; BFF</b>
+          <span class="pf-sec-meta">${totalActive}/${totalSlots} Active</span>
+          ${cpRingsCount > 1 ? `<span class="pf-sec-meta">💍 ${cpRingsCount} CP Rings</span>` : ''}
+          ${pendingReqs.length ? `<span class="bond-req-pill">${pendingReqs.length} Pending</span>` : ''}
         </div>
-        <span class="wp-chev">›</span>
+        <span class="pf-sec-link">Open BFF ›</span>
       </div>
-      <div class="wp-bond-grid">${cards}</div>
+      <div class="wp-bond-grid pf-bond-grid-v2">${cards}</div>
       ${ringShowcaseHtml}
       ${isSelf ? renderPendingBondRequestsBannerHtml(false) : ''}
-    </div>
+    </section>
   `;
 }
 
 function openBondsShowcaseModal(targetUser) {
   const u = targetUser || me;
+  if (typeof openBffTab === 'function') {
+    $$('#modals .mb').forEach(b => b.remove());
+    openBffTab(u, { subTab: 'mybff' });
+    return;
+  }
   const isSelf = u.uid === uid;
   const normList = typeof normalizeExclusiveUserBonds === 'function'
     ? normalizeExclusiveUserBonds(u.bonds)

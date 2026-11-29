@@ -953,7 +953,12 @@ function acceptPendingBondProposal(propId) {
   if (!prop) return false;
   const meta = BOND_SLOT_META[prop.bondType] || BOND_SLOT_META.bestie;
   const existingInSlot = getUserBondInSlot(me, prop.bondType);
-  if (existingInSlot) {
+  const samePartnerAdditionalCp = Boolean(
+    prop.bondType === 'couple' &&
+    existingInSlot &&
+    String(existingInSlot.partnerUid) === String(prop.fromUid)
+  );
+  if (existingInSlot && !samePartnerAdditionalCp) {
     openBondSlotOccupiedModal(prop.bondType, existingInSlot, () => acceptPendingBondProposal(propId));
     return false;
   }
@@ -967,8 +972,8 @@ function acceptPendingBondProposal(propId) {
     partnerName: prop.fromName || 'Player',
     partnerAvatar: prop.fromAvatar || 'av_b1',
     giftId: g.id,
-    level: isCouple ? 3 : (prop.bondType === 'bro' ? 2 : 1),
-    since: nowTs
+    level: isCouple ? Math.max(3, Number(existingInSlot?.level || 3)) : (prop.bondType === 'bro' ? 2 : 1),
+    since: samePartnerAdditionalCp && existingInSlot?.since ? existingInSlot.since : nowTs
   };
   const partnerBond = {
     type: prop.bondType,
@@ -977,29 +982,53 @@ function acceptPendingBondProposal(propId) {
     partnerAvatar: me.avatar || 'av_g1',
     giftId: g.id,
     level: myBond.level,
-    since: nowTs
+    since: myBond.since
   };
 
   me.pendingProposals = (me.pendingProposals || []).filter(x => x.id !== propId);
   me.bonds = normalizeExclusiveUserBonds([...normalizeExclusiveUserBonds(me.bonds).filter(b => b.type !== prop.bondType), myBond]);
-  if (isCouple && typeof RingRules !== 'undefined' && RingRules.isWeddingRing(g.id)) {
-    me.ownedRings = [...new Set([...(Array.isArray(me.ownedRings) ? me.ownedRings : []), g.id])];
-    me.equippedRing = g.id;
+  if (isCouple) {
+    if (typeof RingRules !== 'undefined' && RingRules.isWeddingRing(g.id)) {
+      me.ownedRings = [...new Set([...(Array.isArray(me.ownedRings) ? me.ownedRings : []), g.id])];
+      me.equippedRing = g.id;
+    }
+    if (typeof BffRules !== 'undefined' && typeof BffRules.addCoupleRingWithPartner === 'function') {
+      const rAdd = BffRules.addCoupleRingWithPartner(me.bffState, {
+        ringId: g.id,
+        partnerUid: prop.fromUid,
+        partnerName: prop.fromName || 'Partner',
+        equip: true,
+        now: nowTs
+      });
+      if (rAdd.ok) me.bffState = rAdd.state;
+    }
   }
   saveMe();
-  patchUser(uid, { bonds: me.bonds, pendingProposals: me.pendingProposals, ownedRings: me.ownedRings || [], equippedRing: me.equippedRing || '' });
-  dbOp(() => F.setDoc(userRef(uid), { bonds: me.bonds, pendingProposals: me.pendingProposals, ownedRings: me.ownedRings || [], equippedRing: me.equippedRing || '' }, { merge: true }));
+  patchUser(uid, { bonds: me.bonds, pendingProposals: me.pendingProposals, ownedRings: me.ownedRings || [], equippedRing: me.equippedRing || '', bffState: me.bffState });
+  dbOp(() => F.setDoc(userRef(uid), { bonds: me.bonds, pendingProposals: me.pendingProposals, ownedRings: me.ownedRings || [], equippedRing: me.equippedRing || '', bffState: me.bffState }, { merge: true }));
 
   const sender = allUsers().find(u => u.uid === prop.fromUid) || { uid: prop.fromUid, bonds: [] };
   const sBonds = normalizeExclusiveUserBonds([...normalizeExclusiveUserBonds(sender.bonds).filter(b => b.type !== prop.bondType), partnerBond]);
-  patchUser(prop.fromUid, { bonds: sBonds });
-  dbOp(() => F.setDoc(userRef(prop.fromUid), { bonds: sBonds }, { merge: true }));
+  let sBffState = sender.bffState;
+  if (isCouple && typeof BffRules !== 'undefined' && typeof BffRules.addCoupleRingWithPartner === 'function') {
+    const srAdd = BffRules.addCoupleRingWithPartner(sender.bffState, {
+      ringId: g.id,
+      partnerUid: uid,
+      partnerName: me.name || 'Partner',
+      equip: true,
+      now: nowTs
+    });
+    if (srAdd.ok) sBffState = srAdd.state;
+  }
+  patchUser(prop.fromUid, { bonds: sBonds, ...(sBffState ? { bffState: sBffState } : {}) });
+  dbOp(() => F.setDoc(userRef(prop.fromUid), { bonds: sBonds, ...(sBffState ? { bffState: sBffState } : {}) }, { merge: true }));
 
   if (typeof playSfx === 'function') playSfx(isCouple ? 'weddingBells' : 'win');
   if (isCouple && typeof createWeddingPartyRoom === 'function') {
     createWeddingPartyRoom(prop.fromUid, prop.fromName, prop.weddingDays || 3, g.name);
   }
   if (typeof buildProfile === 'function') buildProfile();
+  if (typeof renderBffTabView === 'function' && typeof activeAppTab !== 'undefined' && activeAppTab === 'bff') renderBffTabView();
   if (typeof renderChats === 'function') renderChats();
   toast(isCouple
     ? `💍 Exclusive Couple Ring accepted with ${prop.fromName}! ${prop.weddingDays || 3}-Day Wedding Room unlocked!`
@@ -1162,24 +1191,38 @@ function executeSendGift(targetUid, giftId, qty, contextOpts) {
     return toast(`Need ${fmtNum(rewards.totalCost)} coins (You have ${fmtNum(me.coins)})`);
   }
 
-  /* Strict 1-to-1 Bond Exclusivity Check BEFORE charging coins or sending request */
+  /* Strict 1-to-1 Bond Exclusivity Check — EXCEPT Multiple CP Rings with the SAME partner are unlimited! */
   const targetUserPre = allUsers().find(u => u.uid === targetUid) || { uid: targetUid, name: (contextOpts && contextOpts.targetName) || 'Player' };
+  let isAdditionalCpRingWithSamePartner = false;
   if (gift.bondType && BOND_SLOT_META[gift.bondType]) {
     const slotMeta = BOND_SLOT_META[gift.bondType];
     const myCurrentBond = getUserBondInSlot(me, gift.bondType);
-    if (myCurrentBond) {
+    if (gift.bondType === 'couple' && myCurrentBond) {
+      const cpCheck = typeof BffRules !== 'undefined' && typeof BffRules.canSendCoupleRingToPartner === 'function'
+        ? BffRules.canSendCoupleRingToPartner(myCurrentBond, targetUid)
+        : { allowed: String(myCurrentBond.partnerUid) === String(targetUid), isAdditionalRing: String(myCurrentBond.partnerUid) === String(targetUid) };
+      if (cpCheck.allowed && cpCheck.isAdditionalRing) {
+        isAdditionalCpRingWithSamePartner = true;
+      } else {
+        openBondSlotOccupiedModal(gift.bondType, myCurrentBond);
+        return null;
+      }
+    } else if (myCurrentBond) {
       openBondSlotOccupiedModal(gift.bondType, myCurrentBond);
       return null;
     }
-    const targetCurrentBond = getUserBondInSlot(targetUserPre, gift.bondType);
-    if (targetCurrentBond) {
-      toast(`${targetUserPre.name || 'Player'} already holds an active ${slotMeta.label} with ${targetCurrentBond.partnerName}`);
-      return null;
-    }
-    const targetPending = Array.isArray(targetUserPre.pendingProposals) ? targetUserPre.pendingProposals : [];
-    if (targetPending.some(p => p && p.bondType === gift.bondType && p.fromUid === uid)) {
-      toast(`Your ${slotMeta.label} request is already pending for ${targetUserPre.name || 'Player'}`);
-      return null;
+
+    if (!isAdditionalCpRingWithSamePartner) {
+      const targetCurrentBond = getUserBondInSlot(targetUserPre, gift.bondType);
+      if (targetCurrentBond && !(gift.bondType === 'couple' && String(targetCurrentBond.partnerUid) === String(uid))) {
+        toast(`${targetUserPre.name || 'Player'} already holds an active ${slotMeta.label} with ${targetCurrentBond.partnerName}`);
+        return null;
+      }
+      const targetPending = Array.isArray(targetUserPre.pendingProposals) ? targetUserPre.pendingProposals : [];
+      if (targetPending.some(p => p && p.bondType === gift.bondType && p.fromUid === uid)) {
+        toast(`Your ${slotMeta.label} request is already pending for ${targetUserPre.name || 'Player'}`);
+        return null;
+      }
     }
   }
 
@@ -1192,6 +1235,36 @@ function executeSendGift(targetUid, giftId, qty, contextOpts) {
     /* Deduct coins & award sender Gifter Charm */
     me.coins = clampCoins(me.coins - rewards.totalCost);
     me.charmSent = clampSafeInt((me.charmSent || 0) + rewards.senderCharm, 0, MAX_COINS);
+
+    /* If giving an additional CP Ring to the SAME active Couple Partner, add directly to both partners' CP Rings Vault! */
+    if (isAdditionalCpRingWithSamePartner) {
+      me.ownedRings = [...new Set([...(Array.isArray(me.ownedRings) ? me.ownedRings : []), gift.id])];
+      me.equippedRing = gift.id;
+      if (typeof BffRules !== 'undefined' && typeof BffRules.addCoupleRingWithPartner === 'function') {
+        const myAdd = BffRules.addCoupleRingWithPartner(me.bffState, {
+          ringId: gift.id,
+          partnerUid: targetUid,
+          partnerName: targetUser.name || 'Partner',
+          equip: true,
+          now: nowTs
+        });
+        if (myAdd.ok) me.bffState = myAdd.state;
+
+        const partnerAdd = BffRules.addCoupleRingWithPartner(targetUser.bffState, {
+          ringId: gift.id,
+          partnerUid: uid,
+          partnerName: me.name || 'Partner',
+          equip: true,
+          now: nowTs
+        });
+        if (partnerAdd.ok) {
+          const pOwnedRings = [...new Set([...(Array.isArray(targetUser.ownedRings) ? targetUser.ownedRings : []), gift.id])];
+          patchUser(targetUid, { bffState: partnerAdd.state, ownedRings: pOwnedRings, equippedRing: gift.id });
+          dbOp(() => F.setDoc(userRef(targetUid), { bffState: partnerAdd.state, ownedRings: pOwnedRings, equippedRing: gift.id }, { merge: true }));
+        }
+      }
+    }
+
     saveMe();
     patchUser(uid, { ...base(), coins: me.coins, charmSent: me.charmSent });
     updateHud();
@@ -1201,8 +1274,8 @@ function executeSendGift(targetUid, giftId, qty, contextOpts) {
     if (typeof bumpStat === 'function') bumpStat('gifts_sent');
     if (typeof addClanGlory === 'function') addClanGlory(Math.max(10, Math.floor(rewards.totalCost / 5)));
 
-    /* Mandatory Request -> Accept Flow: NEVER auto-attach bond; deliver pending request to recipient */
-    if (gift.bondType && BOND_SLOT_META[gift.bondType]) {
+    /* Mandatory Request -> Accept Flow for new bonds; additional CP rings with same partner activate immediately */
+    if (gift.bondType && BOND_SLOT_META[gift.bondType] && !isAdditionalCpRingWithSamePartner) {
       const prop = {
         id: 'pr_' + evId,
         fromUid: uid,
@@ -1373,38 +1446,198 @@ function renderGiftWallHtml(targetUser, isSelf) {
   ` : '';
 
   return `
-    <div class="gw-shell" data-gw-uid="${esc(targetUser.uid)}" data-gw-self="${isSelf ? '1' : '0'}">
+    <section class="gw-shell pf-card-v2 pf-giftwall-card" data-gw-uid="${esc(targetUser.uid)}" data-gw-self="${isSelf ? '1' : '0'}" data-testid="pf-gift-wall-card" aria-label="Gift Wall">
       <div class="wp-gift-summary">
         <div class="wp-gs-left">
-          <div class="wp-gs-title">Animated Gift Wall ${luxOwned > 0 ? `<span class="gw-lux-pill">✨ ${luxOwned} 10k+ Live</span>` : ''}</div>
+          <div class="wp-gs-title">Gift Wall ${luxOwned > 0 ? `<span class="gw-lux-pill">${luxOwned} Luxury</span>` : ''}</div>
           <div class="wp-gs-nums">
             <div class="wp-gs-stat"><b>${fmtNum(st.totalReceivedCount)}</b><small>Gifts</small></div>
             <div class="wp-gs-div"></div>
-            <div class="wp-gs-stat"><b>${fmtNum(st.totalCharm)}</b><small>Charm</small></div>
+            <div class="wp-gs-stat"><b class="is-charm">${fmtNum(st.totalCharm)}</b><small>Charm</small></div>
             <div class="wp-gs-div"></div>
-            <div class="wp-gs-stat"><b>${st.collectedCount}/${st.totalCatalog}</b><small>Vault</small></div>
+            <div class="wp-gs-stat"><b>${st.collectedCount}/${st.totalCatalog}</b><small>Collected</small></div>
           </div>
         </div>
         <div class="wp-gs-right">
           <div class="gw-hero-thumb ${isLuxuryAnimatedGift(topGift) ? 'lux-10k-card' : ''}">
             ${renderLuxury10kFxHtml(topGift, true)}
-            ${giftSvg(topGift, 48)}
+            ${giftSvg(topGift, 46)}
           </div>
-          ${!isSelf ? `<button type="button" class="btn gold sm" data-gw-send="${esc(targetUser.uid)}">Gift</button>` : ''}
+          ${!isSelf ? `<button type="button" class="btn gold sm" data-gw-send="${esc(targetUser.uid)}">Send Gift</button>` : ''}
         </div>
       </div>
 
       ${topGifterHtml}
 
-      <div class="gw-tabs" role="tablist">
+      <div class="gw-tabs" role="tablist" aria-label="Gift Wall Views">
         <button type="button" class="gw-tab on" data-gw-tab="wall" role="tab" aria-selected="true">Wall</button>
         <button type="button" class="gw-tab" data-gw-tab="badges" role="tab" aria-selected="false">Badges</button>
         <button type="button" class="gw-tab" data-gw-tab="received" role="tab" aria-selected="false">Log (${st.receivedLog.length})</button>
       </div>
 
       <div class="gw-panel" data-gw-panel></div>
-    </div>
+    </section>
   `;
+}
+
+function getGiftWallSwapPool(targetUser) {
+  const st = getGiftWallStatsForUser(targetUser);
+  if (typeof ProfileLayoutRules !== 'undefined' && typeof ProfileLayoutRules.selectTopSwappingGifts === 'function') {
+    return {
+      st,
+      pool: ProfileLayoutRules.selectTopSwappingGifts(st.counts, GIFT_CATALOG, st.receivedLog, 9)
+    };
+  }
+  const owned = GIFT_CATALOG
+    .filter(g => Number(st.counts[g.id] || 0) > 0)
+    .sort((a, b) => b.price - a.price)
+    .slice(0, 9)
+    .map(g => ({ id: g.id, name: g.name, price: g.price, charm: g.charm, tier: g.tier, count: Number(st.counts[g.id] || 0), owned: true }));
+  if (owned.length < 3) {
+    GIFT_CATALOG.slice().sort((a, b) => b.price - a.price).forEach(g => {
+      if (owned.length < 3 && !owned.some(x => x.id === g.id)) {
+        owned.push({ id: g.id, name: g.name, price: g.price, charm: g.charm, tier: g.tier, count: 0, owned: false });
+      }
+    });
+  }
+  return { st, pool: owned };
+}
+
+function renderGiftSwapSlotsHtml(slotEntries) {
+  return (slotEntries || []).slice(0, 3).map((entry, idx) => {
+    const g = GIFT_BY_ID[entry.id] || GIFT_CATALOG[0];
+    const tMeta = GIFT_TIERS[g.tier] || GIFT_TIERS[1];
+    const isLux = isLuxuryAnimatedGift(g);
+    const delayMs = idx * 55;
+    return `
+      <span class="pf-gw-swap-slot ${entry.owned ? 'owned' : 'preview'} ${isLux ? 'is-lux' : ''}" data-swap-slot="${idx}" data-swap-gid="${esc(g.id)}" style="--gw-delay:${delayMs}ms;${entry.owned ? `border-color:${tMeta.border}` : ''}" title="${esc(g.name)}${entry.count > 0 ? ` ×${fmtNum(entry.count)}` : ''}">
+        <span class="pf-gw-slot-art">${giftSvg(g, 38)}</span>
+        ${entry.count > 0 ? `<em class="pf-gw-slot-qty">×${fmtNum(entry.count)}</em>` : ''}
+      </span>
+    `;
+  }).join('');
+}
+
+function renderGiftWallCompactStripHtml(targetUser, isSelf) {
+  const { st, pool } = getGiftWallSwapPool(targetUser);
+  const visible = typeof ProfileLayoutRules !== 'undefined' && typeof ProfileLayoutRules.computeGiftSwapOrder === 'function'
+    ? ProfileLayoutRules.computeGiftSwapOrder(pool, 0, 3)
+    : pool.slice(0, 3);
+  const luxOwned = GIFT_CATALOG.filter(g => isLuxuryAnimatedGift(g) && Number(st.counts[g.id] || 0) > 0).length;
+  const topGifter = getTopGifterForUser(st);
+
+  return `
+    <section class="wp-section-card pf-card-v2 pf-gw-strip-card" data-gw-compact="1" data-gw-uid="${esc(targetUser.uid)}" data-gw-self="${isSelf ? '1' : '0'}" data-testid="pf-gift-wall-strip" role="button" tabindex="0" aria-label="Open Full Gift Wall">
+      <div class="pf-gw-strip-body">
+        <div class="pf-gw-strip-left">
+          <div class="pf-gw-strip-head">
+            <b>Gift Wall</b>
+            ${luxOwned > 0 ? `<span class="gw-lux-pill">${luxOwned} Luxury</span>` : `<span class="pf-sec-meta">${st.collectedCount}/${st.totalCatalog}</span>`}
+          </div>
+          <div class="pf-gw-strip-stats">
+            <span class="pf-gw-stat"><b>${fmtNum(st.totalReceivedCount)}</b><small>Gifts</small></span>
+            <span class="pf-gw-stat-sep" aria-hidden="true"></span>
+            <span class="pf-gw-stat charm"><b>✦ ${fmtNum(st.totalCharm)}</b><small>Charm</small></span>
+          </div>
+          ${topGifter ? `<div class="pf-gw-tg-mini"><span>👑 ${esc(topGifter.name)}</span><em>+${fmtNum(topGifter.charm)}</em></div>` : `<div class="pf-gw-tg-mini is-muted"><span>${st.collectedCount}/${st.totalCatalog} gifts collected</span></div>`}
+        </div>
+        <div class="pf-gw-strip-right">
+          <div class="pf-gw-swap-row" data-gw-swap-row data-testid="pf-gw-swap-row" data-swap-tick="0">
+            ${renderGiftSwapSlotsHtml(visible)}
+          </div>
+          <span class="pf-gw-open-chev" data-testid="pf-gw-open-btn" aria-hidden="true">›</span>
+        </div>
+      </div>
+    </section>
+  `;
+}
+
+function openFullGiftWallModal(targetUser, isSelf, onAfterGiftSent) {
+  const freshUser = allUsers().find(u => u.uid === targetUser.uid) || targetUser;
+  const titleName = isSelf ? 'Gift Wall' : `${freshUser.name || 'Player'}’s Gift Wall`;
+  const m = modal(titleName, `
+    <div class="gw-full-modal-body" data-testid="gw-full-modal">
+      ${renderGiftWallHtml(freshUser, isSelf)}
+    </div>
+  `, 'gw-full-modal');
+  bindGiftWallEvents(m, freshUser, isSelf, () => {
+    if (typeof onAfterGiftSent === 'function') onAfterGiftSent();
+  });
+  return m;
+}
+
+function bindGiftWallCompactStrip(rootEl, targetUser, isSelf, onAfterGiftSent) {
+  if (!rootEl) return;
+  const card = rootEl.querySelector('[data-gw-compact="1"]');
+  if (!card) return;
+
+  const openFull = () => {
+    if (typeof playSfx === 'function') playSfx('tap');
+    openFullGiftWallModal(targetUser, isSelf, onAfterGiftSent);
+  };
+
+  card.onclick = e => {
+    if (e.target.closest('a,button[data-gw-send]')) return;
+    openFull();
+  };
+  card.onkeydown = e => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      openFull();
+    }
+  };
+
+  /* Clean any prior swap timer bound to the same container scope */
+  const scopeKey = rootEl.id || ('modal_' + String(targetUser.uid || 'u'));
+  window.__sgGwSwapTimers = window.__sgGwSwapTimers || {};
+  if (window.__sgGwSwapTimers[scopeKey]) {
+    clearInterval(window.__sgGwSwapTimers[scopeKey]);
+    delete window.__sgGwSwapTimers[scopeKey];
+  }
+
+  const swapRow = card.querySelector('[data-gw-swap-row]');
+  if (!swapRow) return;
+
+  const freshUser = allUsers().find(u => u.uid === targetUser.uid) || targetUser;
+  const { pool } = getGiftWallSwapPool(freshUser);
+  if (pool.length <= 1) return;
+
+  const reducedMotion = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (reducedMotion) return;
+
+  let tick = 0;
+  let swapTimeout = null;
+
+  const runSwap = () => {
+    if (!swapRow.isConnected || !card.isConnected) {
+      clearInterval(timerId);
+      if (swapTimeout) clearTimeout(swapTimeout);
+      if (window.__sgGwSwapTimers && window.__sgGwSwapTimers[scopeKey] === timerId) {
+        delete window.__sgGwSwapTimers[scopeKey];
+      }
+      return;
+    }
+    if (document.hidden) return;
+    tick += 1;
+    const nextOrder = typeof ProfileLayoutRules !== 'undefined' && typeof ProfileLayoutRules.computeGiftSwapOrder === 'function'
+      ? ProfileLayoutRules.computeGiftSwapOrder(pool, tick, 3)
+      : pool.slice(0, 3);
+
+    swapRow.classList.add('is-swapping');
+    if (swapTimeout) clearTimeout(swapTimeout);
+    swapTimeout = setTimeout(() => {
+      if (!swapRow.isConnected) return;
+      swapRow.dataset.swapTick = String(tick);
+      swapRow.innerHTML = renderGiftSwapSlotsHtml(nextOrder);
+      // Next paint removes swap-out class so GPU transform/opacity glides smoothly in
+      requestAnimationFrame(() => {
+        if (swapRow.isConnected) swapRow.classList.remove('is-swapping');
+      });
+    }, 260);
+  };
+
+  const timerId = setInterval(runSwap, 2800);
+  window.__sgGwSwapTimers[scopeKey] = timerId;
 }
 
 const VAULT_TABS = [
@@ -1681,15 +1914,22 @@ function openGiftSendModal(targetUid, opts) {
     }).join('');
 
     const bondNote = $('#gsBondNote', m);
+    const myCurBond = gActive.bondType ? getUserBondInSlot(me, gActive.bondType) : null;
+    const isSamePartnerExtraCp = Boolean(
+      gActive.bondType === 'couple' &&
+      myCurBond &&
+      String(myCurBond.partnerUid) === String(target.uid)
+    );
     if (bondNote) {
       if (gActive.bondType && BOND_SLOT_META[gActive.bondType]) {
         const meta = BOND_SLOT_META[gActive.bondType];
-        const myCur = getUserBondInSlot(me, gActive.bondType);
         bondNote.hidden = false;
-        bondNote.className = 'gs-bond-note ' + (myCur ? 'occupied' : 'open');
-        bondNote.innerHTML = myCur
-          ? `<span>🔒 Your exclusive <b>${esc(meta.label)}</b> is active with <b>${esc(myCur.partnerName)}</b>. Unbind first to send a new request.</span>`
-          : `<span>💎 <b>Exclusive 1-to-1 ${esc(meta.label)}</b>: Sends a Request — activates on both profiles only after <b>${esc(target.name || 'Player')}</b> accepts.</span>`;
+        bondNote.className = 'gs-bond-note ' + (isSamePartnerExtraCp ? 'open' : (myCurBond ? 'occupied' : 'open'));
+        bondNote.innerHTML = isSamePartnerExtraCp
+          ? `<span>💍 <b>Unlimited CP Rings with ${esc(myCurBond.partnerName)}</b>: Adds this ring directly to your shared Couple Rings Collection &amp; equips it!</span>`
+          : (myCurBond
+            ? `<span>🔒 Your exclusive <b>${esc(meta.label)}</b> is active with <b>${esc(myCurBond.partnerName)}</b>. Unbind first to send a request to another player.</span>`
+            : `<span>💎 <b>Exclusive 1-to-1 ${esc(meta.label)}</b>: Sends a Request — activates on both profiles only after <b>${esc(target.name || 'Player')}</b> accepts.</span>`);
       } else {
         bondNote.hidden = true;
       }
@@ -1707,14 +1947,16 @@ function openGiftSendModal(targetUid, opts) {
     `;
 
     const sendBtn = $('#gsSendBtn', m);
-    const isBondOccupied = Boolean(gActive.bondType && getUserBondInSlot(me, gActive.bondType));
+    const isBondOccupied = Boolean(gActive.bondType && myCurBond && !isSamePartnerExtraCp);
     sendBtn.textContent = isBondOccupied
       ? `Manage / Unbind ${(BOND_SLOT_META[gActive.bondType] || BOND_SLOT_META.couple).label}`
-      : (gActive.bondType
-        ? `Send ${(BOND_SLOT_META[gActive.bondType] || BOND_SLOT_META.couple).short} Request (${costDisplay} 🪙)`
-        : (sendMode === 'combo'
-          ? `Send ×${qty} (${costDisplay} 🪙)`
-          : `Send ${gActive.name} (${costDisplay} 🪙)`));
+      : (isSamePartnerExtraCp
+        ? `Add CP Ring for ${target.name || 'Partner'} (${costDisplay} 🪙)`
+        : (gActive.bondType
+          ? `Send ${(BOND_SLOT_META[gActive.bondType] || BOND_SLOT_META.couple).short} Request (${costDisplay} 🪙)`
+          : (sendMode === 'combo'
+            ? `Send ×${qty} (${costDisplay} 🪙)`
+            : `Send ${gActive.name} (${costDisplay} 🪙)`)));
     sendBtn.disabled = !isBondOccupied && me.coins < activeRange.totalCost;
   };
 
@@ -1800,7 +2042,12 @@ function openGiftSendModal(targetUid, opts) {
     const gSel = GIFT_BY_ID[selectedGiftId];
     if (gSel && gSel.bondType && BOND_SLOT_META[gSel.bondType]) {
       const curBond = getUserBondInSlot(me, gSel.bondType);
-      if (curBond) {
+      const allowSamePartnerMultiCp = Boolean(
+        gSel.bondType === 'couple' &&
+        curBond &&
+        String(curBond.partnerUid) === String(selectedTargetUid)
+      );
+      if (curBond && !allowSamePartnerMultiCp) {
         openBondSlotOccupiedModal(gSel.bondType, curBond, () => renderModalBody());
         return;
       }

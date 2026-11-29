@@ -212,8 +212,9 @@ function freshDefaultProfile(targetUid, isGuest){
     accountType:isGuest?'guest':'account',accountId:'',authProvider:isGuest?'anonymous':'google.com',
     coins:250,exp:0,charm:0,charmSent:0,giftWallet:{},
     vipTier:'',vipUntil:0,
-    likesCount:0,likedBy:[],visitors:[],
+    likesCount:0,likedBy:[],visitors:[],moments:[],
     bonds:[],pendingProposals:[],
+    bffState:typeof BffRules!=='undefined'?BffRules.createDefaultBffState():{extraSlots:[],coupleRings:[],equippedBondCardId:'prince_princess',unlockedBondCards:['boss_henchman','prince_princess'],equippedRoomTokenId:'wooden_house',unlockedRoomTokens:['wooden_house'],vibeNote:''},
     equippedRing:'',ownedRings:[],
     ownedRoom:null,
     clanId:'',clanTag:'',
@@ -255,7 +256,9 @@ function normalizeProfile(p,targetUid){
   o.activeDays=Array.isArray(o.activeDays)?o.activeDays:[];
   o.likedBy=Array.isArray(o.likedBy)?o.likedBy.slice(-200):[];
   o.visitors=Array.isArray(o.visitors)?o.visitors.slice(-20):[];
+  o.moments=typeof ProfileLayoutRules!=='undefined'&&typeof ProfileLayoutRules.normalizeMoments==='function'?ProfileLayoutRules.normalizeMoments(o.moments):(Array.isArray(o.moments)?o.moments.slice(0,12):[]);
   o.bonds=Array.isArray(o.bonds)?o.bonds.slice(-10):[];
+  o.bffState=typeof BffRules!=='undefined'&&typeof BffRules.normalizeBffState==='function'?BffRules.normalizeBffState(o.bffState,o.bonds):(o.bffState||{extraSlots:[],coupleRings:[]});
   o.pendingProposals=Array.isArray(o.pendingProposals)?o.pendingProposals.slice(-15):[];
   o.ownedRings=Array.isArray(o.ownedRings)?[...new Set(o.ownedRings.filter(Boolean))].slice(-64):[];
   o.equippedRing=typeof o.equippedRing==='string'?o.equippedRing:'';
@@ -446,17 +449,17 @@ let poemRequests=ls.get('sg_poem_requests_cache',[]);
 let customGameSlots=ls.get('sg_game_slots',[]);
 
 function frameSvgBase(fr){
-  if(fr==='dev')return `<svg class="ring-svg spin-cw" viewBox="0 0 100 100"><circle cx="50" cy="50" r="46" fill="none" stroke="#ffd36b" stroke-width="3.8" stroke-dasharray="16 6"/><polygon points="34,11 42,2 50,10 58,2 66,11 61,18 39,18" fill="#ff4d6a" stroke="#ffd36b" stroke-width="1.4"/></svg><span class="f-top-tag">DEV 99</span>`;
-  if(fr==='flame')return `<svg class="ring-svg spin-cw" viewBox="0 0 100 100"><circle cx="50" cy="50" r="45" fill="none" stroke="#ff6a1a" stroke-width="3.4" stroke-dasharray="14 8"/></svg><span class="f-top-tag" style="background:#ff5500;color:#fff">FIRE</span>`;
-  if(fr==='wings')return `<svg class="ring-svg pulse-fx" viewBox="0 0 100 100"><path d="M16 52 C2 35, 5 18, 22 25 C14 35, 16 44, 22 48" fill="#ffd54f"/><path d="M84 52 C98 35, 95 18, 78 25 C86 35, 84 44, 78 48" fill="#ffd54f"/><circle cx="50" cy="50" r="45" fill="none" stroke="#a88bff" stroke-width="2.6" stroke-dasharray="9 6"/></svg>`;
-  if(fr==='crown')return `<svg class="ring-svg spin-cw" viewBox="0 0 100 100"><circle cx="50" cy="50" r="45" fill="none" stroke="#ffd36b" stroke-width="3.4"/><polygon points="36,12 43,4 50,11 57,4 64,12 60,18 40,18" fill="#ffd36b" stroke="#78350f" stroke-width="1.2"/></svg>`;
-  if(fr==='star')return `<svg class="ring-svg spin-cw" viewBox="0 0 100 100"><circle cx="50" cy="50" r="45" fill="none" stroke="#f472b6" stroke-width="3" stroke-dasharray="3 9"/></svg>`;
+  if(fr==='dev')return `<svg class="ring-svg classic-dev" data-frame-id="dev" data-motion="royal" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="46" fill="none" stroke="#ffd36b" stroke-width="3.8" stroke-dasharray="16 6"/><polygon points="34,11 42,2 50,10 58,2 66,11 61,18 39,18" fill="#ff4d6a" stroke="#ffd36b" stroke-width="1.4"/></svg><span class="f-top-tag">DEV 99</span>`;
+  if(fr==='flame')return `<svg class="ring-svg classic-flame" data-frame-id="flame" data-motion="flame" viewBox="0 0 100 100" aria-hidden="true"><circle class="ring-sub-spin" cx="50" cy="50" r="45" fill="none" stroke="#ff6a1a" stroke-width="3.4" stroke-dasharray="14 7"/><circle class="ring-sub-pulse" cx="50" cy="50" r="41" fill="none" stroke="#ffd166" stroke-width="1.5" stroke-dasharray="5 9"/></svg><span class="f-top-tag" style="background:#ff5500;color:#fff">FIRE</span>`;
+  if(fr==='wings')return `<svg class="ring-svg classic-wings" data-frame-id="wings" data-motion="wings" viewBox="0 0 100 100" aria-hidden="true"><path d="M16 52 C2 35, 5 18, 22 25 C14 35, 16 44, 22 48" fill="#ffd54f" stroke="#92400e" stroke-width=".8"/><path d="M84 52 C98 35, 95 18, 78 25 C86 35, 84 44, 78 48" fill="#ffd54f" stroke="#92400e" stroke-width=".8"/><circle class="ring-sub-spin" cx="50" cy="50" r="45" fill="none" stroke="#a88bff" stroke-width="2.6" stroke-dasharray="9 6"/></svg>`;
+  if(fr==='crown')return `<svg class="ring-svg classic-crown" data-frame-id="crown" data-motion="royal" viewBox="0 0 100 100" aria-hidden="true"><circle class="ring-sub-spin" cx="50" cy="50" r="45" fill="none" stroke="#ffd36b" stroke-width="3.4" stroke-dasharray="24 6"/><polygon points="36,12 43,4 50,11 57,4 64,12 60,18 40,18" fill="#ffd36b" stroke="#78350f" stroke-width="1.2"/></svg>`;
+  if(fr==='star')return `<svg class="ring-svg classic-star" data-frame-id="star" data-motion="cosmic" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="45" fill="none" stroke="#f472b6" stroke-width="3" stroke-dasharray="3 9"/><circle class="ring-sub-pulse" cx="50" cy="50" r="41" fill="none" stroke="#fde047" stroke-width="1.5" stroke-dasharray="2 12"/></svg>`;
   return '';
 }
 function frameSvg(fr){
-  if(fr==='neon')return `<svg class="ring-svg pulse-fx" viewBox="0 0 100 100"><circle cx="50" cy="50" r="46" fill="none" stroke="#2dd4bf" stroke-width="3.6" style="filter:drop-shadow(0 0 4px #2dd4bf)"/><circle cx="50" cy="50" r="42" fill="none" stroke="#e879f9" stroke-width="1.6" stroke-dasharray="6 5"/></svg>`;
-  if(fr==='ice')return `<svg class="ring-svg spin-cw" viewBox="0 0 100 100"><circle cx="50" cy="50" r="45" fill="none" stroke="#66d9e8" stroke-width="3.4" stroke-dasharray="10 6"/><circle cx="50" cy="50" r="41" fill="none" stroke="#e3fafc" stroke-width="1.4" stroke-dasharray="2 8"/></svg>`;
-  if(fr==='rainbow')return `<svg class="ring-svg spin-cw" viewBox="0 0 100 100" fill="none" stroke-width="3.6"><circle cx="50" cy="50" r="45" stroke="#ff4d6a" stroke-dasharray="70.7 212"/><circle cx="50" cy="50" r="45" stroke="#ffd43b" stroke-dasharray="70.7 212" stroke-dashoffset="-70.7"/><circle cx="50" cy="50" r="45" stroke="#2dd4bf" stroke-dasharray="70.7 212" stroke-dashoffset="-141.4"/><circle cx="50" cy="50" r="45" stroke="#a855f7" stroke-dasharray="70.7 212" stroke-dashoffset="-212.1"/></svg>`;
+  if(fr==='neon')return `<svg class="ring-svg classic-neon" data-frame-id="neon" data-motion="cosmic" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="46" fill="none" stroke="#2dd4bf" stroke-width="3.6"/><circle class="ring-sub-spin" cx="50" cy="50" r="42" fill="none" stroke="#e879f9" stroke-width="1.8" stroke-dasharray="6 5"/></svg>`;
+  if(fr==='ice')return `<svg class="ring-svg classic-ice" data-frame-id="ice" data-motion="royal" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="45" fill="none" stroke="#66d9e8" stroke-width="3.4" stroke-dasharray="10 6"/><circle class="ring-sub-pulse" cx="50" cy="50" r="41" fill="none" stroke="#e3fafc" stroke-width="1.5" stroke-dasharray="2 8"/></svg>`;
+  if(fr==='rainbow')return `<svg class="ring-svg classic-rainbow" data-frame-id="rainbow" data-motion="cosmic" viewBox="0 0 100 100" fill="none" stroke-width="3.6" aria-hidden="true"><circle cx="50" cy="50" r="45" stroke="#ff4d6a" stroke-dasharray="70.7 212"/><circle cx="50" cy="50" r="45" stroke="#ffd43b" stroke-dasharray="70.7 212" stroke-dashoffset="-70.7"/><circle cx="50" cy="50" r="45" stroke="#2dd4bf" stroke-dasharray="70.7 212" stroke-dashoffset="-141.4"/><circle cx="50" cy="50" r="45" stroke="#a855f7" stroke-dasharray="70.7 212" stroke-dashoffset="-212.1"/></svg>`;
   return frameSvgBase(fr);
 }
 const av=(rawU,s=44)=>{
@@ -465,8 +468,36 @@ const av=(rawU,s=44)=>{
   const useFx=typeof fxFrameHtml==='function'&&typeof isFxFrame==='function'&&isFxFrame(fr);
   const ringMarkup=useFx?fxFrameHtml(fr,s):frameSvg(fr);
   const glyph=typeof renderAvatarGlyph==='function'?renderAvatarGlyph(u.avatar||'🦊'):`<span>${esc(u.avatar||'🦊')}</span>`;
-  return `<div class="av-wrap ${fr==='fx_top1'?'top1-glow-wrap':''}" style="--s:${s}px">${ringMarkup}<div class="av">${glyph}</div></div>`;
+  return `<div class="av-wrap ${fr==='fx_top1'?'top1-glow-wrap':''}" data-av-frame="${esc(fr)}" style="--s:${s}px">${ringMarkup}<div class="av">${glyph}</div></div>`;
 };
+function syncEquippedFrameEverywhere(nextFrame, toastMsg){
+  const fr=String(nextFrame||'none').trim()||'none';
+  if(fr==='dev'&&!devMode)return false;
+  me.frame=fr;
+  me=normalizeProfile(me,uid);
+  saveMe();
+  patchUser(uid,base());
+  dbOp(()=>F.setDoc(userRef(uid),{...base(),tempUnlocks:me.tempUnlocks},{merge:true}));
+  if(typeof syncFrameToRooms==='function'&&typeof partyRooms!=='undefined'&&Array.isArray(partyRooms)){
+    const touched=syncFrameToRooms(partyRooms,uid,me.frame);
+    if(touched>0&&typeof ls!=='undefined'&&typeof ls.set==='function'){
+      try{ls.set('sg_party_rooms',partyRooms);}catch{}
+    }
+    if(typeof activePartyRoomId!=='undefined'&&activePartyRoomId){
+      const actRm=partyRooms.find(r=>r&&r.id===activePartyRoomId);
+      if(actRm&&typeof persistPartyRoom==='function')persistPartyRoom(actRm);
+      if(typeof renderFullScreenPartyRoom==='function')renderFullScreenPartyRoom(true);
+    }
+    if(typeof renderPartyRooms==='function')renderPartyRooms();
+  }
+  updateHud();
+  if(typeof buildProfile==='function')buildProfile();
+  if(typeof renderAll==='function')renderAll();
+  if(typeof renderStore==='function'&&typeof activeAppTab!=='undefined'&&activeAppTab==='store')renderStore();
+  if(toastMsg)toast(toastMsg);
+  return true;
+}
+window.syncEquippedFrameEverywhere=syncEquippedFrameEverywhere;
 const styledName=(u)=>`<span class="${esc((u&&u.textStyle)||'')}">${esc((u&&u.name)||'Player')}</span>`;
 
 let F=null,db=null,online=false;
@@ -493,8 +524,9 @@ const base=()=>({
   textStyle:me.textStyle,msgStyle:me.msgStyle,bioStyle:me.bioStyle||'',entryEffect:me.entryEffect||'',
   title:me.title||'',unlockedTitles:me.unlockedTitles||[],
   vipTier:getActiveVipTier(me),vipUntil:Number(me.vipUntil||0),
-  likesCount:Number(me.likesCount||0),likedBy:(me.likedBy||[]).slice(-200),visitors:(me.visitors||[]).slice(-20),
+  likesCount:Number(me.likesCount||0),likedBy:(me.likedBy||[]).slice(-200),visitors:(me.visitors||[]).slice(-20),moments:(me.moments||[]).slice(0,12),
   bonds:(me.bonds||[]).slice(-10),pendingProposals:(me.pendingProposals||[]).slice(-15),
+  bffState:me.bffState||(typeof BffRules!=='undefined'?BffRules.createDefaultBffState():{}),
   equippedRing:me.equippedRing||'',ownedRings:(me.ownedRings||[]).slice(-64),
   ownedRoom:me.ownedRoom&&me.ownedRoom.unlocked?me.ownedRoom:null,
   clanId:me.clanId||'',clanTag:me.clanTag||'',
@@ -1887,7 +1919,9 @@ function openPublicProfile(targetUid){
   const walletMarkup=canSeeWallet
     ? `<span class="wp-pill gold" data-wallet-visible="1">🪙 ${fmtNum(u.coins)}</span>`
     : '';
-  const gwHtml=typeof renderGiftWallHtml==='function'?renderGiftWallHtml(u,self):'';
+  const gwHtml=typeof renderGiftWallCompactStripHtml==='function'
+    ? renderGiftWallCompactStripHtml(u,self)
+    : (typeof renderGiftWallHtml==='function'?renderGiftWallHtml(u,self):'');
   const likedByMe=Array.isArray(u.likedBy)&&u.likedBy.includes(uid);
   const likesCnt=Math.max(Array.isArray(u.likedBy)?u.likedBy.length:0,Number(u.likesCount||0));
   const bondsHtml=typeof renderBondsGridHtml==='function'?renderBondsGridHtml(u,self):'';
@@ -1895,34 +1929,83 @@ function openPublicProfile(targetUid){
   const flag=getRegionFlag(u.region||'India');
   const liveAct=getUserLiveActivity(u);
 
+  const lvl=calcLevel(u.exp);
+  const streakDays=typeof calcStreak==='function'?calcStreak(u.activeDays):Math.max(1,Number(u.streakDays||1));
+  const famInfo=typeof ProfileLayoutRules!=='undefined'
+    ? ProfileLayoutRules.resolveProfileFamilySummary(u, typeof clansList!=='undefined'?clansList:[])
+    : { hasClan: Boolean(u.clanTag), tag: u.clanTag||'', name: u.clanTag?`${u.clanTag} Family`:'', emblem: '🛡️', weeklyGlory: 0, memberCount: 1 };
+  const pubMoments=typeof ProfileLayoutRules!=='undefined'
+    ? ProfileLayoutRules.normalizeMoments(u.moments)
+    : (Array.isArray(u.moments)?u.moments.slice(0,3):[]);
+  const pubMomentsHtml=pubMoments.length?`
+    <section class="wp-section-card pf-card-v2 pf-moments-card">
+      <div class="pf-sec-head">
+        <div class="pf-sec-title"><b>Moments</b><span class="pf-sec-meta">${pubMoments.length}</span></div>
+      </div>
+      <div class="pf-moments-list">
+        ${pubMoments.slice(0,3).map(item=>`
+          <article class="pf-moment-item">
+            <div class="pf-moment-top">
+              <span class="pf-moment-mood">${esc(item.moodIcon||'✨')} ${esc(item.moodLabel||'Daily Vibe')}</span>
+              <span class="pf-moment-time">${typeof ProfileLayoutRules!=='undefined'?esc(ProfileLayoutRules.formatRelativeMomentTime(item.ts)):''}</span>
+            </div>
+            <p class="pf-moment-text">${esc(item.text)}</p>
+          </article>
+        `).join('')}
+      </div>
+    </section>
+  `:'';
+  const pubFamHtml=famInfo.hasClan?`
+    <section class="wp-section-card pf-card-v2 pf-family-card">
+      <div class="pf-sec-head">
+        <div class="pf-sec-title"><b>Family / Clan</b></div>
+      </div>
+      <div class="pf-fam-row">
+        <div class="pf-fam-emblem" aria-hidden="true">${esc(famInfo.emblem)}</div>
+        <div class="pf-fam-copy">
+          <b><span class="pf-fam-tag">[${esc(famInfo.tag)}]</span> ${esc(famInfo.name)}</b>
+          <small>${fmtNum(famInfo.memberCount)} Members · ${fmtNum(famInfo.weeklyGlory)} Weekly Glory</small>
+        </div>
+      </div>
+    </section>
+  `:'';
+
   const m=modal('Profile',`
-    <div class="wp-prof-cover bn-box ${esc(u.banner||'bn-aurora')}">
-      <div class="wp-prof-top">
-        <div class="sg-av-presence-wrap">
-          ${av(u,74)}
+    <div class="wp-prof-cover bn-box pf-hero-v2 ${esc(u.banner||'bn-aurora')}">
+      <div class="wp-prof-top pf-hero-main">
+        <div class="sg-av-presence-wrap pf-hero-av-slot">
+          ${av(u,78)}
           ${liveAct.isOnline?'<span class="sg-online-dot lg" title="Online"></span>':''}
         </div>
-        <div class="wp-prof-id">
+        <div class="wp-prof-id pf-hero-id">
           <div class="wp-prof-name-row">
             <b>${styledName(u)}</b>
             <span>${flag}</span>
             ${genderChip}
           </div>
-          <div class="wp-prof-pills">
+          <div class="wp-prof-sub pf-hero-meta-line">
+            <button type="button" class="wp-id-copy" id="pfCopyId">ID ${esc(String(u.uid||'').slice(-8))} ⧉</button>
+            <span class="pf-meta-sep" aria-hidden="true">·</span>
+            <span>❤️ ${fmtNum(likesCnt)}</span>
+            <span class="pf-meta-sep" aria-hidden="true">·</span>
+            <span>+${fmtNum(getUserTodayPts(u))} Today</span>
+          </div>
+          <div class="wp-prof-pills pf-hero-badges">
             ${renderOnlineActivityBadge(u)}
-            <span class="wp-pill lv">Lv.${fmtNum(calcLevel(u.exp),MAX_LEVEL)}</span>
-            <span class="wp-pill charm">💎 ${fmtNum(gwStats.totalCharm)}</span>
+            <span class="wp-pill lv">Lv.${fmtNum(lvl,MAX_LEVEL)}</span>
             ${u.clanTag?`<span class="wp-pill clan">[${esc(u.clanTag)}]</span>`:''}
             ${walletMarkup}
           </div>
-          <div class="wp-prof-sub">
-            <button type="button" class="wp-id-copy" id="pfCopyId">ID ${esc(String(u.uid||'').slice(-8))} ⧉</button>
-            <span>❤️ ${fmtNum(likesCnt)}</span>
-            <span>+${fmtNum(getUserTodayPts(u))} Today</span>
-          </div>
         </div>
       </div>
-      ${renderTags(u.tags,u)}
+      <div class="pf-hero-tags-wrap">${renderTags(u.tags,u)}</div>
+      <div class="v13-stats-strip pf-stats-v2 ${canSeeWallet?'cols-5':'cols-4'}" aria-label="Player Quick Stats">
+        <div class="v13-st-cell"><b>Lv.${fmtNum(lvl,MAX_LEVEL)}</b><small>Level</small></div>
+        ${canSeeWallet?`<div class="v13-st-cell gold"><b>${fmtNum(u.coins)}</b><small>Coins</small></div>`:''}
+        <div class="v13-st-cell charm"><b>${fmtNum(gwStats.totalCharm)}</b><small>Charm</small></div>
+        <div class="v13-st-cell"><b>${fmtNum(gwStats.totalReceivedCount||0)}</b><small>Gifts</small></div>
+        <div class="v13-st-cell"><b>${streakDays}d</b><small>Streak</small></div>
+      </div>
     </div>
 
     ${!self&&liveAct.canSpectate?`
@@ -1938,16 +2021,20 @@ function openPublicProfile(targetUid){
       </div>
     `:''}
 
-    ${u.bio?`<div class="wp-sig-box"><span class="${esc(u.bioStyle||'')}">${esc(u.bio)}</span></div>`:''}
+    ${pubMomentsHtml}
+
+    ${gwHtml}
+
+    ${u.bio?`<section class="wp-section-card pf-card-v2 pf-sig-card"><div class="pf-sec-head"><div class="pf-sec-title"><b>Signature</b></div></div><p class="pf-sig-copy ${esc(u.bioStyle||'')}">${esc(u.bio)}</p></section>`:''}
 
     ${bondsHtml}
+
+    ${pubFamHtml}
 
     ${devViewer&&!self?`<div class="dev-wallet-summary" data-dev-coin-panel="1">
       <div><small>DEV WALLET</small><b>${fmtNum(u.coins)} 🪙</b></div>
       <div class="dev-wallet-pills"><span>EXP ${fmtNum(u.exp,MAX_EXP)}</span><span>·</span><span>Charm ${fmtNum(gwStats.totalCharm)}</span><span>·</span><span>Gifts ${fmtNum(gwStats.totalReceivedCount||0)}</span>${u.banned?'<span>·</span><b style="color:var(--red)">BANNED</b>':''}${isMutedNow(u)?'<span>·</span><b style="color:var(--gold)">MUTED</b>':''}</div>
     </div>`:''}
-
-    ${gwHtml}
 
     ${!self?`<div class="wp-prof-sticky-bar">
       <div class="wp-prof-mini-acts">
@@ -1973,7 +2060,11 @@ function openPublicProfile(targetUid){
       if(typeof openGiftSendModal==='function')openGiftSendModal(u.uid,{targetName:u.name,preselectGiftId:'g_ring_silver'});
     };
   });
-  if(typeof bindGiftWallEvents==='function')bindGiftWallEvents(m,u,self);
+  if(typeof bindGiftWallCompactStrip==='function'){
+    bindGiftWallCompactStrip(m,u,self,()=>{m.close();openPublicProfile(u.uid);});
+  }else if(typeof bindGiftWallEvents==='function'){
+    bindGiftWallEvents(m,u,self);
+  }
 
   if(devViewer&&!self){
     const giftOpts=typeof GIFT_CATALOG!=='undefined'
@@ -2285,11 +2376,11 @@ const GAME_MODULE_BUNDLES={
   mind_clash:['voice-narrator.js?v=35','arcade-games.js?v=35'],
   pocket_territory:['voice-narrator.js?v=35','arcade-games.js?v=35'],
   budget_clash:['voice-narrator.js?v=35','budget-clash.js?v=35'],
-  couple_arena:['voice-narrator.js?v=35','budget-clash.js?v=35','couple-arena.js?v=35'],
-  couple_mind_sync:['voice-narrator.js?v=35','budget-clash.js?v=35','couple-arena.js?v=35'],
-  couple_truth_dare:['voice-narrator.js?v=35','budget-clash.js?v=35','couple-arena.js?v=35'],
-  couple_most_likely:['voice-narrator.js?v=35','budget-clash.js?v=35','couple-arena.js?v=35'],
-  couple_love_meter:['voice-narrator.js?v=35','budget-clash.js?v=35','couple-arena.js?v=35']
+  couple_arena:['voice-narrator.js?v=35','budget-clash.js?v=35','couple-arena.js?v=59'],
+  couple_mind_sync:['voice-narrator.js?v=35','budget-clash.js?v=35','couple-arena.js?v=59'],
+  couple_truth_dare:['voice-narrator.js?v=35','budget-clash.js?v=35','couple-arena.js?v=59'],
+  couple_most_likely:['voice-narrator.js?v=35','budget-clash.js?v=35','couple-arena.js?v=59'],
+  couple_love_meter:['voice-narrator.js?v=35','budget-clash.js?v=35','couple-arena.js?v=59']
 };
 
 const GAME_MODULE_SYMBOLS={
@@ -2418,6 +2509,8 @@ function renderTabView(tab){
     }
   }else if(t==='profile'){
     if(typeof buildProfile==='function')buildProfile();
+  }else if(t==='bff'){
+    if(typeof renderBffTabView==='function')renderBffTabView();
   }
   appViewLifecycle.markRendered(t);
 }
@@ -2457,7 +2550,8 @@ function showTab(tab,opts){
   const thr=$('#thread');
   if(nextTab!=='chat'&&thr&&!thr.hidden){thr.hidden=true;if(typeof cur!=='undefined')cur=null}
   closeCuteExitConfirm();
-  $$('#nav button').forEach(x=>x.classList.toggle('on',x.dataset.tab===activeAppTab));
+  const navHighlightTab=activeAppTab==='bff'?'profile':activeAppTab;
+  $$('#nav button').forEach(x=>x.classList.toggle('on',x.dataset.tab===navHighlightTab));
   $$('.view').forEach(v=>v.classList.toggle('on',v.id==='v-'+activeAppTab));
   $('main').scrollTop=0;
   const info=typeof appViewLifecycle.switchTab==='function'

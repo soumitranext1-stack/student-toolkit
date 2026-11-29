@@ -1262,6 +1262,193 @@
     return Boolean(p.activePartyRoomId || p.minimizedPartyRoomId);
   }
 
+  /* ===== Crystal-Clear Voice Audio, Smooth Ducking, VAD & Per-User Seat Identity ===== */
+  function buildVoiceAudioConstraints(opts) {
+    const o = opts || {};
+    const hq = Boolean(o.hqAudio);
+    const primaryAudio = {
+      echoCancellation: { ideal: true },
+      noiseSuppression: { ideal: true },
+      autoGainControl: { ideal: true },
+      channelCount: { ideal: 1 },
+      sampleRate: { ideal: hq ? 48000 : 44100 },
+      sampleSize: { ideal: 16 },
+      latency: { ideal: hq ? 0.015 : 0.025 }
+    };
+    const safeAudio = {
+      echoCancellation: true,
+      noiseSuppression: true,
+      autoGainControl: true
+    };
+    return {
+      hq,
+      primary: { audio: primaryAudio, video: false },
+      safe: { audio: safeAudio, video: false },
+      basic: { audio: true, video: false },
+      processing: {
+        highpassHz: hq ? 80 : 95,
+        compressorThresholdDb: hq ? -20 : -18,
+        compressorKneeDb: 18,
+        compressorRatio: hq ? 3.2 : 3.8,
+        compressorAttackSec: 0.008,
+        compressorReleaseSec: 0.18,
+        outputGain: hq ? 1.08 : 1.04
+      }
+    };
+  }
+
+  function computeDuckedMediaVolume(baseVol01, voiceState) {
+    const rawBase = Number(baseVol01);
+    const base = Number.isFinite(rawBase) ? Math.max(0, Math.min(1, rawBase)) : 0.75;
+    if (base <= 0) return 0;
+    const vs = voiceState && typeof voiceState === 'object' ? voiceState : {};
+    if (vs.anyVoiceSpeaking || vs.localSpeaking || vs.remoteSpeaking) {
+      // Smoothly duck background music/video so human speech stays crystal-clear without harshness
+      const ducked = base * 0.4;
+      return Math.max(0.06, Math.min(base, Math.round(ducked * 1000) / 1000));
+    }
+    if (vs.localMicLive || Number(vs.activeMicCount || 0) > 0) {
+      // Slightly tame music/video while live mic is open to minimize feedback/bleed
+      const tamed = base * 0.72;
+      return Math.max(0.08, Math.min(base, Math.round(tamed * 1000) / 1000));
+    }
+    return Math.round(base * 1000) / 1000;
+  }
+
+  function evaluateVoiceActivityLevel(rms, prevSpeaking, opts) {
+    const o = opts || {};
+    const attack = Number.isFinite(Number(o.attackThreshold)) ? Number(o.attackThreshold) : 0.032;
+    const release = Number.isFinite(Number(o.releaseThreshold)) ? Number(o.releaseThreshold) : 0.016;
+    const val = Number.isFinite(Number(rms)) ? Math.max(0, Number(rms)) : 0;
+    const speaking = prevSpeaking ? (val >= release) : (val >= attack);
+    const level = Math.max(0, Math.min(1, Math.round(((val - release * 0.5) / 0.16) * 100) / 100));
+    return { speaking, level, rms: val };
+  }
+
+  function normalizeProfileFrameId(rawFrame) {
+    const f = String(rawFrame || '').trim();
+    if (!f || f === 'default' || f === 'null' || f === 'undefined') return 'none';
+    return f;
+  }
+
+  function extractUserProfileBadges(userObj, opts) {
+    const u = userObj && typeof userObj === 'object' ? userObj : {};
+    const o = opts || {};
+    const badges = [];
+    const seen = new Set();
+    const pushBadge = (id, label, tone) => {
+      const cleanLabel = String(label || '').trim();
+      if (!cleanLabel || seen.has(id)) return;
+      seen.add(id);
+      badges.push({ id, label: cleanLabel, tone: tone || 'tag' });
+    };
+
+    if (o.rankBadge && o.rankBadge.badge) {
+      pushBadge('lb_rank', o.rankBadge.badge, 'rank');
+    } else if (Number(u.topRank || 0) >= 1 && Number(u.topRank || 0) <= 3) {
+      const rk = Number(u.topRank);
+      pushBadge('lb_rank', rk === 1 ? '👑 #1' : (rk === 2 ? '🥈 #2' : '🥉 #3'), 'rank');
+    }
+
+    const vipTier = Number(u.vipTier || u.vipLevel || (u.isVip ? 1 : 0) || 0);
+    if (vipTier > 0 || u.vip === true) {
+      pushBadge('vip', vipTier > 1 ? `VIP${vipTier}` : 'VIP', 'vip');
+    }
+
+    if (u.isDev || u.role === 'dev') {
+      pushBadge('dev', 'DEV', 'dev');
+    }
+
+    const clanTag = String(u.clanTag || (u.clan && u.clan.tag) || '').trim().slice(0, 6);
+    if (clanTag) {
+      pushBadge('clan', `[${clanTag}]`, 'clan');
+    }
+
+    const rawTags = Array.isArray(u.tags) ? u.tags : [];
+    for (let i = 0; i < rawTags.length && badges.length < 2; i++) {
+      const tg = String(rawTags[i] || '').trim();
+      if (!tg || /^(newbie|member|player|guest)$/i.test(tg)) continue;
+      pushBadge('tag_' + tg.toLowerCase(), tg.slice(0, 12), 'tag');
+    }
+
+    const lvl = Math.max(0, Math.floor(Number(u.lvl || u.level || 0)));
+    if (badges.length === 0 && lvl >= 5) {
+      pushBadge('lvl', `LV.${lvl}`, 'lvl');
+    }
+
+    return badges.slice(0, 2);
+  }
+
+  /**
+   * Resolves each seated player's / member's OWN profile appearance (frame, avatar, badges)
+   * by preferring live user profile records (self or known users directory) over stale seat snapshots,
+   * while NEVER pasting a uniform fallback frame onto everyone or stripping the owner's own frame.
+   */
+  function resolveSeatProfileAppearance(seatOrMember, opts) {
+    const o = opts || {};
+    const entry = seatOrMember && typeof seatOrMember === 'object' ? seatOrMember : {};
+    const targetUid = String(entry.uid || o.uid || '').trim();
+    const selfProfile = o.currentUser && typeof o.currentUser === 'object' ? o.currentUser : null;
+    const isSelf = Boolean(targetUid && o.currentUid && targetUid === String(o.currentUid).trim());
+    let liveProfile = null;
+    if (isSelf && selfProfile) {
+      liveProfile = selfProfile;
+    } else if (targetUid && o.usersById && typeof o.usersById === 'object' && o.usersById[targetUid]) {
+      liveProfile = o.usersById[targetUid];
+    } else if (targetUid && Array.isArray(o.usersList)) {
+      liveProfile = o.usersList.find((u) => u && String(u.uid || '') === targetUid) || null;
+    }
+
+    const merged = {
+      ...entry,
+      ...(liveProfile || {})
+    };
+
+    const name = String(
+      (liveProfile && liveProfile.name) ||
+      entry.name ||
+      o.fallbackName ||
+      'Player'
+    ).trim() || 'Player';
+
+    const avatar = String(
+      (liveProfile && liveProfile.avatar) ||
+      entry.avatar ||
+      o.fallbackAvatar ||
+      'av_b1'
+    ).trim() || 'av_b1';
+
+    // Prefer user's live profile frame first (even if explicitly 'none'), then seat/member snapshot
+    let rawFrame = 'none';
+    if (liveProfile && Object.prototype.hasOwnProperty.call(liveProfile, 'frame') && liveProfile.frame != null && String(liveProfile.frame).trim() !== '') {
+      rawFrame = liveProfile.frame;
+    } else if (entry && entry.frame != null && String(entry.frame).trim() !== '') {
+      rawFrame = entry.frame;
+    } else if (o.fallbackFrame != null && String(o.fallbackFrame).trim() !== '') {
+      rawFrame = o.fallbackFrame;
+    }
+
+    const frame = normalizeProfileFrameId(rawFrame);
+    const hasCustomFrame = frame !== 'none';
+    const badges = extractUserProfileBadges(merged, { rankBadge: o.rankBadge || null });
+
+    return {
+      uid: targetUid,
+      name,
+      avatar,
+      frame,
+      hasCustomFrame,
+      badges,
+      userForAvatar: {
+        ...merged,
+        uid: targetUid,
+        name,
+        avatar,
+        frame
+      }
+    };
+  }
+
   const api = {
     DEFAULT_STALE_MS,
     ADVANCED_ROOM_COST,
@@ -1312,7 +1499,13 @@
     summarizeViewerSyncIssues,
     mergeRoomChatMessages,
     mergeRoomReactions,
-    shouldBlockGameLaunchForVr
+    shouldBlockGameLaunchForVr,
+    buildVoiceAudioConstraints,
+    computeDuckedMediaVolume,
+    evaluateVoiceActivityLevel,
+    normalizeProfileFrameId,
+    extractUserProfileBadges,
+    resolveSeatProfileAppearance
   };
 
   if (typeof module !== 'undefined' && module.exports) {

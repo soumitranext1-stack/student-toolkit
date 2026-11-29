@@ -514,6 +514,30 @@ function renderStore() {
           </div>`;
         }
         const exp = Number(me.tempUnlocks[itemKey(it)] || 0), isAct = exp > Date.now();
+        if (it.kind === 'frame') {
+          const mp = typeof getFrameMotionProfile === 'function' ? getFrameMotionProfile(it.value) : { icon: '✦', label: 'Animated' };
+          const isEq = me.frame === it.value;
+          const fxM = typeof FX_MAP !== 'undefined' && FX_MAP[it.value] ? FX_MAP[it.value] : null;
+          const rarHtml = fxM && typeof fxRarityPill === 'function' ? fxRarityPill(fxM.rarity) : '';
+          return `<div class="card store-card-lux" data-testid="store-frame-card-${esc(it.value)}">
+            <div class="prod-stage store-frame-stage" data-preview-frame="${esc(it.value)}" role="button" tabindex="0" aria-label="Live preview ${esc(it.name)}">
+              ${itemPreview(it)}
+              <span class="store-prev-hint">▶ Live</span>
+            </div>
+            <div class="row" style="justify-content:space-between;gap:6px">
+              <b>${esc(it.name)}</b>
+              <div class="row" style="gap:4px">${rarHtml}<span class="dur-pill">${isEq ? 'Equipped' : (isAct ? Math.max(1, Math.ceil((exp - Date.now()) / 3600000)) + 'h left' : 'Animated')}</span></div>
+            </div>
+            <div class="row" style="gap:5px;margin-top:4px"><span class="fp-motion-chip" style="font-size:10px;padding:2px 7px">${esc(mp.icon)} ${esc(mp.label)}</span></div>
+            <p style="color:var(--mu);font-size:12px;margin:5px 0 8px">${esc(it.desc || '')}</p>
+            <div class="row" style="gap:6px;margin-bottom:7px">
+              <button type="button" class="btn ghost sm" style="flex:1" data-preview-frame="${esc(it.value)}" data-testid="store-prev-frame-${esc(it.value)}">✨ Live Preview</button>
+              ${isAct ? `<button type="button" class="btn ${isEq ? 'ghost' : 'gold'} sm" style="flex:1" ${isEq ? 'disabled' : `data-equip-frame="${esc(it.value)}"`}>${isEq ? 'Equipped ✓' : 'Equip'}</button>` : ''}
+            </div>
+            <div class="row wrap">${Object.entries(DURATIONS).map(([dk, dv]) => `<button class="btn sm ${isAct ? 'ghost' : ''}" data-buy="${esc(it.id)}" data-dur="${dk}" style="flex:1">${dv.label} · ${fmtNum(Math.max(5, Math.round((it.basePrice || 40) * dv.mult)))} 🪙</button>`).join('')}</div>
+            ${devMode && String(it.id).startsWith('c_') ? `<button class="btn red sm" style="margin-top:8px" data-delitem="${esc(it.id)}">Delete item</button>` : ''}
+          </div>`;
+        }
         return `<div class="card store-card-lux">
           <div class="prod-stage">${itemPreview(it)}</div>
           <div class="row" style="justify-content:space-between;gap:6px">
@@ -642,6 +666,27 @@ $('#storeTabs').onclick = e => {
   }
 };
 $('#storeList').onclick = e => {
+  const prevFr = e.target.closest('[data-preview-frame]');
+  if (prevFr) {
+    const fid = prevFr.dataset.previewFrame;
+    if (fid && typeof window.openFramePreviewModal === 'function') {
+      window.openFramePreviewModal(fid, { onUpdated: () => renderStore() });
+    }
+    return;
+  }
+
+  const eqFr = e.target.closest('[data-equip-frame]');
+  if (eqFr) {
+    const fid = eqFr.dataset.equipFrame;
+    if (fid && isUnlocked('frame:' + fid) && typeof window.syncEquippedFrameEverywhere === 'function') {
+      const meta = typeof getFrameMeta === 'function' ? getFrameMeta(fid) : { name: fid };
+      window.syncEquippedFrameEverywhere(fid, `✨ Equipped ${meta.name}! Synced everywhere`);
+      if (typeof playSfx === 'function') playSfx('taskClaim');
+      renderStore();
+    }
+    return;
+  }
+
   const del = e.target.dataset.delitem;
   if (del) {
     if (!devMode) return toast('Developer only');
@@ -719,6 +764,9 @@ $('#storeList').onclick = e => {
     saveMe();
     patchUser(uid, { ...base(), coins: me.coins, tempUnlocks: me.tempUnlocks });
     dbOp(() => F.setDoc(userRef(uid), { ...base(), coins: me.coins, tempUnlocks: me.tempUnlocks }, { merge: true }));
+    if (it.kind === 'frame' && it.value !== 'dev' && typeof window.syncEquippedFrameEverywhere === 'function') {
+      window.syncEquippedFrameEverywhere(it.value);
+    }
     bumpStat('store_buy'); updateHud(); buildProfile(); renderStore(); renderRanking();
     if (typeof playSfx === 'function') playSfx('taskClaim');
     toast(`Unlocked ${it.name} (${dur.label})`);

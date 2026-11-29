@@ -732,39 +732,48 @@ const ShowGamesRules = (() => {
 
   const TRUTH_DARE_WEDGES = [
     {
-      id: 'td1', kind: 'DARE', label: 'No Yes/No', color: '#ec4899',
-      task: 'Talk on voice chat for 2 minutes without saying "Yes" or "No"!',
-      enText: 'Dare! Talk on voice chat for two minutes without saying Yes or No!',
-      hiSpoken: 'डेयर! वॉइस चैट पर दो मिनट तक बिना हाँ या ना कहे बात कीजिए!',
-      bnSpoken: 'ডেয়ার! ভয়েস চ্যাটে দুই মিনিট হ্যাঁ বা না না বলে কথা বলো!',
-      variants: [
-        { id: 'td1_a', task: 'Talk on voice chat for 2 minutes without saying "Yes" or "No"!', enText: 'Dare! Talk for two minutes without saying Yes or No!', hiSpoken: 'डेयर! दो मिनट तक बिना हाँ या ना कहे बात कीजिए!', bnSpoken: 'ডেয়ার! দুই মিনিট হ্যাঁ বা না না বলে কথা বলো!' },
-        { id: 'td1_b', task: 'Speak the next 3 sentences in a dramatic news anchor voice!', enText: 'Dare! Speak your next three sentences like a breaking news anchor!', hiSpoken: 'डेयर! अगले तीन वाक्य ब्रेकिंग न्यूज़ एंकर की आवाज़ में बोलिए!', bnSpoken: 'ডেয়ার! পরের তিনটে বাক্য নিউজ অ্যাঙ্কারের মতো করে বলো!' },
-        { id: 'td1_c', task: 'Give your partner a hilarious royal nickname and use it for 3 rounds!', enText: 'Dare! Invent a royal nickname for your partner and use it for three rounds!', hiSpoken: 'डेयर! अपने पार्टनर को एक शाही निकनेम दीजिए और 3 राउंड तक वही बोलिए!', bnSpoken: 'ডেয়ার! তোমার পার্টনারকে একটা রাজকীয় ডাকনাম দাও আর ৩ রাউন্ড ওটাই বলো!' }
-      ]
-    },
-    {
-      id: 'td2', kind: 'TRUTH', label: 'First Impression', color: '#8b5cf6',
+      id: 'td1', kind: 'TRUTH', label: 'Sweet Confession', color: '#8b5cf6',
       task: 'Share your honest first impression of your partner or bestie!',
       enText: 'Truth! Share your honest first impression of your partner or bestie!',
       hiSpoken: 'ट्रुथ! अपने पार्टनर या बेस्टी के बारे में आपका पहला इम्प्रेशन क्या था?',
       bnSpoken: 'ট্রুথ! তোমার পার্টনার বা বেস্টিকে প্রথম দেখে কী মনে হয়েছিল?',
       variants: [
-        { id: 'td2_a', task: 'Share your honest first impression of your partner or bestie!', enText: 'Truth! Share your honest first impression of your partner!', hiSpoken: 'ट्रुथ! अपने पार्टनर के बारे में आपका पहला इम्प्रेशन क्या था?', bnSpoken: 'ট্রুথ! তোমার পার্টনারকে প্রথম দেখে কী মনে হয়েছিল?' },
-        { id: 'td2_b', task: 'What is one tiny thing your partner does that secretly makes you smile?', enText: 'Truth! What tiny thing your partner does secretly makes you smile?', hiSpoken: 'ट्रुथ! आपके पार्टनर की कौन-सी छोटी-सी बात आपको मुस्कुराने पर मजबूर कर देती है?', bnSpoken: 'ট্রুথ! তোমার পার্টনারের কোন ছোট্ট কাজটা তোমার মুখে হাসি আনে?' },
-        { id: 'td2_c', task: 'When was the last time you laughed until your stomach hurt together?', enText: 'Truth! When did you last laugh until your stomach hurt together?', hiSpoken: 'ट्रुथ! आखिरी बार आप दोनों साथ में कब इतना हंसे थे कि पेट दुखने लगा?', bnSpoken: 'ট্রুথ! শেষ কবে তোমরা দুজনে মিলে পেটে খিল ধরা হাসি হেসেছিলে?' }
+        { id: 'td1_a', task: 'Share your honest first impression of your partner or bestie!', enText: 'Truth! Share your honest first impression of your partner or bestie!', hiSpoken: 'ट्रुथ! अपने पार्टनर या बेस्टी के बारे में आपका पहला इम्प्रेशन क्या था?', bnSpoken: 'ট্রুথ! তোমার পার্টনার বা বেস্টিকে প্রথম দেখে কী মনে হয়েছিল?' },
+        { id: 'td1_b', task: 'What is one tiny thing your partner or bestie does that secretly makes you smile?', enText: 'Truth! What tiny thing your partner does secretly makes you smile?', hiSpoken: 'ट्रुथ! आपके पार्टनर की कौन-सी छोटी-सी बात आपको मुस्कुराने पर मजबूर कर देती है?', bnSpoken: 'ট্রুথ! তোমার পার্টনারের কোন ছোট্ট কাজটা তোমার মুখে হাসি আনে?' },
+        { id: 'td1_c', task: 'When was the exact moment you realized you could really trust each other?', enText: 'Truth! When did you first realize you could completely trust each other?', hiSpoken: 'ट्रुथ! वह कौन-सा पल था जब आपको लगा कि आप एक-दूसरे पर पूरा भरोसा कर सकते हैं?', bnSpoken: 'ট্রুথ! কোন মুহূর্তে তোমার মনে হয়েছিল যে তোমরা একে অপরকে পুরোপুরি বিশ্বাস করতে পারো?' },
+        { id: 'td1_d', task: 'Tell one sweet compliment you thought about them recently but never said out loud!', enText: 'Truth! Share one sweet compliment you thought about them recently but never said!', hiSpoken: 'ट्रुथ! ऐसी कोई प्यारी तारीफ बताइए जो आपने हाल ही में सोची थी पर बोल नहीं पाए!', bnSpoken: 'ট্রুথ! এমন একটা মিষ্টি প্রশংসা বলো যা সম্প্রতি ভেবেছিলে কিন্তু মুখে বলোনি!' },
+        { id: 'td1_e', task: 'When was the last time you laughed until your stomach hurt together?', enText: 'Truth! When did you last laugh until your stomach hurt together?', hiSpoken: 'ट्रुथ! आखिरी बार आप दोनों साथ में कब इतना हंसे थे कि पेट दुखने लगा?', bnSpoken: 'ট্রুথ! শেষ কবে তোমরা দুজনে মিলে পেটে খিল ধরা হাসি হেসেছিলে?' },
+        { id: 'td1_f', task: 'What is your favorite quality in your partner or bestie that you hope never changes?', enText: 'Truth! Which quality in your partner or bestie do you hope never changes?', hiSpoken: 'ट्रुथ! अपने पार्टनर या बेस्टी की कौन-सी खूबी है जो आप चाहते हैं कभी न बदले?', bnSpoken: 'ট্রুথ! তোমার পার্টনার বা বেস্টির কোন গুণটা তুমি চাও কখনো না বদলাক?' }
       ]
     },
     {
-      id: 'td3', kind: 'PENALTY', label: 'Sweet Penalty', color: '#f59e0b',
-      task: 'Hum or sing 2 lines of a romantic or friendship song right now!',
-      enText: 'Sweet Penalty! Hum or sing two lines of a romantic or friendship song!',
-      hiSpoken: 'स्वीट पेनल्टी! अभी कोई प्यारा-सा दोस्ती या रोमांटिक गाना गुनगुनाइए!',
-      bnSpoken: 'সুইট পেনাল্টি! এখনই বন্ধুত্ব বা ভালোবাসার গানের দুটো লাইন গেয়ে শোনাও!',
+      id: 'td2', kind: 'DARE', label: 'No Yes/No', color: '#ec4899',
+      task: 'Talk on voice chat for 2 minutes without saying "Yes" or "No"!',
+      enText: 'Dare! Talk on voice chat for two minutes without saying Yes or No!',
+      hiSpoken: 'डेयर! वॉइस चैट पर दो मिनट तक बिना हाँ या ना कहे बात कीजिए!',
+      bnSpoken: 'ডেয়ার! ভয়েস চ্যাটে দুই মিনিট হ্যাঁ বা না না বলে কথা বলো!',
       variants: [
-        { id: 'td3_a', task: 'Hum or sing 2 lines of a romantic or friendship song right now!', enText: 'Sweet Penalty! Sing two lines of a romantic or friendship song!', hiSpoken: 'स्वीट पेनल्टी! अभी कोई प्यारा-सा गाना गुनगुनाइए!', bnSpoken: 'সুইট পেনাল্টি! এখনই একটা সুন্দর গানের দুটো লাইন গাও!' },
-        { id: 'td3_b', task: 'Write a 2-line rhyming shayari or mini poem about your duo right now!', enText: 'Sweet Penalty! Create a two-line rhyming poem about your duo!', hiSpoken: 'स्वीट पेनल्टी! अपनी जोड़ी पर अभी दो लाइन की मज़ेदार शायरी सुनाइए!', bnSpoken: 'সুইট পেনাল্টি! তোমাদের জুটি নিয়ে এখনই দুই লাইনের একটা ছড়া বলো!' },
-        { id: 'td3_c', task: 'Send a surprise sweet voice note or hype message in chat!', enText: 'Sweet Penalty! Drop a surprise hype compliment in chat right now!', hiSpoken: 'स्वीट पेनल्टी! अभी चैट में एक प्यारा-सा सरप्राइज़ मैसेज भेजिए!', bnSpoken: 'সুইট পেনাল্টি! এখনই চ্যাটে একটা মিষ্টি সারপ্রাইজ মেসেজ পাঠাও!' }
+        { id: 'td2_a', task: 'Talk on voice chat for 2 minutes without saying "Yes" or "No"!', enText: 'Dare! Talk for two minutes without saying Yes or No!', hiSpoken: 'डेयर! दो मिनट तक बिना हाँ या ना कहे बात कीजिए!', bnSpoken: 'ডেয়ার! দুই মিনিট হ্যাঁ বা না না বলে কথা বলো!' },
+        { id: 'td2_b', task: 'Speak your next 3 sentences in a dramatic breaking-news anchor voice!', enText: 'Dare! Speak your next three sentences like a breaking news anchor!', hiSpoken: 'डेयर! अगले तीन वाक्य ब्रेकिंग न्यूज़ एंकर की आवाज़ में बोलिए!', bnSpoken: 'ডেয়ার! পরের তিনটে বাক্য নিউজ অ্যাঙ্কারের মতো করে বলো!' },
+        { id: 'td2_c', task: 'Give your partner or bestie a hilarious royal nickname and use it for 3 rounds!', enText: 'Dare! Invent a royal nickname for your partner and use it for three rounds!', hiSpoken: 'डेयर! अपने पार्टनर को एक शाही निकनेम दीजिए और 3 राउंड तक वही बोलिए!', bnSpoken: 'ডেয়ার! তোমার পার্টনারকে একটা রাজকীয় ডাকনাম দাও আর ৩ রাউন্ড ওটাই বলো!' },
+        { id: 'td2_d', task: 'Reply to your partner using ONLY questions for the next 60 seconds!', enText: 'Dare! Answer everything using only questions for the next sixty seconds!', hiSpoken: 'डेयर! अगले 60 सेकंड तक हर बात का जवाब सिर्फ सवाल पूछकर दीजिए!', bnSpoken: 'ডেয়ার! পরের ৬০ সেকেন্ড সব কথার উত্তর শুধু প্রশ্ন করে দাও!' },
+        { id: 'td2_e', task: 'Introduce your partner or bestie to the room like a celebrity walking the red carpet!', enText: 'Dare! Introduce your partner like a superstar walking the red carpet!', hiSpoken: 'डेयर! अपने पार्टनर का इंट्रो ऐसे दीजिए जैसे वे रेड कार्पेट पर आ रहे सुपरस्टार हों!', bnSpoken: 'ডেয়ার! তোমার পার্টনারকে রেড কার্পেটের সুপারস্টারের মতো করে পরিচয় করিয়ে দাও!' },
+        { id: 'td2_f', task: 'Spell your partner’s or bestie’s name backwards on voice in under 10 seconds!', enText: 'Dare! Spell your partner’s name backwards out loud in under ten seconds!', hiSpoken: 'डेयर! 10 सेकंड के अंदर अपने पार्टनर का नाम उल्टा स्पेल करके बताइए!', bnSpoken: 'ডেয়ার! ১০ সেকেন্ডের মধ্যে তোমার পার্টনারের নাম উল্টো করে বানান করে বলো!' }
+      ]
+    },
+    {
+      id: 'td3', kind: 'TRUTH', label: 'Light Spice', color: '#0ea5e9',
+      task: 'What is one thing that instantly gives you butterflies or makes you blush?',
+      enText: 'Truth! What is one thing that instantly makes you blush or gives you butterflies?',
+      hiSpoken: 'ट्रुथ! ऐसी कौन-सी बात है जिसे सुनकर या देखकर आप तुरंत शरमा जाते हैं?',
+      bnSpoken: 'ট্রুথ! কোন কথাটা শুনলে বা দেখলে তুমি সঙ্গে সঙ্গে লজ্জা পেয়ে যাও?',
+      variants: [
+        { id: 'td3_a', task: 'What is one thing that instantly gives you butterflies or makes you blush?', enText: 'Truth! What instantly gives you butterflies or makes you blush?', hiSpoken: 'ट्रुथ! ऐसी कौन-सी बात है जिसे सुनकर आप तुरंत शरमा जाते हैं?', bnSpoken: 'ট্রুথ! কোন জিনিসটা তোমাকে সঙ্গে সঙ্গে লাজুক করে দেয়?' },
+        { id: 'td3_b', task: 'Describe your dream cozy date or ultimate bestie night-out in 3 details!', enText: 'Truth! Describe your dream cozy date or ultimate hangout in three details!', hiSpoken: 'ट्रुथ! अपनी ड्रीम डेट या बेस्टी नाइट-आउट के तीन खास डिटेल्स बताइए!', bnSpoken: 'ট্রুথ! তোমার ড্রিম ডেট বা সেরা আড্ডার তিনটে স্পেশাল জিনিস বলো!' },
+        { id: 'td3_c', task: 'Be honest: between the two of you, who gets playfully jealous or protective faster?', enText: 'Truth! Between you two, who gets playfully protective or jealous faster?', hiSpoken: 'ट्रुथ! सच बताइए, आप दोनों में से जल्दी प्रोटेक्टिव या हल्का जेलस कौन होता है?', bnSpoken: 'ট্রুথ! সত্যি বলো, তোমাদের মধ্যে কে তাড়াতাড়ি প্রোটেক্টিভ বা একটু জেলাস হয়ে যায়?' },
+        { id: 'td3_d', task: 'What is one cute habit of your partner or bestie that you secretly adore?', enText: 'Truth! Which cute habit of your partner or bestie do you secretly adore?', hiSpoken: 'ट्रुथ! अपने पार्टनर या बेस्टी की कौन-सी क्यूट आदत आपको सबसे ज़्यादा पसंद है?', bnSpoken: 'ট্রুথ! তোমার পার্টনার বা বেস্টির কোন মিষ্টি অভ্যাসটা তোমার সবচেয়ে ভালো লাগে?' },
+        { id: 'td3_e', task: 'Who usually apologizes first after a silly fight — and who stays dramatic longer?', enText: 'Truth! Who says sorry first after a silly fight, and who stays dramatic longer?', hiSpoken: 'ट्रुथ! छोटी-सी नोकझोंक के बाद पहले सॉरी कौन बोलता है और ड्रामा कौन ज़्यादा करता है?', bnSpoken: 'ট্রুথ! ছোটখাটো ঝগড়ার পর আগে সরি কে বলে আর কে বেশি নাটক করে?' },
+        { id: 'td3_f', task: 'If you had to rate our chemistry out of 10 right now, what score and reason would you give?', enText: 'Truth! Rate your duo chemistry out of ten right now and explain why!', hiSpoken: 'ट्रुथ! अभी हमारी केमिस्ट्री को 10 में से कितने नंबर देंगे और क्यों?', bnSpoken: 'ট্রুথ! এখন আমাদের কেমিস্ট্রিকে ১০-এ কত দেবে আর কেন?' }
       ]
     },
     {
@@ -775,8 +784,11 @@ const ShowGamesRules = (() => {
       bnSpoken: 'ডেয়ার! পনেরো সেকেন্ডের মধ্যে তিনটি সত্যিকারের প্রশংসা করো!',
       variants: [
         { id: 'td4_a', task: 'Give 3 rapid-fire genuine compliments in under 15 seconds!', enText: 'Dare! Give three rapid-fire genuine compliments in fifteen seconds!', hiSpoken: 'डेयर! पंद्रह सेकंड में तीन सच्ची तारीफें कीजिए!', bnSpoken: 'ডেয়ার! পনেরো সেকেন্ডে তিনটি সত্যিকারের প্রশংসা করো!' },
-        { id: 'td4_b', task: 'Do a 10-second victory speech thanking your bestie like you won an Oscar!', enText: 'Dare! Give a ten-second Oscar acceptance speech thanking your bestie!', hiSpoken: 'डेयर! ऑस्कर जीतने के अंदाज़ में 10 सेकंड में अपने बेस्टी को थैंक्स बोलिए!', bnSpoken: 'ডেয়ার! অস্কার জেতার স্টাইলে ১০ সেকেন্ডে তোমার বেস্টিকে ধন্যবাদ জানাও!' },
-        { id: 'td4_c', task: 'Imitate your partner’s favorite catchphrase with 100% drama!', enText: 'Dare! Imitate your partner’s favorite catchphrase with full drama!', hiSpoken: 'डेयर! अपने पार्टनर के फेवरेट डायलॉग की पूरी एक्टिंग करके दिखाइए!', bnSpoken: 'ডেয়ার! তোমার পার্টনারের প্রিয় ডায়লগটা পুরো নাটকীয়ভাবে নকল করে দেখাও!' }
+        { id: 'td4_b', task: 'Do a 10-second victory speech thanking your bestie or partner like you won an Oscar!', enText: 'Dare! Give a ten-second Oscar acceptance speech thanking your bestie!', hiSpoken: 'डेयर! ऑस्कर जीतने के अंदाज़ में 10 सेकंड में अपने बेस्टी को थैंक्स बोलिए!', bnSpoken: 'ডেয়ার! অস্কার জেতার স্টাইলে ১০ সেকেন্ডে তোমার বেস্টিকে ধন্যবাদ জানাও!' },
+        { id: 'td4_c', task: 'Imitate your partner’s or bestie’s favorite catchphrase with 100% drama!', enText: 'Dare! Imitate your partner’s favorite catchphrase with full drama!', hiSpoken: 'डेयर! अपने पार्टनर के फेवरेट डायलॉग की पूरी एक्टिंग करके दिखाइए!', bnSpoken: 'ডেয়ার! তোমার পার্টনারের প্রিয় ডায়লগটা পুরো নাটকীয়ভাবে নকল করে দেখাও!' },
+        { id: 'td4_d', task: 'Send a heartfelt 1-sentence appreciation note in chat right now — no jokes allowed!', enText: 'Dare! Drop a genuine one-sentence appreciation message in chat right now!', hiSpoken: 'डेयर! अभी चैट में बिना मज़ाक किए एक दिल छू लेने वाला प्यारा मैसेज लिखिए!', bnSpoken: 'ডেয়ার! এখনই চ্যাটে মজা না করে মন থেকে একটা সুন্দর প্রশংসার লাইন লেখো!' },
+        { id: 'td4_e', task: 'Give your partner a 15-second motivational pep talk like a championship coach!', enText: 'Dare! Give your partner a fifteen-second championship coach pep talk!', hiSpoken: 'डेयर! एक चैंपियन कोच की तरह 15 सेकंड तक अपने पार्टनर का हौसला बढ़ाइए!', bnSpoken: 'ডেয়ার! একজন চ্যাম্পিয়ন কোচের মতো ১৫ সেকেন্ড তোমার পার্টনারকে উৎসাহ দাও!' },
+        { id: 'td4_f', task: 'Roast your bestie playfully in 1 line, then immediately follow it with 2 sweet compliments!', enText: 'Dare! Give one playful roast followed right away by two sweet compliments!', hiSpoken: 'डेयर! पहले एक हल्का-फुल्का प्यारा रोस्ट कीजिए, फिर तुरंत दो मीठी तारीफें कीजिए!', bnSpoken: 'ডেয়ার! আগে একটা হালকা মজার রোস্ট করো, তারপর সঙ্গে সঙ্গে দুটো মিষ্টি প্রশংসা করো!' }
       ]
     },
     {
@@ -788,57 +800,169 @@ const ShowGamesRules = (() => {
       variants: [
         { id: 'td5_a', task: 'What is one funny habit of yours that almost nobody knows?', enText: 'Truth! Reveal one funny secret habit nobody knows about you!', hiSpoken: 'ट्रुथ! अपनी कोई एक मज़ेदार आदत बताइए जो कोई नहीं जानता!', bnSpoken: 'ট্রুথ! নিজের একটা মজার গোপন অভ্যাস বলো যা কেউ জানে না!' },
         { id: 'td5_b', task: 'What is the funniest excuse you ever used to avoid going out?', enText: 'Truth! What is the funniest excuse you ever used to skip plans?', hiSpoken: 'ट्रुथ! बाहर न जाने के लिए आपने अब तक का सबसे मज़ेदार बहाना क्या बनाया था?', bnSpoken: 'ট্রুথ! বাইরে না যাওয়ার জন্য তুমি সবচেয়ে মজার কী অজুহাত দিয়েছিলে?' },
-        { id: 'td5_c', task: 'Which song on your playlist are you secretly embarrassed to love?', enText: 'Truth! Which guilty-pleasure song do you secretly love?', hiSpoken: 'ट्रुथ! आपकी प्लेलिस्ट का कौन-सा गाना है जिसे आप छुपकर सुनते हैं?', bnSpoken: 'ট্রুথ! কোন গানটা তুমি লুকিয়ে লুকিয়ে শুনতে ভালোবাসো?' }
+        { id: 'td5_c', task: 'Which song on your playlist are you secretly embarrassed to love?', enText: 'Truth! Which guilty-pleasure song do you secretly love?', hiSpoken: 'ट्रुथ! आपकी प्लेलिस्ट का कौन-सा गाना है जिसे आप छुपकर सुनते हैं?', bnSpoken: 'ট্রুথ! কোন গানটা তুমি লুকিয়ে লুকিয়ে শুনতে ভালোবাসো?' },
+        { id: 'td5_d', task: 'What is the weirdest 2 AM thought or Google search you had recently?', enText: 'Truth! What was your funniest two AM thought or search recently?', hiSpoken: 'ट्रुथ! हाल ही में रात 2 बजे आपके दिमाग में सबसे अजीब खयाल क्या आया था?', bnSpoken: 'ট্রুথ! সম্প্রতি রাত দুটোয় তোমার মাথায় সবচেয়ে অদ্ভুত কী ভাবনা এসেছিল?' },
+        { id: 'td5_e', task: 'Have you ever stalked someone’s old photos and accidentally liked one? Tell the story!', enText: 'Truth! Have you ever accidentally liked an old post while scrolling? Confess!', hiSpoken: 'ट्रुथ! क्या कभी किसी की पुरानी फोटो देखते-देखते गलती से लाइक हो गया है? सच बताइए!', bnSpoken: 'ট্রুথ! কখনো কারো পুরোনো ছবি দেখতে গিয়ে ভুল করে লাইক পড়ে গেছে? গল্পটা বলো!' },
+        { id: 'td5_f', task: 'What is one secret wish or goal for this year you haven’t told many people yet?', enText: 'Truth! Share one secret goal or wish for this year!', hiSpoken: 'ट्रुथ! इस साल की अपनी कोई एक सीक्रेट विश बताइए जो ज़्यादा लोगों को नहीं पता!', bnSpoken: 'ট্রুথ! এই বছরের এমন একটা গোপন ইচ্ছা বলো যা খুব কম লোক জানে!' }
       ]
     },
     {
-      id: 'td6', kind: 'PENALTY', label: 'Emoji Story', color: '#f43f5e',
-      task: 'Describe your bestie using ONLY 3 emojis — let them decode it!',
-      enText: 'Sweet Penalty! Describe your bestie using only three emojis!',
-      hiSpoken: 'स्वीट पेनल्टी! सिर्फ तीन इमोजी में अपने बेस्टी को बयान कीजिए!',
-      bnSpoken: 'সুইট পেনাল্টি! মাত্র তিনটি ইমোজিতে তোমার বেস্টিকে বর্ণনা করো!',
+      id: 'td6', kind: 'DARE', subKind: 'PENALTY', label: 'Sweet Penalty', color: '#f59e0b',
+      task: 'Hum or sing 2 lines of a romantic or friendship song right now!',
+      enText: 'Dare! Sweet Penalty! Hum or sing two lines of a romantic or friendship song!',
+      hiSpoken: 'डेयर! स्वीट पेनल्टी! अभी कोई प्यारा-सा दोस्ती या रोमांटिक गाना गुनगुनाइए!',
+      bnSpoken: 'ডেয়ার! সুইট পেনাল্টি! এখনই বন্ধুত্ব বা ভালোবাসার গানের দুটো লাইন গেয়ে শোনাও!',
       variants: [
-        { id: 'td6_a', task: 'Describe your bestie using ONLY 3 emojis — let them decode it!', enText: 'Sweet Penalty! Describe your bestie using only three emojis!', hiSpoken: 'स्वीट पेनल्टी! सिर्फ तीन इमोजी में अपने बेस्टी को बयान कीजिए!', bnSpoken: 'সুইট পেনাল্টি! মাত্র তিনটি ইমোজিতে তোমার বেস্টিকে বর্ণনা করো!' },
-        { id: 'td6_b', task: 'Act out a movie title using only 4 emojis and make your partner guess!', enText: 'Sweet Penalty! Send four emojis for a famous movie and let your partner guess!', hiSpoken: 'स्वीट पेनल्टी! चार इमोजी में किसी मशहूर फिल्म का नाम बताइए!', bnSpoken: 'সুইট পেনাল্টি! চারটে ইমোজি দিয়ে একটা সিনেমার নাম বোঝাও!' },
-        { id: 'td6_c', task: 'Rate your partner’s meme game out of 10 with a dramatic explanation!', enText: 'Sweet Penalty! Rate your partner’s meme sense out of ten with drama!', hiSpoken: 'स्वीट पेनल्टी! अपने पार्टनर के मीम सेंस को 10 में से नंबर दीजिए!', bnSpoken: 'সুইট পেনাল্টি! তোমার পার্টনারের মিম সেন্সকে ১০-এ কত দেবে, নাটকীয়ভাবে বলো!' }
+        { id: 'td6_a', task: 'Hum or sing 2 lines of a romantic or friendship song right now!', enText: 'Dare! Sweet Penalty! Sing two lines of a romantic or friendship song!', hiSpoken: 'डेयर! स्वीट पेनल्टी! अभी कोई प्यारा-सा गाना गुनगुनाइए!', bnSpoken: 'ডেয়ার! সুইট পেনাল্টি! এখনই একটা সুন্দর গানের দুটো লাইন গাও!' },
+        { id: 'td6_b', task: 'Write or say a 2-line rhyming shayari or mini poem about your duo right now!', enText: 'Dare! Sweet Penalty! Create a two-line rhyming poem about your duo!', hiSpoken: 'डेयर! स्वीट पेनल्टी! अपनी जोड़ी पर अभी दो लाइन की मज़ेदार शायरी सुनाइए!', bnSpoken: 'ডেয়ার! সুইট পেনাল্টি! তোমাদের জুটি নিয়ে এখনই দুই লাইনের একটা ছড়া বলো!' },
+        { id: 'td6_c', task: 'Describe your partner or bestie using ONLY 3 emojis — let them decode it!', enText: 'Dare! Sweet Penalty! Describe your bestie using only three emojis!', hiSpoken: 'डेयर! स्वीट पेनल्टी! सिर्फ तीन इमोजी में अपने बेस्टी को बयान कीजिए!', bnSpoken: 'ডেয়ার! সুইট পেনাল্টি! মাত্র তিনটি ইমোজিতে তোমার বেস্টিকে বর্ণনা করো!' },
+        { id: 'td6_d', task: 'Send a surprise sweet voice note or hype message in chat right now!', enText: 'Dare! Sweet Penalty! Drop a surprise hype compliment in chat right now!', hiSpoken: 'डेयर! स्वीट पेनल्टी! अभी चैट में एक प्यारा-सा सरप्राइज़ मैसेज भेजिए!', bnSpoken: 'ডেয়ার! সুইট পেনাল্টি! এখনই চ্যাটে একটা মিষ্টি সারপ্রাইজ মেসেজ পাঠাও!' },
+        { id: 'td6_e', task: 'Rate your partner’s meme game out of 10 with a dramatic award-show explanation!', enText: 'Dare! Sweet Penalty! Rate your partner’s meme sense out of ten with drama!', hiSpoken: 'डेयर! स्वीट पेनल्टी! अपने पार्टनर के मीम सेंस को 10 में से नंबर दीजिए!', bnSpoken: 'ডেয়ার! সুইট পেনাল্টি! তোমার পার্টনারের মিম সেন্সকে ১০-এ কত দেবে, নাটকীয়ভাবে বলো!' },
+        { id: 'td6_f', task: 'Dedicate a movie song title to your partner or bestie and explain why it fits them!', enText: 'Dare! Sweet Penalty! Dedicate a song title to your partner and explain why!', hiSpoken: 'डेयर! स्वीट पेनल्टी! अपने पार्टनर को एक गाना डेडिकेट कीजिए और वजह बताइए!', bnSpoken: 'ডেয়ার! সুইট পেনাল্টি! তোমার পার্টনারকে একটা গান ডেডিকেট করো আর কারণ বলো!' }
       ]
     },
     {
-      id: 'td7', kind: 'DARE', label: 'Movie Dialogue', color: '#db2777',
-      task: 'Deliver a dramatic Bollywood or Hollywood dialogue with full energy!',
-      enText: 'Dare! Deliver your best dramatic movie dialogue with full energy!',
-      hiSpoken: 'डेयर! पूरे जोश के साथ अपना सबसे फिल्मी डायलॉग सुनाइए!',
-      bnSpoken: 'ডেয়ার! পুরো এনার্জি দিয়ে একটা দারুণ সিনেমার ডায়লগ বলো!',
-      variants: [
-        { id: 'td7_a', task: 'Deliver a dramatic Bollywood or Hollywood dialogue with full energy!', enText: 'Dare! Deliver a dramatic movie dialogue with full energy!', hiSpoken: 'डेयर! पूरे जोश के साथ कोई फिल्मी डायलॉग सुनाइए!', bnSpoken: 'ডেয়ার! পুরো এনার্জি দিয়ে একটা সিনেমার ডায়লগ বলো!' },
-        { id: 'td7_b', task: 'Say a tongue twister 3 times fast without laughing!', enText: 'Dare! Say a tricky tongue twister three times fast without laughing!', hiSpoken: 'डेयर! बिना हंसे एक मुश्किल टंग ट्विस्टर तीन बार तेज़ी से बोलिए!', bnSpoken: 'ডেয়ার! না হেসে একটা কঠিন টাং টুইস্টার তিনবার দ্রুত বলো!' },
-        { id: 'td7_c', task: 'Hype up your duo like a stadium sports commentator for 15 seconds!', enText: 'Dare! Hype up your duo like a cricket commentator for fifteen seconds!', hiSpoken: 'डेयर! क्रिकेट कमेंटेटर के स्टाइल में 15 सेकंड अपनी जोड़ी की तारीफ कीजिए!', bnSpoken: 'ডেয়ার! ক্রিকেট ধারাভাষ্যকারের মতো ১৫ সেকেন্ড তোমাদের জুটির প্রশংসা করো!' }
-      ]
-    },
-    {
-      id: 'td8', kind: 'TRUTH', label: 'Dream Memory', color: '#9333ea',
+      id: 'td7', kind: 'TRUTH', label: 'Dream Memory', color: '#9333ea',
       task: 'What is your favorite shared memory or dream hangout spot?',
       enText: 'Truth! What is your favorite shared memory or dream hangout spot?',
       hiSpoken: 'ट्रुथ! आप दोनों की सबसे प्यारी याद या ड्रीम हैंगआउट जगह कौन-सी है?',
       bnSpoken: 'ট্রুথ! তোমাদের সবচেয়ে প্রিয় স্মৃতি বা স্বপ্নের আড্ডার জায়গা কোনটা?',
       variants: [
-        { id: 'td8_a', task: 'What is your favorite shared memory or dream hangout spot?', enText: 'Truth! What is your favorite shared memory or dream hangout spot?', hiSpoken: 'ट्रुथ! आप दोनों की सबसे प्यारी याद या ड्रीम हैंगआउट जगह कौन-सी है?', bnSpoken: 'ট্রুথ! তোমাদের সবচেয়ে প্রিয় স্মৃতি বা স্বপ্নের আড্ডার জায়গা কোনটা?' },
-        { id: 'td8_b', task: 'If we could teleport anywhere for 2 hours right now, where would you take us?', enText: 'Truth! If we could teleport anywhere for two hours, where would you choose?', hiSpoken: 'ट्रुथ! अगर हम अभी 2 घंटे के लिए कहीं भी टेलीपोर्ट हो सकें, तो आप कहाँ ले जाएंगे?', bnSpoken: 'ট্রুথ! এখনই ২ ঘণ্টার জন্য কোথাও টেলিপোর্ট হতে পারলে কোথায় নিয়ে যাবে?' },
-        { id: 'td8_c', task: 'What is one bucket-list adventure you definitely want to do together?', enText: 'Truth! Name one bucket-list adventure you want to do together!', hiSpoken: 'ट्रुथ! ऐसा कौन-सा बकेट-लिस्ट एडवेंचर है जो आप दोनों साथ करना चाहते हैं?', bnSpoken: 'ট্রুথ! কোন বাকেট-লিস্ট অ্যাডভেঞ্চারটা তোমরা একসাথে করতে চাও?' }
+        { id: 'td7_a', task: 'What is your favorite shared memory or dream hangout spot?', enText: 'Truth! What is your favorite shared memory or dream hangout spot?', hiSpoken: 'ट्रुथ! आप दोनों की सबसे प्यारी याद या ड्रीम हैंगआउट जगह कौन-सी है?', bnSpoken: 'ট্রুথ! তোমাদের সবচেয়ে প্রিয় স্মৃতি বা স্বপ্নের আড্ডার জায়গা কোনটা?' },
+        { id: 'td7_b', task: 'If we could teleport anywhere for 2 hours right now, where would you take us?', enText: 'Truth! If we could teleport anywhere for two hours, where would you choose?', hiSpoken: 'ट्रुथ! अगर हम अभी 2 घंटे के लिए कहीं भी टेलीपोर्ट हो सकें, तो आप कहाँ ले जाएंगे?', bnSpoken: 'ট্রুথ! এখনই ২ ঘণ্টার জন্য কোথাও টেলিপোর্ট হতে পারলে কোথায় নিয়ে যাবে?' },
+        { id: 'td7_c', task: 'What is one bucket-list adventure you definitely want to do together?', enText: 'Truth! Name one bucket-list adventure you want to do together!', hiSpoken: 'ट्रुथ! ऐसा कौन-सा बकेट-लिस्ट एडवेंचर है जो आप दोनों साथ करना चाहते हैं?', bnSpoken: 'ট্রুথ! কোন বাকেট-লিস্ট অ্যাডভেঞ্চারটা তোমরা একসাথে করতে চাও?' },
+        { id: 'td7_d', task: 'If you could replay one conversation or hangout we had, which one would you pick?', enText: 'Truth! Which conversation or hangout together would you love to replay?', hiSpoken: 'ट्रुथ! हमारी कौन-सी बातचीत या मुलाक़ात है जिसे आप फिर से जीना चाहेंगे?', bnSpoken: 'ট্রুথ! আমাদের কোন আড্ডা বা গল্পের মুহূর্তটা তুমি আবার ফিরে পেতে চাও?' },
+        { id: 'td7_e', task: 'What is one promise you want our duo to keep no matter how busy life gets?', enText: 'Truth! What promise do you want our duo to keep forever?', hiSpoken: 'ट्रुथ! ऐसा कौन-सा वादा है जो आप चाहते हैं हम ज़िंदगी भर निभाएं?', bnSpoken: 'ট্রুথ! কোন প্রতিশ্রুতিটা তুমি চাও আমরা সারা জীবন ধরে রাখি?' },
+        { id: 'td7_f', task: 'Which song, food, or place immediately reminds you of your partner or bestie?', enText: 'Truth! Which song, snack, or place immediately reminds you of them?', hiSpoken: 'ट्रुथ! कौन-सा गाना, खाना या जगह आपको तुरंत अपने पार्टनर या बेस्टी की याद दिलाती है?', bnSpoken: 'ট্রুথ! কোন গান, খাবার বা জায়গা দেখলেই তোমার পার্টনার বা বেস্টির কথা মনে পড়ে?' }
+      ]
+    },
+    {
+      id: 'td8', kind: 'DARE', label: 'Movie Dialogue', color: '#db2777',
+      task: 'Deliver a dramatic Bollywood or Hollywood dialogue with full energy!',
+      enText: 'Dare! Deliver your best dramatic movie dialogue with full energy!',
+      hiSpoken: 'डेयर! पूरे जोश के साथ अपना सबसे फिल्मी डायलॉग सुनाइए!',
+      bnSpoken: 'ডেয়ার! পুরো এনার্জি দিয়ে একটা দারুণ সিনেমার ডায়লগ বলো!',
+      variants: [
+        { id: 'td8_a', task: 'Deliver a dramatic Bollywood or Hollywood dialogue with full energy!', enText: 'Dare! Deliver a dramatic movie dialogue with full energy!', hiSpoken: 'डेयर! पूरे जोश के साथ कोई फिल्मी डायलॉग सुनाइए!', bnSpoken: 'ডেয়ার! পুরো এনার্জি দিয়ে একটা সিনেমার ডায়লগ বলো!' },
+        { id: 'td8_b', task: 'Say a tricky tongue twister 3 times fast without laughing!', enText: 'Dare! Say a tricky tongue twister three times fast without laughing!', hiSpoken: 'डेयर! बिना हंसे एक मुश्किल टंग ट्विस्टर तीन बार तेज़ी से बोलिए!', bnSpoken: 'ডেয়ার! না হেসে একটা কঠিন টাং টুইস্টার তিনবার দ্রুত বলো!' },
+        { id: 'td8_c', task: 'Hype up your duo like a stadium sports commentator for 15 seconds!', enText: 'Dare! Hype up your duo like a cricket commentator for fifteen seconds!', hiSpoken: 'डेयर! क्रिकेट कमेंटेटर के स्टाइल में 15 सेकंड अपनी जोड़ी की तारीफ कीजिए!', bnSpoken: 'ডেয়ার! ক্রিকেট ধারাভাষ্যকারের মতো ১৫ সেকেন্ড তোমাদের জুটির প্রশংসা করো!' },
+        { id: 'td8_d', task: 'Act out a famous movie title using ONLY 4 emojis and make your partner guess!', enText: 'Dare! Send four emojis for a famous movie and make your partner guess!', hiSpoken: 'डेयर! चार इमोजी में किसी मशहूर फिल्म का नाम बताइए और पार्टनर से गेस करवाइए!', bnSpoken: 'ডেয়ার! চারটে ইমোজি দিয়ে একটা সিনেমার নাম বোঝাও আর পার্টনারকে গেস করতে বলো!' },
+        { id: 'td8_e', task: 'Deliver a hilarious slow-motion dramatic apology for eating your partner’s last slice of pizza!', enText: 'Dare! Give a slow-motion dramatic apology for eating the last slice of pizza!', hiSpoken: 'डेयर! आखिरी पिज़्ज़ा स्लाइस खा जाने के लिए स्लो-मोशन में फिल्मी माफ़ी मांगिए!', bnSpoken: 'ডেয়ার! শেষ পিজ্জা স্লাইসটা খেয়ে নেওয়ার জন্য স্লো-মোশনে নাটকীয়ভাবে সরি বলো!' },
+        { id: 'td8_f', task: 'Speak your next message in a mysterious detective voice trying to solve a snack theft!', enText: 'Dare! Speak like a mysterious detective solving a midnight snack heist!', hiSpoken: 'डेयर! एक जासूस की आवाज़ में आधी रात की स्नैक चोरी की जांच कीजिए!', bnSpoken: 'ডেয়ার! একজন গোয়েন্দার গলায় মাঝরাতের খাবার চুরির রহস্য সমাধান করো!' }
       ]
     }
   ];
 
   function pickTruthDareChallenge(wedge, seenIds = [], rng = Math.random) {
-    if (!wedge) return { challenge: null, seenIds: Array.isArray(seenIds) ? seenIds : [] };
+    const prevSeen = Array.isArray(seenIds) ? seenIds.map(String) : [];
+    if (!wedge) return { challenge: null, seenIds: prevSeen };
+    const rand = typeof rng === 'function' ? rng : Math.random;
     const variants = Array.isArray(wedge.variants) && wedge.variants.length
       ? wedge.variants
       : [{ id: wedge.id, task: wedge.task, enText: wedge.enText, hiSpoken: wedge.hiSpoken, bnSpoken: wedge.bnSpoken }];
-    const res = drawNonRepeatingBatch(variants, 1, seenIds, v => v.id, rng);
-    const chosen = res.items[0] || variants[0];
+    const variantIdSet = new Set(variants.map(v => String(v.id)));
+    const otherSeen = prevSeen.filter(id => !variantIdSet.has(id));
+    const wedgeSeen = prevSeen.filter(id => variantIdSet.has(id));
+    const wedgeSeenSet = new Set(wedgeSeen);
+    const unseen = shuffleArray(variants.filter(v => !wedgeSeenSet.has(String(v.id))), rand);
+
+    let chosen;
+    let nextWedgeSeen;
+    if (unseen.length > 0) {
+      chosen = unseen[0];
+      const chosenId = String(chosen.id || wedge.id);
+      nextWedgeSeen = [...wedgeSeen.filter(id => id !== chosenId), chosenId];
+    } else {
+      // Wedge exhausted: start a fresh cycle for this wedge without repeating the most recent prompt back-to-back
+      const lastId = wedgeSeen[wedgeSeen.length - 1] || '';
+      const recyclePool = variants.length > 1
+        ? variants.filter(v => String(v.id) !== lastId)
+        : variants;
+      chosen = shuffleArray(recyclePool, rand)[0] || variants[0];
+      nextWedgeSeen = [String(chosen.id || wedge.id)];
+    }
+
+    const variantId = String(chosen.id || wedge.id);
+    const mergedSeen = [...otherSeen, ...nextWedgeSeen].slice(-60);
     return {
-      challenge: { ...wedge, ...chosen },
-      seenIds: res.seenIds
+      challenge: {
+        ...wedge,
+        ...chosen,
+        id: wedge.id,
+        variantId,
+        kind: wedge.kind || 'TRUTH',
+        label: wedge.label || (wedge.kind === 'TRUTH' ? 'Truth' : 'Dare'),
+        color: wedge.color || (wedge.kind === 'TRUTH' ? '#8b5cf6' : '#ec4899')
+      },
+      seenIds: mergedSeen
+    };
+  }
+
+  function computeTruthDareSpinAngle(currentAngle = 0, targetWedgeIdx = 0, wedgeCount = TRUTH_DARE_WEDGES.length, rng = Math.random) {
+    const count = Math.max(1, Number(wedgeCount) || TRUTH_DARE_WEDGES.length);
+    const idx = ((Math.floor(Number(targetWedgeIdx) || 0) % count) + count) % count;
+    const slice = 360 / count;
+    // Land squarely inside the middle 66% of the target wedge (never on a divider line)
+    const offsetWithinSlice = slice * (0.17 + (typeof rng === 'function' ? rng() : Math.random()) * 0.66);
+    const desiredNorm = idx * slice + offsetWithinSlice;
+    const desiredMod = ((360 - desiredNorm) % 360 + 360) % 360;
+    const cur = Number(currentAngle) || 0;
+    const curMod = ((cur % 360) + 360) % 360;
+    const deltaForward = ((desiredMod - curMod) + 360) % 360;
+    const extraTurns = 4 + Math.floor((typeof rng === 'function' ? rng() : Math.random()) * 3); // 4..6 full spins
+    return cur + extraTurns * 360 + deltaForward;
+  }
+
+  function selectTruthDareSpin({
+    mode = 'both',
+    currentAngle = 0,
+    seenIds = [],
+    lastKind = '',
+    wedges = TRUTH_DARE_WEDGES,
+    rng = Math.random
+  } = {}) {
+    const list = Array.isArray(wedges) && wedges.length ? wedges : TRUTH_DARE_WEDGES;
+    const normMode = String(mode || 'both').toLowerCase();
+    const seenList = Array.isArray(seenIds) ? seenIds.map(String) : [];
+    const seenSet = new Set(seenList);
+    const rand = typeof rng === 'function' ? rng : Math.random;
+
+    let candidates = list.map((w, idx) => ({ wedge: w, idx }));
+    if (normMode === 'truth') {
+      candidates = candidates.filter(c => String(c.wedge.kind || '').toUpperCase() === 'TRUTH');
+    } else if (normMode === 'dare') {
+      candidates = candidates.filter(c => String(c.wedge.kind || '').toUpperCase() === 'DARE');
+    } else if (normMode === 'penalty') {
+      candidates = candidates.filter(c => String(c.wedge.subKind || c.wedge.kind || '').toUpperCase() === 'PENALTY');
+    }
+    if (!candidates.length) candidates = list.map((w, idx) => ({ wedge: w, idx }));
+
+    // In balanced "both" mode, gently prevent long same-category streaks while keeping natural randomness
+    let pool = candidates;
+    if (normMode === 'both' && lastKind && rand() < 0.65) {
+      const opposite = candidates.filter(c => String(c.wedge.kind || '').toUpperCase() !== String(lastKind).toUpperCase());
+      if (opposite.length) pool = opposite;
+    }
+
+    // Prefer wedges that still have unseen prompts so full variety surfaces before recycling
+    const withUnseen = pool.filter(c => {
+      const vars = Array.isArray(c.wedge.variants) && c.wedge.variants.length ? c.wedge.variants : [{ id: c.wedge.id }];
+      return vars.some(v => !seenSet.has(String(v.id)));
+    });
+    const finalPool = withUnseen.length ? withUnseen : pool;
+    const picked = finalPool[Math.floor(rand() * finalPool.length)] || finalPool[0];
+    const targetAngle = computeTruthDareSpinAngle(currentAngle, picked.idx, list.length, rand);
+    const resolvedIdx = resolveWheelWedge(targetAngle, list.length);
+    const landedWedge = list[resolvedIdx] || picked.wedge;
+    const pickedRes = pickTruthDareChallenge(landedWedge, seenList, rand);
+
+    return {
+      mode: normMode,
+      wedgeIdx: resolvedIdx,
+      wedge: landedWedge,
+      challenge: pickedRes.challenge,
+      seenIds: pickedRes.seenIds,
+      targetAngle
     };
   }
 
@@ -1194,6 +1318,8 @@ const ShowGamesRules = (() => {
     evaluateMindSync,
     resolveWheelWedge,
     pickTruthDareChallenge,
+    computeTruthDareSpinAngle,
+    selectTruthDareSpin,
     calculateLoveVibeResult,
     checkBudgetExclusiveUnlocks,
     checkCoupleExclusiveUnlocks,

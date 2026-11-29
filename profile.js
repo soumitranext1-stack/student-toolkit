@@ -94,6 +94,15 @@ function persistProfileChanges(msg){
   saveMe();
   patchUser(uid,base());
   dbOp(()=>F.setDoc(userRef(uid),base(),{merge:true}));
+  if(typeof syncFrameToRooms==='function'&&typeof partyRooms!=='undefined'&&Array.isArray(partyRooms)){
+    const touched=syncFrameToRooms(partyRooms,uid,me.frame||'none');
+    if(touched>0&&typeof ls!=='undefined'&&typeof ls.set==='function'){
+      try{ls.set('sg_party_rooms',partyRooms);}catch{}
+    }
+    if(typeof activePartyRoomId!=='undefined'&&activePartyRoomId&&typeof renderFullScreenPartyRoom==='function'){
+      renderFullScreenPartyRoom(true);
+    }
+  }
   updateHud();
   buildProfile();
   renderAll();
@@ -202,17 +211,139 @@ function openAvatarPicker(){
   };
 }
 
-function openFramePicker(frameList){
-  const unlocked=frameList.filter(f=>isUnlocked('frame:'+f[0]));
-  const m=modal('Avatar Frame',`
-    <div class="pick">
-      ${unlocked.map(f=>`<button type="button" class="${f[0]===me.frame?'on':''}" data-pickfr="${esc(f[0])}" style="min-width:76px;padding:8px 6px">${av({avatar:me.avatar,frame:f[0]},42)}<small style="font-size:10px;max-width:70px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(f[1])}</small></button>`).join('')}
+function openFramePreviewModal(frameId, opts){
+  const o=opts||{};
+  const fid=String(frameId||'none').trim()||'none';
+  const meta=typeof getFrameMeta==='function'?getFrameMeta(fid):{id:fid,name:fid,rarity:'rare',price:0,desc:'Animated profile frame',motionProfile:{icon:'✦',label:'Animated Motion'}};
+  const mp=meta.motionProfile||{icon:'✦',label:'Animated Motion'};
+  const unlocked=isUnlocked('frame:'+fid);
+  const equipped=me.frame===fid;
+  const rarityHtml=typeof fxRarityPill==='function'&&meta.rarity?fxRarityPill(meta.rarity):'';
+  const storeMatch=typeof storeItems!=='undefined'?storeItems.find(it=>it.kind==='frame'&&it.value===fid):null;
+  const isRankExcl=Boolean(meta.rank)||(typeof isRankExclusiveKey==='function'&&isRankExclusiveKey('frame:'+fid));
+  const expMs=Number((me.tempUnlocks&&me.tempUnlocks['frame:'+fid])||0);
+  const timeLeftHtml=expMs>Date.now()?`<span class="dur-pill">${Math.max(1,Math.ceil((expMs-Date.now())/3600000))}h left</span>`:'';
+
+  let actionHtml='';
+  if(unlocked){
+    actionHtml=equipped
+      ? `<button type="button" class="btn gold full" disabled data-testid="fp-equipped-btn">✓ Equipped Everywhere</button>`
+      : `<button type="button" class="btn gold full" id="fpEquipBtn" data-testid="fp-equip-btn">Equip Animated Frame</button>`;
+  }else if(storeMatch&&typeof DURATIONS!=='undefined'){
+    actionHtml=`
+      <div class="fp-dur-grid">
+        ${Object.entries(DURATIONS).map(([dk,dv])=>{
+          const cost=Math.max(5,Math.round((storeMatch.basePrice||meta.price||40)*dv.mult));
+          return `<button type="button" class="btn gold sm" data-fp-buy="${esc(storeMatch.id)}" data-fp-dur="${esc(dk)}" data-testid="fp-buy-${esc(dk)}"><b>${esc(dv.label)}</b><br><small>${fmtNum(cost)} 🪙</small></button>`;
+        }).join('')}
+      </div>`;
+  }else if(isRankExcl){
+    actionHtml=`<div class="dur-pill" style="padding:7px 12px;font-size:11.5px">🏆 Leaderboard Top #${meta.rank||'1-3'} Exclusive Reward</div>`;
+  }else if(meta.exclusive==='budget_clash'){
+    actionHtml=`<div class="dur-pill" style="padding:7px 12px;font-size:11.5px">💼 Earn from Budget Clash ₹1 Cr Jackpots</div>`;
+  }else if(meta.exclusive==='couple_arena'){
+    actionHtml=`<div class="dur-pill" style="padding:7px 12px;font-size:11.5px">💞 Earn from Couple &amp; Bestie Arena</div>`;
+  }else{
+    actionHtml=`<div class="dur-pill" style="padding:7px 12px;font-size:11.5px">🔒 Unlock from Events, Tasks or Store</div>`;
+  }
+
+  const m=modal(meta.name||'Avatar Frame',`
+    <div class="fp-modal-shell" data-testid="frame-preview-modal" data-preview-frame-id="${esc(fid)}">
+      <div class="fp-stage">
+        <span class="fp-live-pill"><i class="fp-live-dot" aria-hidden="true"></i>LIVE ANIMATED</span>
+        ${av({avatar:me.avatar||'av_b1',frame:fid},96)}
+      </div>
+      <div class="fp-meta-row">
+        ${rarityHtml}
+        <span class="fp-motion-chip" data-testid="fp-motion-label">${esc(mp.icon)} ${esc(mp.label)}</span>
+        ${timeLeftHtml}
+      </div>
+      <p class="fp-desc">${esc(meta.desc||'Smooth GPU-composited animated frame synced across Profile, VR, Room & Ranking.')}</p>
+      ${actionHtml}
     </div>
   `);
+
+  const eqBtn=$('#fpEquipBtn',m);
+  if(eqBtn){
+    eqBtn.onclick=()=>{
+      if(typeof syncEquippedFrameEverywhere==='function'){
+        syncEquippedFrameEverywhere(fid,`✨ Equipped ${meta.name}! Synced everywhere`);
+      }else{
+        me.frame=fid;
+        persistProfileChanges(`✨ Equipped ${meta.name}!`);
+      }
+      if(typeof playSfx==='function')playSfx('taskClaim');
+      m.close();
+      if(typeof o.onUpdated==='function')o.onUpdated(fid);
+    };
+  }
+
+  $$('[data-fp-buy]',m).forEach(btn=>{
+    btn.onclick=()=>{
+      if(needLogin('the Store'))return;
+      const it=typeof storeItems!=='undefined'?storeItems.find(x=>x.id===btn.dataset.fpBuy):null;
+      const dur=typeof DURATIONS!=='undefined'?DURATIONS[btn.dataset.fpDur]:null;
+      if(!it||!dur)return;
+      const cost=Math.max(5,Math.round((it.basePrice||40)*dur.mult));
+      if(me.coins<cost)return toast(`Need ${fmtNum(cost)} coins`);
+      me.coins=clampCoins(me.coins-cost);
+      const key=`frame:${it.value}`;
+      me.tempUnlocks[key]=Math.max(Date.now(),Number(me.tempUnlocks[key]||0))+dur.ms;
+      if(typeof syncEquippedFrameEverywhere==='function'){
+        syncEquippedFrameEverywhere(it.value,`✨ Unlocked & Equipped ${it.name} (${dur.label})`);
+      }else{
+        me.frame=it.value;
+        persistProfileChanges(`✨ Unlocked & Equipped ${it.name}`);
+      }
+      bumpStat('store_buy');
+      if(typeof playSfx==='function')playSfx('taskClaim');
+      m.close();
+      if(typeof o.onUpdated==='function')o.onUpdated(it.value);
+    };
+  });
+  return m;
+}
+window.openFramePreviewModal=openFramePreviewModal;
+
+function openFramePicker(frameList){
+  let tab='unlocked';
+  const m=modal('Animated Avatar Frames',`
+    <div class="pf-frame-tabs" role="tablist">
+      <button type="button" class="chipbtn on" data-frtab="unlocked" data-testid="pf-frames-tab-unlocked">Unlocked</button>
+      <button type="button" class="chipbtn" data-frtab="all" data-testid="pf-frames-tab-all">All Animated (${frameList.length})</button>
+    </div>
+    <div class="pf-frame-grid" id="pfFrameGrid" data-testid="pf-frame-grid"></div>
+  `);
+
+  const paint=()=>{
+    $$('[data-frtab]',m).forEach(b=>b.classList.toggle('on',b.dataset.frtab===tab));
+    const unlockedList=frameList.filter(f=>isUnlocked('frame:'+f[0]));
+    const rows=tab==='unlocked'?unlockedList:frameList;
+    const grid=$('#pfFrameGrid',m);
+    if(!grid)return;
+    grid.innerHTML=rows.map(f=>{
+      const fid=f[0], fname=f[1];
+      const active=fid===me.frame;
+      const isUnl=isUnlocked('frame:'+fid);
+      const mp=typeof getFrameMotionProfile==='function'?getFrameMotionProfile(fid):{icon:'✦',label:'Animated'};
+      const statusTxt=active?'Active':(isUnl?'Use':'Preview');
+      return `<button type="button" class="pf-frame-card ${active?'on':''} ${isUnl?'':'locked'}" data-pickfr="${esc(fid)}" data-testid="pf-frame-${esc(fid)}">
+        <span class="pf-frame-status">${statusTxt}</span>
+        ${av({avatar:me.avatar||'av_b1',frame:fid},48)}
+        <b>${esc(fname)}</b>
+        <small>${esc(mp.icon)} ${esc(mp.label.split(' ')[0])}</small>
+      </button>`;
+    }).join('');
+  };
+  paint();
+
   m.onclick=e=>{
-    const btn=e.target.closest('[data-pickfr]');if(!btn)return;
-    me.frame=btn.dataset.pickfr;
-    m.close();persistProfileChanges('Frame updated');
+    const tb=e.target.closest('[data-frtab]');
+    if(tb){tab=tb.dataset.frtab;paint();return;}
+    const btn=e.target.closest('[data-pickfr]');
+    if(!btn)return;
+    const fid=btn.dataset.pickfr;
+    openFramePreviewModal(fid,{onUpdated:()=>{paint();}});
   };
 }
 
@@ -413,6 +544,51 @@ function openEditProfileModal(bannerList, frameList){
   };
 }
 
+function openPostMomentModal(){
+  const moods=typeof ProfileLayoutRules!=='undefined'&&Array.isArray(ProfileLayoutRules.MOMENT_MOODS)
+    ? ProfileLayoutRules.MOMENT_MOODS
+    : [{id:'vibe',icon:'✨',label:'Daily Vibe'},{id:'win',icon:'🏆',label:'Big Win'},{id:'party',icon:'🎤',label:'Voice Room'},{id:'music',icon:'🎵',label:'Music'},{id:'love',icon:'💖',label:'Duo Mood'}];
+  let selectedMood=moods[0].id;
+  const m=modal('Post a Moment',`
+    <div class="pf-moment-composer" data-testid="pf-moment-modal">
+      <div class="pf-mood-row" role="group" aria-label="Moment Mood">
+        ${moods.map((md,idx)=>`<button type="button" class="pf-mood-btn ${idx===0?'on':''}" data-pick-mood="${esc(md.id)}">${esc(md.icon)} ${esc(md.label)}</button>`).join('')}
+      </div>
+      <label for="pfMomentInput" style="display:block;margin:10px 0 6px;font-size:12px;font-weight:700;color:var(--mu)">Share a status, win, or daily highlight (max 160 chars)</label>
+      <textarea id="pfMomentInput" data-testid="pf-moment-input" maxlength="160" rows="3" placeholder="Just won a close match or vibing in Voice Room..."></textarea>
+      <div class="pf-moment-comp-foot">
+        <small id="pfMomentCharCount">0 / 160</small>
+        <button type="button" class="btn gold sm" id="pfMomentSubmitBtn" data-testid="pf-moment-submit">Post Moment</button>
+      </div>
+    </div>
+  `);
+  const input=$('#pfMomentInput',m);
+  const counter=$('#pfMomentCharCount',m);
+  if(input&&counter){
+    input.oninput=()=>{counter.textContent=`${input.value.trim().length} / 160`;};
+  }
+  $$('[data-pick-mood]',m).forEach(btn=>{
+    btn.onclick=()=>{
+      selectedMood=btn.dataset.pickMood||'vibe';
+      $$('[data-pick-mood]',m).forEach(b=>b.classList.toggle('on',b===btn));
+    };
+  });
+  $('#pfMomentSubmitBtn',m).onclick=()=>{
+    const txt=(input?.value||'').trim();
+    if(!txt)return toast('Write a short moment before posting.');
+    if(typeof ProfileLayoutRules!=='undefined'&&typeof ProfileLayoutRules.addProfileMoment==='function'){
+      const res=ProfileLayoutRules.addProfileMoment(me.moments,{text:txt,mood:selectedMood,now:Date.now()});
+      if(!res.ok)return toast(res.error||'Write a short moment first');
+      me.moments=res.moments;
+    }else{
+      const curList=Array.isArray(me.moments)?me.moments:[];
+      me.moments=[{id:'mom_'+Date.now().toString(36),text:txt.slice(0,160),mood:selectedMood,moodIcon:'✨',moodLabel:'Daily Vibe',ts:Date.now(),likedBy:[],likes:0},...curList].slice(0,12);
+    }
+    m.close();
+    persistProfileChanges('Moment posted!');
+  };
+}
+
 function buildProfile(){
   cleanExpiredUnlocks();
   refreshDevMode();
@@ -435,25 +611,147 @@ function buildProfile(){
   const lvl=calcLevel(me.exp);
   const expInLvl=Number(me.exp||0)%100;
   const flag=typeof getRegionFlag==='function'?getRegionFlag(me.region||'India'):'🇮🇳';
-  const genderChip=me.gender==='male'?'<span class="wp-gender m">♂</span>':(me.gender==='female'?'<span class="wp-gender f">♀</span>':'');
+  const genderChip=me.gender==='male'?'<span class="wp-gender m" title="Male">♂</span>':(me.gender==='female'?'<span class="wp-gender f" title="Female">♀</span>':'');
   const shortId=String(uid||'').slice(-8);
 
+  const giftWallSt = typeof getGiftWallStatsForUser === 'function' ? getGiftWallStatsForUser(me) : { totalReceivedCount: 0, totalCharm: Number(me.charm || 0) };
+  const streakDays = calcStreak(me.activeDays);
+  const rankBadgeObj = typeof getActiveRankBadge === 'function' ? getActiveRankBadge(me) : null;
   const bondsHtml=typeof renderBondsGridHtml==='function'?renderBondsGridHtml(me,true):'';
+
+  const myMoments=typeof ProfileLayoutRules!=='undefined'&&typeof ProfileLayoutRules.normalizeMoments==='function'
+    ? ProfileLayoutRules.normalizeMoments(me.moments)
+    : (Array.isArray(me.moments)?me.moments:[]);
+  const momentsHtml=`
+    <section class="wp-section-card pf-card-v2 pf-moments-card" data-testid="pf-moments-card" aria-label="Moments">
+      <div class="pf-sec-head">
+        <div class="pf-sec-title">
+          <b>Moments</b>
+          <span class="pf-sec-meta">${myMoments.length}</span>
+        </div>
+        <button type="button" class="pf-sec-action" id="pfAddMomentBtn" data-testid="pf-add-moment-btn">+ Post</button>
+      </div>
+      ${myMoments.length?`
+        <div class="pf-moments-list">
+          ${myMoments.slice(0,3).map(item=>{
+            const liked=Array.isArray(item.likedBy)&&item.likedBy.includes(uid);
+            const relTime=typeof ProfileLayoutRules!=='undefined'?ProfileLayoutRules.formatRelativeMomentTime(item.ts):'Just now';
+            return `
+              <article class="pf-moment-item" data-moment-id="${esc(item.id)}">
+                <div class="pf-moment-top">
+                  <span class="pf-moment-mood">${esc(item.moodIcon||'✨')} ${esc(item.moodLabel||'Daily Vibe')}</span>
+                  <div class="pf-moment-tools">
+                    <span class="pf-moment-time">${esc(relTime)}</span>
+                    <button type="button" class="pf-moment-btn ${liked?'liked':''}" data-like-moment="${esc(item.id)}" aria-label="Like moment">${liked?'❤️':'🤍'} ${fmtNum(item.likes||0)}</button>
+                    <button type="button" class="pf-moment-btn del" data-del-moment="${esc(item.id)}" aria-label="Delete moment">✕</button>
+                  </div>
+                </div>
+                <p class="pf-moment-text">${esc(item.text)}</p>
+              </article>
+            `;
+          }).join('')}
+        </div>
+      `:`
+        <div class="pf-empty-row">
+          <div class="pf-empty-copy">
+            <b>Share your first moment</b>
+            <small>Post match highlights, daily moods, or voice room memories.</small>
+          </div>
+          <button type="button" class="btn ghost sm" id="pfEmptyMomentBtn">Write</button>
+        </div>
+      `}
+    </section>
+  `;
+
+  const signatureHtml=`
+    <section class="wp-section-card pf-card-v2 pf-sig-card" data-testid="pf-signature-card" aria-label="Signature">
+      <div class="pf-sec-head">
+        <div class="pf-sec-title"><b>Signature</b></div>
+        <button type="button" class="pf-sec-action" id="pfEditSigBtn" data-testid="pf-edit-sig-btn">Edit ›</button>
+      </div>
+      ${me.bio
+        ? `<p class="pf-sig-copy ${esc(me.bioStyle||'')}">${esc(me.bio)}</p>`
+        : `<p class="pf-sig-copy is-empty">Add a short bio or signature so friends recognize your vibe.</p>`}
+    </section>
+  `;
+
+  const guardSummary=typeof ProfileLayoutRules!=='undefined'
+    ? ProfileLayoutRules.resolveProfileGuardSummary(me, typeof partyRooms!=='undefined'?partyRooms:[])
+    : { hasOwnedRoom: Boolean(me.ownedRoom&&me.ownedRoom.unlocked), ownedRoomTitle: me.ownedRoom?.title||'', myRoomGuards: [], guardingRooms: [], totalCount: 0 };
+  const guardHtml=`
+    <section class="wp-section-card pf-card-v2 pf-guard-card" data-testid="pf-guard-card" aria-label="Room Guard">
+      <div class="pf-sec-head">
+        <div class="pf-sec-title">
+          <b>Guard</b>
+          <span class="pf-sec-meta">${guardSummary.myRoomGuards.length} Guardians${guardSummary.guardingRooms.length?` · Guarding ${guardSummary.guardingRooms.length}`:''}</span>
+        </div>
+        <button type="button" class="pf-sec-action" id="pfGuardActionBtn">${guardSummary.hasOwnedRoom?'Manage ›':'Rooms ›'}</button>
+      </div>
+      ${guardSummary.myRoomGuards.length?`
+        <div class="pf-guard-avatars">
+          ${guardSummary.myRoomGuards.slice(0,6).map(g=>`
+            <button type="button" class="pf-guard-chip" data-prof-link="${esc(g.uid)}">
+              ${av({avatar:g.avatar||'av_b1',frame:g.frame||'none'},34)}
+              <small>${esc(g.name)}</small>
+            </button>
+          `).join('')}
+        </div>
+      `:`
+        <div class="pf-empty-row compact">
+          <div class="pf-empty-copy">
+            <b>${guardSummary.hasOwnedRoom?'No room guards yet':'Become a Room Guard'}</b>
+            <small>${guardSummary.hasOwnedRoom?'Loyal room supporters appear here with their shield badge.':'Support a host’s Voice Room to earn a Guardian shield badge.'}</small>
+          </div>
+        </div>
+      `}
+    </section>
+  `;
+
+  const familySummary=typeof ProfileLayoutRules!=='undefined'
+    ? ProfileLayoutRules.resolveProfileFamilySummary(me, typeof clansList!=='undefined'?clansList:[])
+    : { hasClan: Boolean(me.clanTag), tag: me.clanTag||'', name: me.clanTag?`${me.clanTag} Family`:'', emblem: '🛡️', weeklyGlory: 0, memberCount: 1, isLeader: false };
+  const familyHtml=`
+    <section class="wp-section-card pf-card-v2 pf-family-card" data-testid="pf-family-card" aria-label="Family and Clan">
+      <div class="pf-sec-head">
+        <div class="pf-sec-title">
+          <b>Family / Clan</b>
+          ${familySummary.hasClan?`<span class="pf-sec-meta">[${esc(familySummary.tag)}]</span>`:''}
+        </div>
+        <button type="button" class="pf-sec-action" id="pfFamilyActionBtn">${familySummary.hasClan?'View Clan ›':'Join / Create ›'}</button>
+      </div>
+      ${familySummary.hasClan?`
+        <div class="pf-fam-row">
+          <div class="pf-fam-emblem" aria-hidden="true">${esc(familySummary.emblem)}</div>
+          <div class="pf-fam-copy">
+            <b>${esc(familySummary.name)}${familySummary.isLeader?' · Leader':''}</b>
+            <small>${fmtNum(familySummary.memberCount)} Members · ${fmtNum(familySummary.weeklyGlory)} Weekly Glory</small>
+          </div>
+        </div>
+      `:`
+        <div class="pf-empty-row compact">
+          <div class="pf-empty-copy">
+            <b>No Family / Clan joined yet</b>
+            <small>Team up with friends to climb the Weekly Clan Wars leaderboard.</small>
+          </div>
+        </div>
+      `}
+    </section>
+  `;
 
   const visitors=(Array.isArray(me.visitors)?me.visitors:[]).slice(0,10);
   const visitorsHtml=`
-    <div class="wp-section-card">
-      <div class="wp-sec-head" style="cursor:default">
-        <div class="row" style="gap:6px"><b>Visitors</b><span class="wp-vis-cnt">${visitors.length}</span></div>
-        <span style="font-size:12px;color:var(--mu);font-weight:700">❤️ ${fmtNum(me.likesCount||0)}</span>
+    <section class="wp-section-card pf-card-v2 pf-visitors-card" data-testid="pf-visitors-card" aria-label="Profile Visitors">
+      <div class="pf-sec-head">
+        <div class="pf-sec-title"><b>Visitors</b><span class="pf-sec-meta">${visitors.length}</span></div>
+        <span class="pf-sec-stat">❤️ ${fmtNum(me.likesCount||0)} Likes</span>
       </div>
-      ${visitors.length?`<div class="visitors-row" style="margin-top:8px">
+      ${visitors.length?`<div class="visitors-row" style="margin-top:10px">
         ${visitors.map(v=>`<button type="button" class="visitor-chip" data-prof-link="${esc(v.uid)}">
           ${av({avatar:v.avatar||'av_b1',frame:v.frame||'none'},34)}
           <small>${esc(v.name||'Player')}</small>
         </button>`).join('')}
-      </div>`:'<div style="font-size:12px;color:var(--mu);padding-top:4px">No visitors yet</div>'}
-    </div>
+      </div>`:'<div class="pf-empty-note">No profile visitors yet.</div>'}
+    </section>
   `;
 
   const devWalletHtml=(typeof isDevSession==='function'?isDevSession():devMode)?`
@@ -483,142 +781,156 @@ function buildProfile(){
     </div>
   `:'';
 
-  const giftWallSt = typeof getGiftWallStatsForUser === 'function' ? getGiftWallStatsForUser(me) : { totalReceivedCount: 0, totalCharm: Number(me.charm || 0) };
-  const streakDays = calcStreak(me.activeDays);
-  const rankBadgeObj = typeof getActiveRankBadge === 'function' ? getActiveRankBadge(me) : null;
+  const ownedRoomHtml=typeof renderProfileOwnedRoomSection==='function'?renderProfileOwnedRoomSection(me):'';
+  const giftWallHtml=typeof renderGiftWallCompactStripHtml==='function'
+    ? renderGiftWallCompactStripHtml(me,true)
+    : (typeof renderGiftWallHtml==='function'?renderGiftWallHtml(me,true):'');
 
   $('#v-profile').innerHTML=`
-    <div class="wp-prof-cover bn-box pf-banner-tap v13-prof-hero ${esc(me.banner||'bn-aurora')}" id="pBanner">
-      <div class="wp-prof-cover-acts">
-        <button type="button" class="wp-cover-pill" id="editProfileBtn">Edit</button>
-        <button type="button" class="wp-cover-pill" id="accBtn">${me.accountType==='account'?'Google ✓':'Sign In'}</button>
-        <button type="button" class="wp-cover-pill" id="tapBannerBtn">Cover</button>
+    <div class="pf-page-shell" data-testid="profile-page-v2">
+      <div class="wp-prof-cover bn-box pf-banner-tap v13-prof-hero pf-hero-v2 ${esc(me.banner||'bn-aurora')}" id="pBanner" data-testid="pf-hero-card">
+        <div class="wp-prof-cover-acts pf-hero-acts">
+          <button type="button" class="wp-cover-pill" id="editProfileBtn">Edit</button>
+          <button type="button" class="wp-cover-pill" id="accBtn">${me.accountType==='account'?'Google ✓':'Sign In'}</button>
+          <button type="button" class="wp-cover-pill" id="tapBannerBtn">Cover</button>
+        </div>
+
+        <div class="wp-prof-top pf-hero-main">
+          <button type="button" class="pf-av-btn pf-hero-av-slot" id="tapAvatarBtn" aria-label="Change Avatar">
+            ${av(me,82)}
+            <span class="pf-live-dot" title="Online"></span>
+            <span class="pf-av-edit-dot" aria-hidden="true">${UI_SVG.edit}</span>
+          </button>
+          <div class="wp-prof-id pf-hero-id">
+            <div class="wp-prof-name-row">
+              <b id="pnamePrev" class="${esc(me.textStyle||'')}">${esc(me.name)}</b>
+              <span class="pf-flag">${flag}</span>
+              ${genderChip}
+            </div>
+            <div class="wp-prof-sub pf-hero-meta-line">
+              <button type="button" class="wp-id-copy" id="pfCopyMyId" data-testid="pf-copy-id">ID ${esc(shortId)} ⧉</button>
+              <span class="pf-meta-sep" aria-hidden="true">·</span>
+              <span>❤️ ${fmtNum(me.likesCount||0)}</span>
+              ${me.title?`<span class="pf-meta-sep" aria-hidden="true">·</span><span class="pf-title-inline">${esc(me.title)}</span>`:''}
+            </div>
+            <div class="wp-prof-pills pf-hero-badges">
+              ${vip?`<span class="wp-pill vip">👑 ${esc(vip.toUpperCase())}</span>`:`<span class="wp-pill rank">Lv.${fmtNum(lvl,MAX_LEVEL)}</span>`}
+              ${rankBadgeObj?`<span class="wp-pill gold">${esc(rankBadgeObj.badge)}</span>`:''}
+              ${me.clanTag?`<span class="wp-pill clan">[${esc(me.clanTag)}]</span>`:''}
+            </div>
+            <div class="wp-lv-bar pf-lv-bar-v2">
+              <span class="pf-lv-lbl">Lv.${fmtNum(lvl,MAX_LEVEL)}</span>
+              <div class="wp-lv-track"><i style="width:${Math.max(8,expInLvl)}%"></i></div>
+              <small>${expInLvl}/100</small>
+            </div>
+          </div>
+        </div>
+
+        <div class="pf-hero-tags-wrap">${renderTags(me.tags,me)}</div>
+
+        <div class="v13-stats-strip pf-stats-v2 cols-5" data-testid="pf-stats-strip" aria-label="Profile Quick Stats">
+          <div class="v13-st-cell"><b>Lv.${fmtNum(lvl,MAX_LEVEL)}</b><small>Level</small></div>
+          <div class="v13-st-cell gold"><b class="coinval">${fmtNum(me.coins)}</b><small>Coins</small></div>
+          <div class="v13-st-cell charm"><b>${fmtNum(giftWallSt.totalCharm||me.charm||0)}</b><small>Charm</small></div>
+          <div class="v13-st-cell"><b>${fmtNum(giftWallSt.totalReceivedCount||0)}</b><small>Gifts</small></div>
+          <div class="v13-st-cell streak"><b>${streakDays}d</b><small>Streak</small></div>
+        </div>
       </div>
-      <div class="wp-prof-top">
-        <button type="button" class="pf-av-btn" id="tapAvatarBtn" aria-label="Change Avatar">
-          ${av(me,78)}
-          <span class="pf-live-dot" title="Online"></span>
-          <span class="pf-av-edit-dot">${UI_SVG.edit}</span>
+
+      <div class="wp-me-shortcuts pf-shortcuts-v2" aria-label="Quick Shortcuts">
+        <button type="button" class="wp-sc-btn" id="scVipBtn">
+          <span>${gSvg.vip||'💎'}</span>
+          <b>VIP</b>
         </button>
-        <div class="wp-prof-id">
-          <div class="wp-prof-name-row">
-            <b id="pnamePrev" class="${esc(me.textStyle||'')}">${esc(me.name)}</b>
-            <span>${flag}</span>
-            ${genderChip}
-          </div>
-          <div class="wp-prof-pills">
-            ${vip?`<span class="wp-pill vip">👑 ${esc(vip.toUpperCase())}</span>`:`<span class="wp-pill rank">✦ LVL ${fmtNum(lvl,MAX_LEVEL)}</span>`}
-            ${rankBadgeObj?`<span class="wp-pill gold">${esc(rankBadgeObj.badge)}</span>`:''}
-            ${me.clanTag?`<span class="wp-pill clan">[${esc(me.clanTag)}]</span>`:''}
-          </div>
-          <div class="wp-lv-bar">
-            <span>Lv.${fmtNum(lvl,MAX_LEVEL)}</span>
-            <div class="wp-lv-track"><i style="width:${Math.max(8,expInLvl)}%"></i></div>
-            <small>${expInLvl}/100</small>
-          </div>
-          <div class="wp-prof-sub">
-            <button type="button" class="wp-id-copy" id="pfCopyMyId">ID ${esc(shortId)} ⧉</button>
-            <span>❤️ ${fmtNum(me.likesCount||0)}</span>
+        <button type="button" class="wp-sc-btn" id="scShopBtn">
+          <span>${gSvg.shop||'🛍️'}</span>
+          <b>Store</b>
+        </button>
+        <button type="button" class="wp-sc-btn" id="pfSpinBtn">
+          <span>${gSvg.spin||'🎡'}</span>
+          <b>Spin</b>
+        </button>
+        <button type="button" class="wp-sc-btn" id="pfClanBtn">
+          <span>${gSvg.clans||'🛡️'}</span>
+          <b>Clans</b>
+        </button>
+      </div>
+
+      <div class="pf-sections-grid">
+        <div class="pf-col-main">
+          ${momentsHtml}
+          ${giftWallHtml}
+          ${signatureHtml}
+          ${bondsHtml}
+        </div>
+        <div class="pf-col-side">
+          ${guardHtml}
+          ${ownedRoomHtml}
+          ${familyHtml}
+          ${visitorsHtml}
+          ${devWalletHtml}
+
+          <div class="wp-edit-group pf-settings-group" aria-label="Profile Settings">
+            <div class="pf-settings-head">Customization &amp; Settings</div>
+            <button type="button" class="wp-edit-row" id="pickEditRow">
+              <span class="wp-er-lbl">Edit Profile</span>
+              <span class="wp-er-val"><em>Name, Gender, Region</em><i class="wp-chev">›</i></span>
+            </button>
+            <button type="button" class="wp-edit-row" id="pickAvatarRow">
+              <span class="wp-er-lbl">Avatar &amp; Photo</span>
+              <span class="wp-er-val"><em>Upload / Presets</em><i class="wp-chev">›</i></span>
+            </button>
+            <button type="button" class="wp-edit-row" id="pickFrameRow">
+              <span class="wp-er-lbl">Avatar Frame</span>
+              <span class="wp-er-val"><em>${esc(curFrameLabel)}</em><i class="wp-chev">›</i></span>
+            </button>
+            <button type="button" class="wp-edit-row" id="pickBannerRow">
+              <span class="wp-er-lbl">Cover Banner</span>
+              <span class="wp-er-val"><em>${esc(curBannerLabel)}</em><i class="wp-chev">›</i></span>
+            </button>
+            <button type="button" class="wp-edit-row" id="pickTextRow">
+              <span class="wp-er-lbl">Name Glow</span>
+              <span class="wp-er-val"><em>${esc(curTextLabel)}</em><i class="wp-chev">›</i></span>
+            </button>
+            <button type="button" class="wp-edit-row" id="pickMsgRow">
+              <span class="wp-er-lbl">Chat Glow</span>
+              <span class="wp-er-val"><em>${esc(curMsgLabel)}</em><i class="wp-chev">›</i></span>
+            </button>
+            <button type="button" class="wp-edit-row" id="pickBioRow">
+              <span class="wp-er-lbl">Signature Glow</span>
+              <span class="wp-er-val"><em>${esc(curBioLabel)}</em><i class="wp-chev">›</i></span>
+            </button>
+            <button type="button" class="wp-edit-row" id="pickTagsRow">
+              <span class="wp-er-lbl">Badges &amp; Tags</span>
+              <span class="wp-er-val"><em>${esc((me.tags||[]).slice(0,2).join(' · '))}</em><i class="wp-chev">›</i></span>
+            </button>
+            <button type="button" class="wp-edit-row" id="pfInviteRow">
+              <span class="wp-er-lbl">Invite Friends</span>
+              <span class="wp-er-val"><em style="color:var(--gold)">+50 🪙 (${Math.min(3,daysCount)}/3)</em><i class="wp-chev">›</i></span>
+            </button>
+            <button type="button" class="wp-edit-row" id="pfSfxRow" data-sfx-toggle="1" aria-pressed="${typeof SFX!=='undefined'&&SFX.isMuted()?'true':'false'}">
+              <span class="wp-er-lbl">Sound FX</span>
+              <span class="wp-er-val"><em data-sfx-label>${typeof SFX!=='undefined'&&SFX.isMuted()?'Off':'On'}</em><i class="wp-chev">›</i></span>
+            </button>
+            <button type="button" class="wp-edit-row" id="pfVoiceToneRow" aria-label="Switch AI Voice Chat Tone">
+              <span class="wp-er-lbl">AI Quick Voice Tone</span>
+              <span class="wp-er-val"><em data-voice-tone-label>${typeof QuickVoice!=='undefined'&&QuickVoice.getTone()==='male'?'Male':'Female'}</em><i class="wp-chev">›</i></span>
+            </button>
+            <button type="button" class="wp-edit-row" id="pfInstallRow" ${typeof PWA!=='undefined'&&PWA.isStandalone()?'hidden':''}>
+              <span class="wp-er-lbl">Install App</span>
+              <span class="wp-er-val"><em data-pwa-sub>PWA</em><i class="wp-chev">›</i></span>
+            </button>
           </div>
         </div>
       </div>
-      ${renderTags(me.tags,me)}
-      <div class="v13-stats-strip" aria-label="Profile Quick Stats">
-        <div class="v13-st-cell"><b>Lv.${fmtNum(lvl,MAX_LEVEL)}</b><small>Level</small></div>
-        <div class="v13-st-cell gold"><b class="coinval">${fmtNum(me.coins)}</b><small>Coins</small></div>
-        <div class="v13-st-cell charm"><b>${fmtNum(giftWallSt.totalCharm||me.charm||0)}</b><small>Charm</small></div>
-        <div class="v13-st-cell"><b>${fmtNum(giftWallSt.totalReceivedCount||0)}</b><small>Gifts</small></div>
-        <div class="v13-st-cell"><b>${streakDays}d 🔥</b><small>Streak</small></div>
-      </div>
-    </div>
-
-    ${me.bio?`<div class="wp-sig-box"><span class="${esc(me.bioStyle||'')}">${esc(me.bio)}</span></div>`:''}
-
-    <div class="wp-me-shortcuts">
-      <button type="button" class="wp-sc-btn" id="scVipBtn">
-        <span>${gSvg.vip||'💎'}</span>
-        <b>VIP</b>
-      </button>
-      <button type="button" class="wp-sc-btn" id="scShopBtn">
-        <span>${gSvg.shop||'🛍️'}</span>
-        <b>Store</b>
-      </button>
-      <button type="button" class="wp-sc-btn" id="pfSpinBtn">
-        <span>${gSvg.spin||'🎡'}</span>
-        <b>Spin</b>
-      </button>
-      <button type="button" class="wp-sc-btn" id="pfClanBtn">
-        <span>${gSvg.clans||'🛡️'}</span>
-        <b>Clans</b>
-      </button>
-    </div>
-
-    ${typeof renderProfileOwnedRoomSection==='function'?renderProfileOwnedRoomSection(me):''}
-
-    ${bondsHtml}
-
-    ${visitorsHtml}
-
-    ${devWalletHtml}
-
-    ${typeof renderGiftWallHtml==='function'?renderGiftWallHtml(me,true):''}
-
-    <div class="wp-edit-group" style="margin-top:10px" aria-label="Profile Settings">
-      <button type="button" class="wp-edit-row" id="pickEditRow">
-        <span class="wp-er-lbl">Edit Profile</span>
-        <span class="wp-er-val"><em>Name, Gender, Region</em><i class="wp-chev">›</i></span>
-      </button>
-      <button type="button" class="wp-edit-row" id="pickAvatarRow">
-        <span class="wp-er-lbl">Avatar &amp; Photo</span>
-        <span class="wp-er-val"><em>Upload / Presets</em><i class="wp-chev">›</i></span>
-      </button>
-      <button type="button" class="wp-edit-row" id="pickFrameRow">
-        <span class="wp-er-lbl">Avatar Frame</span>
-        <span class="wp-er-val"><em>${esc(curFrameLabel)}</em><i class="wp-chev">›</i></span>
-      </button>
-      <button type="button" class="wp-edit-row" id="pickBannerRow">
-        <span class="wp-er-lbl">Cover Banner</span>
-        <span class="wp-er-val"><em>${esc(curBannerLabel)}</em><i class="wp-chev">›</i></span>
-      </button>
-      <button type="button" class="wp-edit-row" id="pickTextRow">
-        <span class="wp-er-lbl">Name Glow</span>
-        <span class="wp-er-val"><em>${esc(curTextLabel)}</em><i class="wp-chev">›</i></span>
-      </button>
-      <button type="button" class="wp-edit-row" id="pickMsgRow">
-        <span class="wp-er-lbl">Chat Glow</span>
-        <span class="wp-er-val"><em>${esc(curMsgLabel)}</em><i class="wp-chev">›</i></span>
-      </button>
-      <button type="button" class="wp-edit-row" id="pickBioRow">
-        <span class="wp-er-lbl">Signature Glow</span>
-        <span class="wp-er-val"><em>${esc(curBioLabel)}</em><i class="wp-chev">›</i></span>
-      </button>
-      <button type="button" class="wp-edit-row" id="pickTagsRow">
-        <span class="wp-er-lbl">Badges &amp; Tags</span>
-        <span class="wp-er-val"><em>${esc((me.tags||[]).slice(0,2).join(' · '))}</em><i class="wp-chev">›</i></span>
-      </button>
-      <button type="button" class="wp-edit-row" id="pfInviteRow">
-        <span class="wp-er-lbl">Invite Friends</span>
-        <span class="wp-er-val"><em style="color:var(--gold)">+50 🪙 (${Math.min(3,daysCount)}/3)</em><i class="wp-chev">›</i></span>
-      </button>
-      <button type="button" class="wp-edit-row" id="pfSfxRow" data-sfx-toggle="1" aria-pressed="${typeof SFX!=='undefined'&&SFX.isMuted()?'true':'false'}">
-        <span class="wp-er-lbl">Sound FX</span>
-        <span class="wp-er-val"><em data-sfx-label>${typeof SFX!=='undefined'&&SFX.isMuted()?'Off':'On'}</em><i class="wp-chev">›</i></span>
-      </button>
-      <button type="button" class="wp-edit-row" id="pfVoiceToneRow" aria-label="Switch AI Voice Chat Tone">
-        <span class="wp-er-lbl">AI Quick Voice Tone</span>
-        <span class="wp-er-val"><em data-voice-tone-label>${typeof QuickVoice!=='undefined'&&QuickVoice.getTone()==='male'?'Male':'Female'}</em><i class="wp-chev">›</i></span>
-      </button>
-      <button type="button" class="wp-edit-row" id="pfInstallRow" ${typeof PWA!=='undefined'&&PWA.isStandalone()?'hidden':''}>
-        <span class="wp-er-lbl">Install App</span>
-        <span class="wp-er-val"><em data-pwa-sub>PWA</em><i class="wp-chev">›</i></span>
-      </button>
     </div>
   `;
 
   updateHud();
   if(typeof SFX!=='undefined')SFX.syncButtons();
   if(typeof PWA!=='undefined')PWA.syncUI();
-  if(typeof bindGiftWallEvents==='function')bindGiftWallEvents($('#v-profile'),me,true);
+  if(typeof bindGiftWallCompactStrip==='function')bindGiftWallCompactStrip($('#v-profile'),me,true,()=>buildProfile());
+  else if(typeof bindGiftWallEvents==='function')bindGiftWallEvents($('#v-profile'),me,true);
   $('#accBtn').onclick=e=>{e.stopPropagation();openAuthModal()};
   if($('#editProfileBtn'))$('#editProfileBtn').onclick=e=>{e.stopPropagation();openEditProfileModal(bannerList,frameList)};
   if($('#pickEditRow'))$('#pickEditRow').onclick=()=>openEditProfileModal(bannerList,frameList);
@@ -626,10 +938,44 @@ function buildProfile(){
   if($('#scVipBtn'))$('#scVipBtn').onclick=()=>showTab('store');
   if($('#scShopBtn'))$('#scShopBtn').onclick=()=>showTab('store');
   if($('#pfClanBtn'))$('#pfClanBtn').onclick=()=>{if(typeof openClansModal==='function')openClansModal()};
+  if($('#pfFamilyActionBtn'))$('#pfFamilyActionBtn').onclick=()=>{if(typeof openClansModal==='function')openClansModal()};
   if($('#pfSpinBtn'))$('#pfSpinBtn').onclick=()=>{if(typeof openLuckySpinModal==='function')openLuckySpinModal()};
   if($('#pfOwnedEnterBtn'))$('#pfOwnedEnterBtn').onclick=()=>{if(typeof openMyOwnedPartyRoom==='function')openMyOwnedPartyRoom()};
   if($('#pfOwnedManageBtn'))$('#pfOwnedManageBtn').onclick=()=>{if(typeof openMyOwnedRoomSettings==='function')openMyOwnedRoomSettings()};
   if($('#pfOwnedUnlockBtn'))$('#pfOwnedUnlockBtn').onclick=()=>{if(typeof openAdvancedRoomUnlockModal==='function')openAdvancedRoomUnlockModal()};
+  if($('#pfGuardActionBtn'))$('#pfGuardActionBtn').onclick=()=>{
+    if(guardSummary.hasOwnedRoom&&typeof openMyOwnedPartyRoom==='function')openMyOwnedPartyRoom();
+    else showTab('tools');
+  };
+  if($('#pfAddMomentBtn'))$('#pfAddMomentBtn').onclick=()=>openPostMomentModal();
+  if($('#pfEmptyMomentBtn'))$('#pfEmptyMomentBtn').onclick=()=>openPostMomentModal();
+  if($('#pfEditSigBtn'))$('#pfEditSigBtn').onclick=()=>{
+    openFieldEditorModal('Signature',`<textarea id="feBio" maxlength="120" placeholder="Short signature...">${esc(me.bio||'')}</textarea>`,fm=>{
+      me.bio=$('#feBio',fm).value.trim();
+    });
+  };
+  $$('[data-like-moment]',$('#v-profile')).forEach(btn=>{
+    btn.onclick=e=>{
+      e.stopPropagation();
+      const mid=btn.dataset.likeMoment;
+      if(typeof ProfileLayoutRules!=='undefined'&&typeof ProfileLayoutRules.toggleMomentLike==='function'){
+        const res=ProfileLayoutRules.toggleMomentLike(me.moments,mid,uid);
+        if(res.changed){me.moments=res.moments;persistProfileChanges();}
+      }
+    };
+  });
+  $$('[data-del-moment]',$('#v-profile')).forEach(btn=>{
+    btn.onclick=e=>{
+      e.stopPropagation();
+      const mid=btn.dataset.delMoment;
+      if(typeof ProfileLayoutRules!=='undefined'&&typeof ProfileLayoutRules.removeProfileMoment==='function'){
+        me.moments=ProfileLayoutRules.removeProfileMoment(me.moments,mid);
+      }else{
+        me.moments=(me.moments||[]).filter(x=>x.id!==mid);
+      }
+      persistProfileChanges('Moment removed');
+    };
+  });
   if($('#pfInviteRow'))$('#pfInviteRow').onclick=()=>{if(invCode)openReferShareModal();else openAuthModal()};
 
   $$('[data-open-bonds]',$('#v-profile')).forEach(el=>{

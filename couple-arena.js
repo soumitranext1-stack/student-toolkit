@@ -321,11 +321,21 @@ function launchCoupleArena(opts) {
   };
 
   /* ===== MODE 2: TRUTH, DARE YA SWEET PENALTY (3D SPINNING WHEEL) ===== */
+  let tdFilter = 'both'; // 'both' | 'truth' | 'dare'
+  let lastTdKind = '';
+
   const runTruthDareWheel = () => {
     clearCoupleTimers();
     const wedges = SR.TRUTH_DARE_WEDGES;
     const slice = 360 / wedges.length;
     const host = $('#cpStageHost', view);
+    let lastRemoteSpinId = '';
+
+    const spinLabelFor = (mode) => {
+      if (mode === 'truth') return '💬 Spin Truth Wheel';
+      if (mode === 'dare') return '🔥 Spin Dare Wheel';
+      return '🎡 Spin 3D Party Wheel';
+    };
 
     const buildWheelSvg = () => {
       const cx = 130, cy = 130, r = 116;
@@ -341,7 +351,7 @@ function launchCoupleArena(opts) {
         const rot = (rawRot > 90 && rawRot < 270) ? (rawRot + 180) : rawRot;
         return `
           <path d="M${cx},${cy} L${x0.toFixed(1)},${y0.toFixed(1)} A${r},${r} 0 0,1 ${x1.toFixed(1)},${y1.toFixed(1)} Z" fill="${w.color}" stroke="#fef08a" stroke-width="2"/>
-          <text x="${tx.toFixed(1)}" y="${ty.toFixed(1)}" fill="#fff" font-size="9.5" font-weight="800" text-anchor="middle" dominant-baseline="middle" transform="rotate(${rot.toFixed(1)} ${tx.toFixed(1)} ${ty.toFixed(1)})">${esc(w.kind || w.type || 'SPIN')}</text>
+          <text x="${tx.toFixed(1)}" y="${ty.toFixed(1)}" fill="#fff" font-size="9.5" font-weight="800" text-anchor="middle" dominant-baseline="middle" transform="rotate(${rot.toFixed(1)} ${tx.toFixed(1)} ${ty.toFixed(1)})">${esc(w.kind || 'SPIN')}</text>
         `;
       }).join('');
       return `<svg viewBox="0 0 260 260" class="cp-wheel-svg" id="cpWheelSvg" style="transform:rotate(${wheelAngle}deg)">
@@ -355,23 +365,85 @@ function launchCoupleArena(opts) {
     host.innerHTML = `
       <div class="cp-card cp-wheel-card">
         <div class="cp-kicker">TRUTH, DARE YA SWEET PENALTY</div>
+        <div class="cp-td-filter-bar" role="group" aria-label="Truth or Dare Mode">
+          <button type="button" class="cp-td-filter-btn ${tdFilter === 'both' ? 'on' : ''}" data-tdf="both" data-testid="cp-td-filter-both" aria-pressed="${tdFilter === 'both'}">🎡 Both</button>
+          <button type="button" class="cp-td-filter-btn ${tdFilter === 'truth' ? 'on' : ''}" data-tdf="truth" data-testid="cp-td-filter-truth" aria-pressed="${tdFilter === 'truth'}">💬 Truth</button>
+          <button type="button" class="cp-td-filter-btn ${tdFilter === 'dare' ? 'on' : ''}" data-tdf="dare" data-testid="cp-td-filter-dare" aria-pressed="${tdFilter === 'dare'}">🔥 Dare</button>
+        </div>
         <div class="cp-wheel-wrap">
           <div class="cp-wheel-pointer" aria-hidden="true">▼</div>
           ${buildWheelSvg()}
         </div>
-        <button type="button" class="btn gold full" id="cpSpinBtn" data-testid="cp-spin-wheel">🎡 Spin 3D Party Wheel</button>
+        <button type="button" class="btn gold full" id="cpSpinBtn" data-testid="cp-spin-wheel">${spinLabelFor(tdFilter)}</button>
         <div id="cpWheelResult"></div>
       </div>
     `;
 
-    $('#cpSpinBtn', host).onclick = () => {
-      if (wheelSpinning || over) return;
+    const syncFilterUi = () => {
+      $$('[data-tdf]', host).forEach(btn => {
+        const isOn = btn.dataset.tdf === tdFilter;
+        btn.classList.toggle('on', isOn);
+        btn.setAttribute('aria-pressed', String(isOn));
+      });
+      const spinBtn = $('#cpSpinBtn', host);
+      if (spinBtn && !wheelSpinning) spinBtn.textContent = spinLabelFor(tdFilter);
+    };
+
+    const renderChallengeOutcome = (challenge) => {
+      const resEl = $('#cpWheelResult', host);
+      if (!resEl || !challenge) return;
+      const wKind = String(challenge.kind || 'TRUTH').toUpperCase();
+      const isTruth = wKind === 'TRUTH';
+      const isPenalty = String(challenge.subKind || '').toUpperCase() === 'PENALTY';
+      const badgeIcon = isTruth ? '💬' : (isPenalty ? '🎤' : '🔥');
+      const wTitle = challenge.label || (isTruth ? 'Truth' : 'Dare');
+      const wTask = challenge.task || challenge.text || '';
+      const wColor = challenge.color || (isTruth ? '#6366f1' : '#ec4899');
+      resEl.innerHTML = `
+        <div class="cp-dare-result ${isTruth ? 'kind-truth' : 'kind-dare'}" data-testid="cp-wheel-outcome" data-kind="${esc(wKind)}">
+          <span class="cp-dare-badge" data-testid="cp-wheel-badge" style="background:${esc(wColor)}">${badgeIcon} ${esc(wKind)} · ${esc(wTitle)}</span>
+          <p data-testid="cp-wheel-prompt">${esc(wTask)}</p>
+          <div class="row" style="gap:8px;justify-content:center;margin-top:8px;flex-wrap:wrap">
+            <button type="button" class="btn ghost sm" id="cpDareTimerBtn">⏱ 2-Min Timer</button>
+            <button type="button" class="btn ghost sm" id="cpDareVoiceBtn">🔊 Replay</button>
+            <button type="button" class="btn ok sm" id="cpDareDoneBtn">Done! +15 EXP</button>
+          </div>
+        </div>
+      `;
+      let sec = 120;
+      $('#cpDareTimerBtn', resEl).onclick = () => {
+        clearInterval(dareTimerIv);
+        const tb = $('#cpDareTimerBtn', resEl);
+        dareTimerIv = setInterval(() => {
+          if (over) { clearInterval(dareTimerIv); dareTimerIv = 0; return; }
+          sec--;
+          const m = Math.floor(sec / 60), s = sec % 60;
+          if (tb) tb.textContent = `⏱ ${m}:${String(s).padStart(2, '0')}`;
+          if (typeof playSfx === 'function' && sec <= 5 && sec > 0) playSfx('timerTick');
+          if (sec <= 0) { clearInterval(dareTimerIv); dareTimerIv = 0; toast('Time up! Challenge complete!'); }
+        }, 1000);
+      };
+      $('#cpDareVoiceBtn', resEl).onclick = () => {
+        speak(challenge);
+      };
+      $('#cpDareDoneBtn', resEl).onclick = () => {
+        clearInterval(dareTimerIv);
+        dareTimerIv = 0;
+        const settle = settleCoupleOutcome(true, false, 15);
+        const unlocked = SR.checkCoupleExclusiveUnlocks({ syncRate: 0, lovePercent: 0, completed: true });
+        unlocked.forEach(rw => grantGameExclusiveReward(rw));
+        toast(`${settle.label} · Partner in Crime tag unlocked!`);
+        $('#cpDareDoneBtn', resEl).disabled = true;
+        $('#cpDareDoneBtn', resEl).textContent = 'Claimed ✓';
+      };
+    };
+
+    const runSpinAnimation = (targetAngle, challenge, nextSeenIds) => {
       clearCoupleTimers();
       wheelSpinning = true;
       const spinBtn = $('#cpSpinBtn', host);
-      spinBtn.disabled = true;
-      const extraSpins = 1440 + Math.floor(Math.random() * 720);
-      wheelAngle += extraSpins;
+      if (spinBtn) spinBtn.disabled = true;
+      wheelAngle = targetAngle;
       const svg = $('#cpWheelSvg', host);
       if (svg) svg.style.transform = `rotate(${wheelAngle}deg)`;
 
@@ -389,59 +461,84 @@ function launchCoupleArena(opts) {
         wheelStopTimer = 0;
         wheelSpinning = false;
         if (over) return;
-        spinBtn.disabled = false;
-        const winIdx = SR.resolveWheelWedge(wheelAngle, wedges.length);
-        const baseW = wedges[winIdx];
-        const seenTd = typeof SR.loadSeenQuestionIds === 'function' ? SR.loadSeenQuestionIds('couple_truth_dare') : [];
-        const w = typeof SR.pickTruthDareChallenge === 'function' ? SR.pickTruthDareChallenge(baseW, seenTd) : baseW;
-        if (w.variantId && typeof SR.saveSeenQuestionIds === 'function') {
-          const nextSeen = [...seenTd.filter(id => id !== w.variantId), w.variantId].slice(-20);
-          SR.saveSeenQuestionIds('couple_truth_dare', nextSeen);
+        if (spinBtn) {
+          spinBtn.disabled = false;
+          spinBtn.textContent = spinLabelFor(tdFilter);
         }
+        if (Array.isArray(nextSeenIds) && typeof SR.saveSeenQuestionIds === 'function') {
+          SR.saveSeenQuestionIds('couple_truth_dare', nextSeenIds);
+        }
+        if (challenge && challenge.kind) lastTdKind = String(challenge.kind).toUpperCase();
         if (typeof playSfx === 'function') playSfx('wheelStop');
-        spawnHeartBurst(['✨', '🎤', '💖']);
-        speak(w);
-
-        const resEl = $('#cpWheelResult', host);
-        if (!resEl) return;
-        const wKind = w.kind || w.type || 'DARE';
-        const wTitle = w.label || w.title || 'Challenge';
-        const wTask = w.task || w.text || '';
-        resEl.innerHTML = `
-          <div class="cp-dare-result" data-testid="cp-wheel-outcome">
-            <span class="cp-dare-badge" style="background:${w.color}">${esc(wKind)} · ${esc(wTitle)}</span>
-            <p>${esc(wTask)}</p>
-            <div class="row" style="gap:8px;justify-content:center;margin-top:8px;flex-wrap:wrap">
-              <button type="button" class="btn ghost sm" id="cpDareTimerBtn">⏱ 2-Min Timer</button>
-              <button type="button" class="btn ok sm" id="cpDareDoneBtn">Done! +15 EXP</button>
-            </div>
-          </div>
-        `;
-        let sec = 120;
-        $('#cpDareTimerBtn', resEl).onclick = () => {
-          clearInterval(dareTimerIv);
-          const tb = $('#cpDareTimerBtn', resEl);
-          dareTimerIv = setInterval(() => {
-            if (over) { clearInterval(dareTimerIv); dareTimerIv = 0; return; }
-            sec--;
-            const m = Math.floor(sec / 60), s = sec % 60;
-            if (tb) tb.textContent = `⏱ ${m}:${String(s).padStart(2, '0')}`;
-            if (typeof playSfx === 'function' && sec <= 5 && sec > 0) playSfx('timerTick');
-            if (sec <= 0) { clearInterval(dareTimerIv); dareTimerIv = 0; toast('Time up! Challenge complete!'); }
-          }, 1000);
-        };
-        $('#cpDareDoneBtn', resEl).onclick = () => {
-          clearInterval(dareTimerIv);
-          dareTimerIv = 0;
-          const settle = settleCoupleOutcome(true, false, 15);
-          const unlocked = SR.checkCoupleExclusiveUnlocks({ syncRate: 0, lovePercent: 0, completed: true });
-          unlocked.forEach(rw => grantGameExclusiveReward(rw));
-          toast(`${settle.label} · Partner in Crime tag unlocked!`);
-          $('#cpDareDoneBtn', resEl).disabled = true;
-          $('#cpDareDoneBtn', resEl).textContent = 'Claimed ✓';
-        };
+        spawnHeartBurst(challenge && String(challenge.kind).toUpperCase() === 'TRUTH' ? ['💬', '✨', '💜'] : ['🔥', '🎤', '💖']);
+        speak(challenge);
+        renderChallengeOutcome(challenge);
       }, 2400);
     };
+
+    const triggerSpin = () => {
+      if (wheelSpinning || over) return;
+      const seenTd = typeof SR.loadSeenQuestionIds === 'function' ? SR.loadSeenQuestionIds('couple_truth_dare') : [];
+      let targetAngle = wheelAngle + 1440 + Math.floor(Math.random() * 720);
+      let chosenChallenge = null;
+      let nextSeen = seenTd;
+
+      if (typeof SR.selectTruthDareSpin === 'function') {
+        const spin = SR.selectTruthDareSpin({
+          mode: tdFilter,
+          currentAngle: wheelAngle,
+          seenIds: seenTd,
+          lastKind: lastTdKind,
+          wedges
+        });
+        targetAngle = spin.targetAngle;
+        chosenChallenge = spin.challenge;
+        nextSeen = spin.seenIds;
+      } else {
+        const winIdx = SR.resolveWheelWedge(targetAngle, wedges.length);
+        const baseW = wedges[winIdx] || wedges[0];
+        const picked = typeof SR.pickTruthDareChallenge === 'function' ? SR.pickTruthDareChallenge(baseW, seenTd) : { challenge: baseW, seenIds: seenTd };
+        chosenChallenge = picked && picked.challenge ? picked.challenge : baseW;
+        nextSeen = picked && Array.isArray(picked.seenIds) ? picked.seenIds : seenTd;
+      }
+
+      if (isLiveOnline && liveSync && chosenChallenge) {
+        const spinId = `${myUid}_${Date.now()}`;
+        lastRemoteSpinId = spinId;
+        liveSync.pushState({
+          tdSpin: { spinId, mode: tdFilter, targetAngle, challenge: chosenChallenge }
+        });
+      }
+      runSpinAnimation(targetAngle, chosenChallenge, nextSeen);
+    };
+
+    $$('[data-tdf]', host).forEach(btn => {
+      btn.onclick = () => {
+        if (wheelSpinning) return;
+        tdFilter = btn.dataset.tdf || 'both';
+        if (typeof playSfx === 'function') playSfx('tap');
+        syncFilterUi();
+      };
+    });
+
+    $('#cpSpinBtn', host).onclick = triggerSpin;
+
+    if (isLiveOnline) {
+      onRemoteCoupleState = (payload) => {
+        if (!payload || !payload.tdSpin || over) return;
+        const { spinId, mode, targetAngle, challenge } = payload.tdSpin;
+        if (!spinId || spinId === lastRemoteSpinId || !challenge) return;
+        lastRemoteSpinId = spinId;
+        if (mode) {
+          tdFilter = mode;
+          syncFilterUi();
+        }
+        const safeAngle = Number.isFinite(Number(targetAngle)) && Number(targetAngle) > wheelAngle
+          ? Number(targetAngle)
+          : wheelAngle + 1440;
+        runSpinAnimation(safeAngle, challenge, null);
+      };
+    }
   };
 
   /* ===== MODE 3: WHO'S MOST LIKELY TO? ===== */
