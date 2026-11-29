@@ -452,6 +452,23 @@ const CHARM_TIERS = [
 ];
 
 function getCharmTierInfo(charmVal) {
+  if (typeof CharmRules !== 'undefined' && typeof CharmRules.resolveCharmStatus === 'function') {
+    const p = CharmRules.resolveCharmStatus(charmVal);
+    return {
+      min: p.currentTier ? p.currentTier.threshold : 0,
+      level: p.level,
+      family: p.family ? p.family.id : null,
+      icon: p.currentTier && typeof renderCharmBadgeSvg === 'function' ? renderCharmBadgeSvg(p.level, 18) : '',
+      label: p.currentTier ? p.currentTier.title : 'Starter',
+      color: p.currentTier ? p.currentTier.color : '#94a3b8',
+      next: p.nextTier,
+      need: p.neededForNext,
+      pct: p.progressPct,
+      charm: p.charm,
+      hasBadge: Boolean(p.currentTier),
+      isMax: p.isMax
+    };
+  }
   const c = Math.max(0, Number(charmVal || 0));
   let curIdx = 0;
   for (let i = 0; i < CHARM_TIERS.length; i++) {
@@ -465,14 +482,20 @@ function getCharmTierInfo(charmVal) {
 
 function renderCharmProgressHtml(charmVal) {
   const t = getCharmTierInfo(charmVal);
+  const nextBadgeHtml = t.next && typeof renderCharmBadgeSvg === 'function'
+    ? renderCharmBadgeSvg(t.next.level, 18)
+    : '';
+  const needText = t.next
+    ? `Need ${fmtNum(Math.max(0, (t.next.threshold || t.next.min || 0) - t.charm))} for ${esc(t.next.title || t.next.label || '')}`
+    : 'MAX Lv.21';
   return `
-    <div class="charm-tier-card">
-      <div class="row" style="justify-content:space-between;gap:8px">
-        <span style="font-weight:800;font-size:12.5px;color:${t.color}">${t.icon} ${esc(t.label)}</span>
-        <small style="color:var(--mu);font-weight:700">${t.next ? `${fmtNum(t.charm)} / ${fmtNum(t.next.min)}` : 'MAX'}</small>
+    <button type="button" class="charm-tier-card is-clickable" data-open-charm-levels="" aria-label="Open Charm Levels">
+      <div class="row" style="justify-content:space-between;gap:8px;width:100%">
+        <span style="display:inline-flex;align-items:center;gap:6px;font-weight:800;font-size:12.5px;color:${t.color}">${t.icon || '✨'} ${esc(t.label)}</span>
+        <small style="display:inline-flex;align-items:center;gap:4px;color:var(--mu);font-weight:700">${needText} ${nextBadgeHtml}</small>
       </div>
-      <div class="gw-prog" style="margin-top:6px"><i style="width:${t.pct}%;background:${t.color}"></i></div>
-    </div>
+      <div class="gw-prog" style="margin-top:6px;width:100%"><i style="width:${t.pct}%;background:${t.color}"></i></div>
+    </button>
   `;
 }
 

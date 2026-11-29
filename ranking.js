@@ -152,7 +152,7 @@ function renderRanking(){
     return `<div class="pod ${rk===1?'p1':''}" ${u?`data-prof="${esc(u.uid)}"`:''}>
       <span class="lb-badge ${esc(def.badgeClass)}">TOP ${rk}</span>
       <div>${av(disp,rk===1?62:48)}</div>
-      <b>${styledName(disp)}</b>
+      <b>${styledName(disp)}${u&&typeof renderUserCharmBadge==='function'?renderUserCharmBadge(u,16):''}</b>
       <div class="pts">${UI_SVG.coin} +${fmtNum(disp.todayPts||0)}</div>
       <small style="font-size:10px;color:var(--mu)">Today${devViewer&&u?` · Wallet ${fmtNum(u.coins)}`:''}</small>
     </div>`;
@@ -161,10 +161,11 @@ function renderRanking(){
   $('#rankList').innerHTML=rankableUsers().slice(3,50).map((u,i)=>{
     const rb=getActiveRankBadge(u);
     const dec=typeof renderNameDecorations==='function'?renderNameDecorations(u,{compact:true}):'';
+    const charmIco=typeof renderUserCharmBadge==='function'?renderUserCharmBadge(u,16):'';
     const giftBtnHtml=u.uid!==uid?`<button type="button" class="btn gold sm rk-gift-btn" data-rkgift="${esc(u.uid)}" aria-label="Send gift to ${esc(u.name||'Player')}">Gift</button>`:'';
     const rivalBtnHtml=u.uid!==uid?`<button type="button" class="btn ghost sm" data-rkrival="${esc(u.uid)}" title="Challenge Rival" aria-label="Challenge ${esc(u.name||'Player')}">⚔️</button>`:'';
     const devWalletMeta=devViewer?` · <span style="color:var(--gold);font-weight:700" data-dev-row-wallet="1">Wallet ${fmtNum(u.coins)} 🪙</span>`:'';
-    return `<div class="row rk ${u.uid===uid?'me':''}" data-prof="${esc(u.uid)}"><div class="badge">#${i+4}</div>${av(u,44)}<div class="mid"><b>${styledName(u)} ${dec} ${rb?`<span class="lb-badge ${esc(rb.badgeClass)}" style="font-size:9px;padding:1px 6px">${esc(rb.badge)}</span>`:''}</b><small>LVL ${fmtNum(calcLevel(u.exp),MAX_LEVEL)} · Charm ${fmtNum(u.charm||0)}${devWalletMeta}</small></div><div class="row" style="gap:4px">${rivalBtnHtml}${giftBtnHtml}</div><div class="cn" title="Today's earnings">${UI_SVG.coin} +${fmtNum(u.todayPts||0)}</div></div>`;
+    return `<div class="row rk ${u.uid===uid?'me':''}" data-prof="${esc(u.uid)}"><div class="badge">#${i+4}</div>${av(u,44)}<div class="mid"><b>${styledName(u)}${charmIco} ${dec} ${rb?`<span class="lb-badge ${esc(rb.badgeClass)}" style="font-size:9px;padding:1px 6px">${esc(rb.badge)}</span>`:''}</b><small>LVL ${fmtNum(calcLevel(u.exp),MAX_LEVEL)} · Charm ${fmtNum(u.charm||0)}${devWalletMeta}</small></div><div class="row" style="gap:4px">${rivalBtnHtml}${giftBtnHtml}</div><div class="cn" title="Today's earnings">${UI_SVG.coin} +${fmtNum(u.todayPts||0)}</div></div>`;
   }).join('')||'<div class="empty">Earn coins in Arena Games &amp; Tasks to climb the Daily Leaderboard!</div>';
 }
 

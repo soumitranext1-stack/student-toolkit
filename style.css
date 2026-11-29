@@ -23087,4 +23087,1641 @@ body.light .rd-stat-box.charm b { color: #db2777; }
 body.light .rd-stat-box.shield b { color: #0284c7; }
 body.light .rd-stat-box.love b { color: #d97706; }
 
+/* =====================================================================
+   v65 — CLEAN INLINE CP PARTNER PILL + CHARM LEVELS & ACTIVE LEVELS UI
+   ===================================================================== */
+
+/* 1. Unobstructed Top Action Row & Inline CP Partner Pill below Name & ID */
+.pf-hero-top-row.pf-hero-top-clean {
+  justify-content: flex-end;
+  margin-bottom: 8px;
+}
+.pf-inline-cp-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 2px;
+}
+.pf-corner-cp-badge.pf-inline-cp-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 9px 3px 4px;
+  min-height: 30px;
+  max-width: 100%;
+  border-radius: 999px;
+  border: 1px solid rgba(251, 191, 36, .48);
+  background: linear-gradient(135deg, rgba(22, 24, 58, .86), rgba(74, 24, 82, .84));
+  color: #f8fafc;
+  box-shadow: 0 4px 12px rgba(4, 8, 22, .3), inset 0 1px 0 rgba(255, 255, 255, .14);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  cursor: pointer;
+  transition: transform .15s ease, border-color .15s ease, box-shadow .15s ease;
+}
+.pf-corner-cp-badge.pf-inline-cp-badge:hover {
+  transform: translateY(-1px);
+  border-color: rgba(253, 224, 71, .82);
+  box-shadow: 0 6px 16px rgba(244, 114, 182, .24);
+}
+.pf-corner-cp-badge.pf-inline-cp-badge:active {
+  transform: scale(.98);
+}
+.pf-corner-cp-badge.pf-inline-cp-badge.solo {
+  border-color: rgba(196, 181, 253, .42);
+  background: rgba(15, 23, 48, .72);
+}
+.pf-inline-cp-badge .pf-cp-av-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.pf-inline-cp-badge .pf-cp-ring-crest {
+  position: absolute;
+  right: -4px;
+  bottom: -3px;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #312e81 0%, #0f172a 100%);
+  border: 1px solid rgba(253, 224, 71, .8);
+  display: grid;
+  place-items: center;
+}
+.pf-inline-cp-badge .pf-cp-solo-ring {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(251, 191, 36, .24), rgba(15, 23, 42, .85));
+  border: 1px solid rgba(251, 191, 36, .48);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+.pf-cp-inline-txt {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  white-space: nowrap;
+  line-height: 1.15;
+}
+.pf-cp-inline-txt .pf-cp-heart {
+  font-size: 11px;
+  line-height: 1;
+}
+.pf-cp-inline-txt b {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #ffffff;
+  max-width: 118px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pf-cp-inline-txt .pf-cp-dot {
+  opacity: .55;
+  font-size: 11px;
+}
+.pf-cp-inline-txt small {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #fde68a;
+  white-space: nowrap;
+}
+.pf-cp-chev {
+  font-size: 13px;
+  font-weight: 700;
+  opacity: .72;
+  line-height: 1;
+  margin-left: 1px;
+}
+@media (max-width: 440px) {
+  .pf-corner-cp-badge.pf-inline-cp-badge {
+    max-width: 100%;
+    padding: 3px 8px 3px 4px;
+    gap: 5px;
+  }
+  .pf-cp-inline-txt b {
+    max-width: 92px;
+    font-size: 11px;
+  }
+  .pf-cp-inline-txt small {
+    font-size: 10px;
+  }
+}
+
+/* 2. Inline Charm Badge next to Nicknames (Profile, Voice Room, Chat, Leaderboard) */
+.sg-charm-inline,
+.sg-charm-inline-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  vertical-align: middle;
+  margin-left: 4px;
+  line-height: 1;
+  flex-shrink: 0;
+}
+.sg-charm-inline-btn {
+  background: transparent;
+  border: none;
+  padding: 2px;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: transform .14s ease, filter .14s ease;
+}
+.sg-charm-inline-btn:hover {
+  transform: scale(1.1);
+  filter: drop-shadow(0 2px 6px rgba(139, 92, 246, .45));
+}
+.sg-charm-inline-btn:focus-visible {
+  outline: 2px solid #a78bfa;
+  outline-offset: 2px;
+}
+.sg-charm-svg {
+  display: block;
+  flex-shrink: 0;
+}
+.pfs-seat-name .sg-charm-inline {
+  margin-left: 3px;
+  vertical-align: -2px;
+}
+.pfs-msg-author .sg-charm-inline {
+  margin-left: 3px;
+  margin-right: 1px;
+  vertical-align: -3px;
+}
+
+/* Interactive Stats Strip cells (Level & Charm) */
+.pf-stats-v2 .v13-st-cell.is-interactive {
+  cursor: pointer;
+  border-radius: 10px;
+  transition: background .15s ease, transform .14s ease;
+  font-family: inherit;
+  color: inherit;
+}
+.pf-stats-v2 .v13-st-cell.is-interactive:hover {
+  background: rgba(255, 255, 255, .1);
+}
+.pf-stats-v2 .v13-st-cell.is-interactive:active {
+  transform: scale(.96);
+}
+.pf-stats-v2 .v13-st-cell.is-interactive:focus-visible {
+  outline: 2px solid #c4b5fd;
+  outline-offset: -2px;
+}
+
+/* 3. Charm Levels & Active Levels Sheet (WePlay-Inspired Clarity) */
+.sheet.cl-sheet {
+  padding: 0 !important;
+  max-width: 472px;
+  width: min(96vw, 472px);
+  border-radius: 24px;
+  overflow: hidden;
+  border: 1px solid rgba(167, 139, 250, .3);
+  background: #ffffff;
+  color: #0f172a;
+}
+.sheet.cl-sheet > .sh {
+  display: none;
+}
+.sheet.cl-sheet > .sb {
+  padding: 0;
+  max-height: min(88dvh, 760px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.cl-root {
+  display: flex;
+  flex-direction: column;
+  background: #ffffff;
+  color: #0f172a;
+}
+.cl-sticky-nav {
+  position: sticky;
+  top: 0;
+  z-index: 12;
+  background: linear-gradient(155deg, #6d4aff 0%, #8b5cf6 100%);
+  padding: 10px 14px 6px;
+}
+.cl-sticky-nav.is-active-tab {
+  background: linear-gradient(155deg, #2563eb 0%, #4f46e5 100%);
+}
+.cl-hero-grad {
+  background: linear-gradient(180deg, #8b5cf6 0%, #9b59f6 52%, #a855f7 100%);
+  padding: 6px 16px 18px;
+  position: relative;
+}
+.cl-hero-grad.is-active-tab {
+  background: linear-gradient(180deg, #4f46e5 0%, #6346ed 55%, #7c3aed 100%);
+}
+.cl-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.cl-back-btn {
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  border: none;
+  background: rgba(255, 255, 255, .14);
+  color: #ffffff;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background .15s ease;
+}
+.cl-back-btn:hover {
+  background: rgba(255, 255, 255, .24);
+}
+.cl-topbar-spacer {
+  width: 38px;
+  flex-shrink: 0;
+}
+.cl-tabs {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+}
+.cl-tab {
+  position: relative;
+  background: transparent;
+  border: none;
+  padding: 8px 4px 10px;
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  color: rgba(255, 255, 255, .72);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color .15s ease;
+}
+.cl-tab:hover {
+  color: #ffffff;
+}
+.cl-tab.on {
+  color: #ffffff;
+  font-weight: 800;
+}
+.cl-tab.on::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 2px;
+  transform: translateX(-50%);
+  width: 24px;
+  height: 3px;
+  border-radius: 999px;
+  background: #ffffff;
+}
+.cl-user-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px;
+  border-radius: 18px;
+  background: #ffffff;
+  color: #0f172a;
+  box-shadow: 0 12px 28px rgba(49, 25, 118, .26);
+  position: relative;
+  z-index: 2;
+}
+.cl-user-av {
+  flex-shrink: 0;
+}
+.cl-user-meta {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.cl-user-name-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.cl-user-name {
+  font-size: 17px;
+  font-weight: 800;
+  color: #0f172a;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cl-current-badge {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+.cl-unranked-tag,
+.cl-active-lv-tag {
+  font-size: 11px;
+  font-weight: 800;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #ede9fe;
+  color: #6d28d9;
+  white-space: nowrap;
+}
+.cl-user-score {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #64748b;
+}
+.cl-user-score strong {
+  color: #334155;
+  font-weight: 800;
+}
+.cl-upgrade-strip {
+  margin: -6px 10px 0;
+  padding: 14px 14px 10px;
+  border-radius: 0 0 14px 14px;
+  background: linear-gradient(180deg, #ede9fe 0%, #e0e7ff 100%);
+  color: #312e81;
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.cl-upgrade-text {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #334155;
+  text-align: center;
+}
+.cl-upgrade-text strong {
+  color: #7c3aed;
+  font-weight: 800;
+}
+.cl-next-ico {
+  display: inline-flex;
+  align-items: center;
+  vertical-align: middle;
+}
+.cl-progress-track {
+  height: 7px;
+  border-radius: 999px;
+  background: rgba(99, 102, 241, .18);
+  overflow: hidden;
+}
+.cl-progress-track i {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #6366f1 0%, #8b5cf6 55%, #ec4899 100%);
+  transition: width .25s ease;
+}
+
+.cl-content {
+  padding: 18px 16px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  background: #ffffff;
+}
+.cl-sec {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.cl-sec-title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 800;
+  letter-spacing: -.01em;
+  color: #0f172a;
+}
+.cl-copy {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: #64748b;
+}
+
+/* 7-Family Showcase Strip */
+.cl-family-tray {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+  padding: 12px 8px;
+  border-radius: 16px;
+  background: #f4f5f9;
+  margin-top: 2px;
+}
+.cl-fam-item {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.cl-fam-circle {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  background: #ffffff;
+  border: 1.5px solid rgba(15, 23, 42, .06);
+  box-shadow: 0 3px 8px rgba(15, 23, 42, .06);
+  display: grid;
+  place-items: center;
+  transition: transform .15s ease, border-color .15s ease;
+}
+.cl-fam-item.is-current .cl-fam-circle {
+  border-color: #7c3aed;
+  box-shadow: 0 0 0 3px rgba(124, 58, 237, .18), 0 4px 12px rgba(124, 58, 237, .22);
+  transform: scale(1.06);
+}
+@media (max-width: 400px) {
+  .cl-fam-circle {
+    width: 36px;
+    height: 36px;
+  }
+  .cl-fam-circle .sg-charm-svg {
+    width: 24px;
+    height: 24px;
+  }
+}
+
+/* Room & Chat Nickname Badge Preview */
+.cl-room-preview {
+  padding: 11px 13px;
+  border-radius: 14px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.cl-rp-lbl {
+  font-size: 11px;
+  font-weight: 800;
+  color: #6366f1;
+  letter-spacing: .02em;
+}
+.cl-rp-bubble {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding: 8px 11px;
+  border-radius: 12px;
+  background: #1e1b4b;
+  color: #f8fafc;
+  font-size: 12.5px;
+}
+.cl-rp-name {
+  font-weight: 800;
+  color: #fde68a;
+}
+.cl-rp-msg {
+  color: #e2e8f0;
+}
+.cl-rp-hint {
+  font-size: 11.5px;
+  color: #64748b;
+}
+
+/* How to Increase Charm Card */
+.cl-how-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.cl-how-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 12px;
+  border-radius: 16px;
+  background: #f8fafc;
+  border: 1px solid #eef2f7;
+}
+.cl-how-ico {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: #f3e8ff;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+.cl-how-ico.alt {
+  font-size: 20px;
+  background: #e0e7ff;
+}
+.cl-how-copy {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.cl-how-copy b {
+  font-size: 14.5px;
+  font-weight: 800;
+  color: #0f172a;
+}
+.cl-how-copy small {
+  font-size: 12px;
+  font-weight: 600;
+  color: #64748b;
+  white-space: nowrap;
+}
+.cl-how-cta {
+  padding: 6px 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(124, 58, 237, .24);
+  background: #f5f3ff;
+  color: #6d28d9;
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.cl-how-cta:hover {
+  background: #ede9fe;
+}
+
+/* Charm Icons 2-Column Table */
+.cl-table {
+  border-radius: 16px;
+  border: 1px solid #eceff5;
+  overflow: hidden;
+  background: #ffffff;
+}
+.cl-trow {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: center;
+  min-height: 48px;
+  padding: 6px 14px;
+  border-top: 1px solid #f1f5f9;
+}
+.cl-trow.cl-thead {
+  border-top: none;
+  background: #f4f5f9;
+  min-height: 42px;
+  font-size: 13.5px;
+  font-weight: 800;
+  color: #0f172a;
+  text-align: center;
+}
+.cl-trow.is-current {
+  background: linear-gradient(90deg, rgba(139, 92, 246, .12), rgba(56, 189, 248, .12));
+}
+.cl-trow.is-next {
+  background: rgba(251, 191, 36, .08);
+}
+.cl-tval {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 14.5px;
+  font-weight: 700;
+  color: #64748b;
+  text-align: center;
+}
+.cl-trow.is-achieved .cl-tval {
+  color: #1e293b;
+}
+.cl-tico {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.cl-row-tag {
+  font-style: normal;
+  font-size: 10px;
+  font-weight: 800;
+  padding: 2px 6px;
+  border-radius: 6px;
+}
+.cl-row-tag.cur {
+  background: #7c3aed;
+  color: #ffffff;
+}
+.cl-row-tag.nxt {
+  background: #fef3c7;
+  color: #b45309;
+}
+
+/* Active Levels Tab Stats Grid */
+.cl-active-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.cl-as-box {
+  padding: 11px 8px;
+  border-radius: 14px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.cl-as-box small {
+  font-size: 11px;
+  font-weight: 700;
+  color: #64748b;
+}
+.cl-as-box b {
+  font-size: 15px;
+  font-weight: 800;
+  color: #0f172a;
+}
+.cl-active-tier-lbl {
+  font-size: 13.5px;
+  font-weight: 800;
+}
+
+/* Dark-Theme Compatibility for Charm Levels Sheet */
+body:not(.light) .sheet.cl-sheet,
+body:not(.light) .cl-root,
+body:not(.light) .cl-content {
+  background: #0f172a;
+  color: #f1f5f9;
+}
+body:not(.light) .cl-user-card {
+  background: #1e293b;
+  color: #f8fafc;
+  border: 1px solid rgba(148, 163, 184, .18);
+}
+body:not(.light) .cl-user-name,
+body:not(.light) .cl-sec-title,
+body:not(.light) .cl-how-copy b,
+body:not(.light) .cl-as-box b {
+  color: #f8fafc;
+}
+body:not(.light) .cl-user-score,
+body:not(.light) .cl-copy,
+body:not(.light) .cl-how-copy small,
+body:not(.light) .cl-rp-hint,
+body:not(.light) .cl-as-box small {
+  color: #94a3b8;
+}
+body:not(.light) .cl-user-score strong {
+  color: #e2e8f0;
+}
+body:not(.light) .cl-upgrade-strip {
+  background: linear-gradient(180deg, #1e1b4b 0%, #172554 100%);
+  color: #e0e7ff;
+  border: 1px solid rgba(129, 140, 248, .24);
+  border-top: none;
+}
+body:not(.light) .cl-upgrade-text {
+  color: #e2e8f0;
+}
+body:not(.light) .cl-upgrade-text strong {
+  color: #c4b5fd;
+}
+body:not(.light) .cl-family-tray {
+  background: #1e293b;
+}
+body:not(.light) .cl-fam-circle {
+  background: #0f172a;
+  border-color: rgba(148, 163, 184, .18);
+}
+body:not(.light) .cl-room-preview,
+body:not(.light) .cl-how-card,
+body:not(.light) .cl-as-box {
+  background: #1e293b;
+  border-color: rgba(148, 163, 184, .16);
+}
+body:not(.light) .cl-how-ico {
+  background: rgba(139, 92, 246, .2);
+}
+body:not(.light) .cl-how-ico.alt {
+  background: rgba(99, 102, 241, .2);
+}
+body:not(.light) .cl-how-cta {
+  background: rgba(139, 92, 246, .2);
+  color: #ddd6fe;
+  border-color: rgba(167, 139, 250, .35);
+}
+body:not(.light) .cl-table {
+  background: #162038;
+  border-color: rgba(148, 163, 184, .16);
+}
+body:not(.light) .cl-trow {
+  border-top-color: rgba(148, 163, 184, .12);
+}
+body:not(.light) .cl-trow.cl-thead {
+  background: #1e293b;
+  color: #f8fafc;
+}
+body:not(.light) .cl-tval {
+  color: #94a3b8;
+}
+body:not(.light) .cl-trow.is-achieved .cl-tval {
+  color: #f1f5f9;
+}
+body:not(.light) .cl-row-tag.nxt {
+  background: rgba(251, 191, 36, .2);
+  color: #fde68a;
+}
+
+
+/* =====================================================================
+   v65 — CLEAN INLINE CP PARTNER PILL + CHARM LEVELS & ACTIVE LEVELS UI
+   ===================================================================== */
+.pf-cp-inline-row {
+  display: inline-flex;
+  max-width: 100%;
+}
+.pf-cp-inline-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  min-height: 30px;
+  padding: 3px 10px 3px 5px;
+  border-radius: 999px;
+  border: 1px solid rgba(244, 114, 182, .48);
+  background: linear-gradient(135deg, rgba(22, 24, 58, .86), rgba(74, 24, 82, .84));
+  color: #f8fafc;
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1.15;
+  cursor: pointer;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  box-shadow: 0 4px 12px rgba(4, 8, 22, .3), inset 0 1px 0 rgba(255, 255, 255, .14);
+  transition: transform .15s ease, border-color .15s ease, box-shadow .15s ease;
+}
+.pf-cp-inline-pill:hover {
+  transform: translateY(-1px);
+  border-color: rgba(253, 224, 71, .82);
+  box-shadow: 0 6px 16px rgba(244, 114, 182, .24);
+}
+.pf-cp-inline-pill:active {
+  transform: scale(.98);
+}
+.pf-cp-inline-pill:focus-visible {
+  outline: 2px solid #fde047;
+  outline-offset: 2px;
+}
+.pf-cp-inline-pill.solo {
+  border-color: rgba(196, 181, 253, .42);
+  background: rgba(15, 23, 48, .76);
+  padding-left: 8px;
+}
+.pf-cp-inline-av {
+  display: inline-flex;
+  flex-shrink: 0;
+  border-radius: 50%;
+  overflow: hidden;
+  border: 1px solid rgba(253, 224, 71, .7);
+}
+.pf-cp-inline-heart {
+  font-size: 11px;
+  line-height: 1;
+  flex-shrink: 0;
+}
+.pf-cp-inline-name {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #ffffff;
+  max-width: 112px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pf-cp-inline-sep {
+  opacity: .55;
+  font-weight: 700;
+}
+.pf-cp-inline-days,
+.pf-cp-inline-cnt {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #fde68a;
+  white-space: nowrap;
+}
+.pf-cp-inline-ring {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.pf-cp-inline-chev {
+  font-size: 13px;
+  font-weight: 700;
+  opacity: .72;
+  line-height: 1;
+  margin-left: 1px;
+}
+body.light .pf-cp-inline-pill {
+  background: linear-gradient(135deg, rgba(255, 255, 255, .94), rgba(253, 242, 248, .94));
+  border-color: rgba(219, 39, 119, .34);
+  color: #1e293b;
+  box-shadow: 0 3px 10px rgba(15, 23, 42, .1);
+}
+body.light .pf-cp-inline-name {
+  color: #0f172a;
+}
+body.light .pf-cp-inline-days,
+body.light .pf-cp-inline-cnt {
+  color: #be185d;
+}
+body.light .pf-cp-inline-pill.solo {
+  background: rgba(255, 255, 255, .92);
+  border-color: rgba(124, 58, 237, .28);
+}
+body.light .pf-cp-inline-pill.solo .pf-cp-inline-days {
+  color: #6d28d9;
+}
+@media (max-width: 440px) {
+  .pf-cp-inline-pill {
+    padding: 3px 8px 3px 4px;
+    gap: 4px;
+    font-size: 11px;
+  }
+  .pf-cp-inline-name {
+    max-width: 88px;
+    font-size: 11px;
+  }
+}
+.cl-fam-item {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  cursor: pointer;
+}
+.cl-trow.cl-flash {
+  background: rgba(250, 204, 21, .22) !important;
+}
+.charm-tier-card.is-clickable {
+  width: 100%;
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+}
+
+/* 1. Unobstructed Top Action Row & Inline CP Partner Pill below Name & ID */
+.pf-hero-top-row.pf-hero-top-clean {
+  justify-content: flex-end;
+  margin-bottom: 8px;
+}
+.pf-inline-cp-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 2px;
+}
+.pf-corner-cp-badge.pf-inline-cp-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 9px 3px 4px;
+  min-height: 30px;
+  max-width: 100%;
+  border-radius: 999px;
+  border: 1px solid rgba(251, 191, 36, .48);
+  background: linear-gradient(135deg, rgba(22, 24, 58, .86), rgba(74, 24, 82, .84));
+  color: #f8fafc;
+  box-shadow: 0 4px 12px rgba(4, 8, 22, .3), inset 0 1px 0 rgba(255, 255, 255, .14);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  cursor: pointer;
+  transition: transform .15s ease, border-color .15s ease, box-shadow .15s ease;
+}
+.pf-corner-cp-badge.pf-inline-cp-badge:hover {
+  transform: translateY(-1px);
+  border-color: rgba(253, 224, 71, .82);
+  box-shadow: 0 6px 16px rgba(244, 114, 182, .24);
+}
+.pf-corner-cp-badge.pf-inline-cp-badge:active {
+  transform: scale(.98);
+}
+.pf-corner-cp-badge.pf-inline-cp-badge.solo {
+  border-color: rgba(196, 181, 253, .42);
+  background: rgba(15, 23, 48, .72);
+}
+.pf-inline-cp-badge .pf-cp-av-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.pf-inline-cp-badge .pf-cp-ring-crest {
+  position: absolute;
+  right: -4px;
+  bottom: -3px;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #312e81 0%, #0f172a 100%);
+  border: 1px solid rgba(253, 224, 71, .8);
+  display: grid;
+  place-items: center;
+}
+.pf-inline-cp-badge .pf-cp-solo-ring {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(251, 191, 36, .24), rgba(15, 23, 42, .85));
+  border: 1px solid rgba(251, 191, 36, .48);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+.pf-cp-inline-txt {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  white-space: nowrap;
+  line-height: 1.15;
+}
+.pf-cp-inline-txt .pf-cp-heart {
+  font-size: 11px;
+  line-height: 1;
+}
+.pf-cp-inline-txt b {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #ffffff;
+  max-width: 118px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pf-cp-inline-txt .pf-cp-dot {
+  opacity: .55;
+  font-size: 11px;
+}
+.pf-cp-inline-txt small {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #fde68a;
+  white-space: nowrap;
+}
+.pf-cp-chev {
+  font-size: 13px;
+  font-weight: 700;
+  opacity: .72;
+  line-height: 1;
+  margin-left: 1px;
+}
+@media (max-width: 440px) {
+  .pf-corner-cp-badge.pf-inline-cp-badge {
+    max-width: 100%;
+    padding: 3px 8px 3px 4px;
+    gap: 5px;
+  }
+  .pf-cp-inline-txt b {
+    max-width: 92px;
+    font-size: 11px;
+  }
+  .pf-cp-inline-txt small {
+    font-size: 10px;
+  }
+}
+
+/* 2. Inline Charm Badge next to Nicknames (Profile, Voice Room, Chat, Leaderboard) */
+.sg-charm-inline,
+.sg-charm-inline-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  vertical-align: middle;
+  margin-left: 4px;
+  line-height: 1;
+  flex-shrink: 0;
+}
+.sg-charm-inline-btn {
+  background: transparent;
+  border: none;
+  padding: 2px;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: transform .14s ease, filter .14s ease;
+}
+.sg-charm-inline-btn:hover {
+  transform: scale(1.1);
+  filter: drop-shadow(0 2px 6px rgba(139, 92, 246, .45));
+}
+.sg-charm-inline-btn:focus-visible {
+  outline: 2px solid #a78bfa;
+  outline-offset: 2px;
+}
+.sg-charm-svg {
+  display: block;
+  flex-shrink: 0;
+}
+.pfs-seat-name .sg-charm-inline {
+  margin-left: 3px;
+  vertical-align: -2px;
+}
+.pfs-msg-author .sg-charm-inline {
+  margin-left: 3px;
+  margin-right: 1px;
+  vertical-align: -3px;
+}
+
+/* Interactive Stats Strip cells (Level & Charm) */
+.pf-stats-v2 .v13-st-cell.is-interactive {
+  cursor: pointer;
+  border-radius: 10px;
+  transition: background .15s ease, transform .14s ease;
+  font-family: inherit;
+  color: inherit;
+}
+.pf-stats-v2 .v13-st-cell.is-interactive:hover {
+  background: rgba(255, 255, 255, .1);
+}
+.pf-stats-v2 .v13-st-cell.is-interactive:active {
+  transform: scale(.96);
+}
+.pf-stats-v2 .v13-st-cell.is-interactive:focus-visible {
+  outline: 2px solid #c4b5fd;
+  outline-offset: -2px;
+}
+
+/* 3. Charm Levels & Active Levels Sheet (WePlay-Inspired Clarity) */
+.sheet.cl-sheet {
+  padding: 0 !important;
+  max-width: 472px;
+  width: min(96vw, 472px);
+  border-radius: 24px;
+  overflow: hidden;
+  border: 1px solid rgba(167, 139, 250, .3);
+  background: #ffffff;
+  color: #0f172a;
+}
+.sheet.cl-sheet > .sh {
+  display: none;
+}
+.sheet.cl-sheet > .sb {
+  padding: 0;
+  max-height: min(88dvh, 760px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.cl-root {
+  display: flex;
+  flex-direction: column;
+  background: #ffffff;
+  color: #0f172a;
+}
+.cl-sticky-nav {
+  position: sticky;
+  top: 0;
+  z-index: 12;
+  background: linear-gradient(155deg, #6d4aff 0%, #8b5cf6 100%);
+  padding: 10px 14px 6px;
+}
+.cl-sticky-nav.is-active-tab {
+  background: linear-gradient(155deg, #2563eb 0%, #4f46e5 100%);
+}
+.cl-hero-grad {
+  background: linear-gradient(180deg, #8b5cf6 0%, #9b59f6 52%, #a855f7 100%);
+  padding: 6px 16px 18px;
+  position: relative;
+}
+.cl-hero-grad.is-active-tab {
+  background: linear-gradient(180deg, #4f46e5 0%, #6346ed 55%, #7c3aed 100%);
+}
+.cl-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.cl-back-btn {
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  border: none;
+  background: rgba(255, 255, 255, .14);
+  color: #ffffff;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background .15s ease;
+}
+.cl-back-btn:hover {
+  background: rgba(255, 255, 255, .24);
+}
+.cl-topbar-spacer {
+  width: 38px;
+  flex-shrink: 0;
+}
+.cl-tabs {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+}
+.cl-tab {
+  position: relative;
+  background: transparent;
+  border: none;
+  padding: 8px 4px 10px;
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  color: rgba(255, 255, 255, .72);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color .15s ease;
+}
+.cl-tab:hover {
+  color: #ffffff;
+}
+.cl-tab.on {
+  color: #ffffff;
+  font-weight: 800;
+}
+.cl-tab.on::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 2px;
+  transform: translateX(-50%);
+  width: 24px;
+  height: 3px;
+  border-radius: 999px;
+  background: #ffffff;
+}
+.cl-user-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px;
+  border-radius: 18px;
+  background: #ffffff;
+  color: #0f172a;
+  box-shadow: 0 12px 28px rgba(49, 25, 118, .26);
+  position: relative;
+  z-index: 2;
+}
+.cl-user-av {
+  flex-shrink: 0;
+}
+.cl-user-meta {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.cl-user-name-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.cl-user-name {
+  font-size: 17px;
+  font-weight: 800;
+  color: #0f172a;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cl-current-badge {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+.cl-unranked-tag,
+.cl-active-lv-tag {
+  font-size: 11px;
+  font-weight: 800;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #ede9fe;
+  color: #6d28d9;
+  white-space: nowrap;
+}
+.cl-user-score {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #64748b;
+}
+.cl-user-score strong {
+  color: #334155;
+  font-weight: 800;
+}
+.cl-upgrade-strip {
+  margin: -6px 10px 0;
+  padding: 14px 14px 10px;
+  border-radius: 0 0 14px 14px;
+  background: linear-gradient(180deg, #ede9fe 0%, #e0e7ff 100%);
+  color: #312e81;
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.cl-upgrade-text {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #334155;
+  text-align: center;
+}
+.cl-upgrade-text strong {
+  color: #7c3aed;
+  font-weight: 800;
+}
+.cl-next-ico {
+  display: inline-flex;
+  align-items: center;
+  vertical-align: middle;
+}
+.cl-progress-track {
+  height: 7px;
+  border-radius: 999px;
+  background: rgba(99, 102, 241, .18);
+  overflow: hidden;
+}
+.cl-progress-track i {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #6366f1 0%, #8b5cf6 55%, #ec4899 100%);
+  transition: width .25s ease;
+}
+
+.cl-content {
+  padding: 18px 16px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  background: #ffffff;
+}
+.cl-sec {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.cl-sec-title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 800;
+  letter-spacing: -.01em;
+  color: #0f172a;
+}
+.cl-copy {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: #64748b;
+}
+
+/* 7-Family Showcase Strip */
+.cl-family-tray {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+  padding: 12px 8px;
+  border-radius: 16px;
+  background: #f4f5f9;
+  margin-top: 2px;
+}
+.cl-fam-item {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.cl-fam-circle {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  background: #ffffff;
+  border: 1.5px solid rgba(15, 23, 42, .06);
+  box-shadow: 0 3px 8px rgba(15, 23, 42, .06);
+  display: grid;
+  place-items: center;
+  transition: transform .15s ease, border-color .15s ease;
+}
+.cl-fam-item.is-current .cl-fam-circle {
+  border-color: #7c3aed;
+  box-shadow: 0 0 0 3px rgba(124, 58, 237, .18), 0 4px 12px rgba(124, 58, 237, .22);
+  transform: scale(1.06);
+}
+@media (max-width: 400px) {
+  .cl-fam-circle {
+    width: 36px;
+    height: 36px;
+  }
+  .cl-fam-circle .sg-charm-svg {
+    width: 24px;
+    height: 24px;
+  }
+}
+
+/* Room & Chat Nickname Badge Preview */
+.cl-room-preview {
+  padding: 11px 13px;
+  border-radius: 14px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.cl-rp-lbl {
+  font-size: 11px;
+  font-weight: 800;
+  color: #6366f1;
+  letter-spacing: .02em;
+}
+.cl-rp-bubble {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding: 8px 11px;
+  border-radius: 12px;
+  background: #1e1b4b;
+  color: #f8fafc;
+  font-size: 12.5px;
+}
+.cl-rp-name {
+  font-weight: 800;
+  color: #fde68a;
+}
+.cl-rp-msg {
+  color: #e2e8f0;
+}
+.cl-rp-hint {
+  font-size: 11.5px;
+  color: #64748b;
+}
+
+/* How to Increase Charm Card */
+.cl-how-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.cl-how-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 12px;
+  border-radius: 16px;
+  background: #f8fafc;
+  border: 1px solid #eef2f7;
+}
+.cl-how-ico {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: #f3e8ff;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+.cl-how-ico.alt {
+  font-size: 20px;
+  background: #e0e7ff;
+}
+.cl-how-copy {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.cl-how-copy b {
+  font-size: 14.5px;
+  font-weight: 800;
+  color: #0f172a;
+}
+.cl-how-copy small {
+  font-size: 12px;
+  font-weight: 600;
+  color: #64748b;
+  white-space: nowrap;
+}
+.cl-how-cta {
+  padding: 6px 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(124, 58, 237, .24);
+  background: #f5f3ff;
+  color: #6d28d9;
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.cl-how-cta:hover {
+  background: #ede9fe;
+}
+
+/* Charm Icons 2-Column Table */
+.cl-table {
+  border-radius: 16px;
+  border: 1px solid #eceff5;
+  overflow: hidden;
+  background: #ffffff;
+}
+.cl-trow {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: center;
+  min-height: 48px;
+  padding: 6px 14px;
+  border-top: 1px solid #f1f5f9;
+}
+.cl-trow.cl-thead {
+  border-top: none;
+  background: #f4f5f9;
+  min-height: 42px;
+  font-size: 13.5px;
+  font-weight: 800;
+  color: #0f172a;
+  text-align: center;
+}
+.cl-trow.is-current {
+  background: linear-gradient(90deg, rgba(139, 92, 246, .12), rgba(56, 189, 248, .12));
+}
+.cl-trow.is-next {
+  background: rgba(251, 191, 36, .08);
+}
+.cl-tval {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 14.5px;
+  font-weight: 700;
+  color: #64748b;
+  text-align: center;
+}
+.cl-trow.is-achieved .cl-tval {
+  color: #1e293b;
+}
+.cl-tico {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.cl-row-tag {
+  font-style: normal;
+  font-size: 10px;
+  font-weight: 800;
+  padding: 2px 6px;
+  border-radius: 6px;
+}
+.cl-row-tag.cur {
+  background: #7c3aed;
+  color: #ffffff;
+}
+.cl-row-tag.nxt {
+  background: #fef3c7;
+  color: #b45309;
+}
+
+/* Active Levels Tab Stats Grid */
+.cl-active-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.cl-as-box {
+  padding: 11px 8px;
+  border-radius: 14px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.cl-as-box small {
+  font-size: 11px;
+  font-weight: 700;
+  color: #64748b;
+}
+.cl-as-box b {
+  font-size: 15px;
+  font-weight: 800;
+  color: #0f172a;
+}
+.cl-active-tier-lbl {
+  font-size: 13.5px;
+  font-weight: 800;
+}
+
+/* Dark-Theme Compatibility for Charm Levels Sheet */
+body:not(.light) .sheet.cl-sheet,
+body:not(.light) .cl-root,
+body:not(.light) .cl-content {
+  background: #0f172a;
+  color: #f1f5f9;
+}
+body:not(.light) .cl-user-card {
+  background: #1e293b;
+  color: #f8fafc;
+  border: 1px solid rgba(148, 163, 184, .18);
+}
+body:not(.light) .cl-user-name,
+body:not(.light) .cl-sec-title,
+body:not(.light) .cl-how-copy b,
+body:not(.light) .cl-as-box b {
+  color: #f8fafc;
+}
+body:not(.light) .cl-user-score,
+body:not(.light) .cl-copy,
+body:not(.light) .cl-how-copy small,
+body:not(.light) .cl-rp-hint,
+body:not(.light) .cl-as-box small {
+  color: #94a3b8;
+}
+body:not(.light) .cl-user-score strong {
+  color: #e2e8f0;
+}
+body:not(.light) .cl-upgrade-strip {
+  background: linear-gradient(180deg, #1e1b4b 0%, #172554 100%);
+  color: #e0e7ff;
+  border: 1px solid rgba(129, 140, 248, .24);
+  border-top: none;
+}
+body:not(.light) .cl-upgrade-text {
+  color: #e2e8f0;
+}
+body:not(.light) .cl-upgrade-text strong {
+  color: #c4b5fd;
+}
+body:not(.light) .cl-family-tray {
+  background: #1e293b;
+}
+body:not(.light) .cl-fam-circle {
+  background: #0f172a;
+  border-color: rgba(148, 163, 184, .18);
+}
+body:not(.light) .cl-room-preview,
+body:not(.light) .cl-how-card,
+body:not(.light) .cl-as-box {
+  background: #1e293b;
+  border-color: rgba(148, 163, 184, .16);
+}
+body:not(.light) .cl-how-ico {
+  background: rgba(139, 92, 246, .2);
+}
+body:not(.light) .cl-how-ico.alt {
+  background: rgba(99, 102, 241, .2);
+}
+body:not(.light) .cl-how-cta {
+  background: rgba(139, 92, 246, .2);
+  color: #ddd6fe;
+  border-color: rgba(167, 139, 250, .35);
+}
+body:not(.light) .cl-table {
+  background: #162038;
+  border-color: rgba(148, 163, 184, .16);
+}
+body:not(.light) .cl-trow {
+  border-top-color: rgba(148, 163, 184, .12);
+}
+body:not(.light) .cl-trow.cl-thead {
+  background: #1e293b;
+  color: #f8fafc;
+}
+body:not(.light) .cl-tval {
+  color: #94a3b8;
+}
+body:not(.light) .cl-trow.is-achieved .cl-tval {
+  color: #f1f5f9;
+}
+body:not(.light) .cl-row-tag.nxt {
+  background: rgba(251, 191, 36, .2);
+  color: #fde68a;
+}
+
+
 

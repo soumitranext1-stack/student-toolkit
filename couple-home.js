@@ -68,7 +68,7 @@
     };
   }
 
-  /* ===== Corner Ring / CP Partner Badge on Profile Poster ===== */
+  /* ===== Inline CP Partner / My Home Pill (placed cleanly below Name & ID) ===== */
   function renderCornerCpPartnerBadgeHtml(targetUser, isSelf) {
     const data = getCoupleHomeData(targetUser);
     const ownerUid = String((data.user && data.user.uid) || uid);
@@ -77,22 +77,25 @@
       const equippedRingDef = (data.user.equippedRing && typeof RingRules !== 'undefined' && RingRules.getRingById(data.user.equippedRing))
         || data.ringItems[0]
         || null;
-      const miniRingHtml = renderRingGraphic(equippedRingDef || 'diamond', 20);
+      const miniRingHtml = renderRingGraphic(equippedRingDef || 'diamond', 15);
       return `
         <button type="button"
-          class="pf-corner-cp-badge has-partner"
+          class="pf-corner-cp-badge pf-inline-cp-badge has-partner"
           data-open-couple-home="${esc(ownerUid)}"
           data-testid="pf-corner-cp-badge"
           title="Open My Home &amp; Ring Box with ${esc(data.partner.name || 'Partner')}"
           aria-label="Open Couple Home and Ring Box with ${esc(data.partner.name || 'Partner')}">
           <span class="pf-cp-av-wrap">
-            ${av(data.partner, 34)}
+            ${av(data.partner, 22)}
             <span class="pf-cp-ring-crest" aria-hidden="true">${miniRingHtml}</span>
           </span>
-          <span class="pf-cp-meta">
+          <span class="pf-cp-inline-txt">
+            <span class="pf-cp-heart" aria-hidden="true">💞</span>
             <b>${esc(data.partner.name || 'Partner')}</b>
-            <small>💍 ${data.ringsOwnedCount} · ${data.daysTogether}d</small>
+            <span class="pf-cp-dot" aria-hidden="true">·</span>
+            <small class="tabular-nums">${data.daysTogether}d${data.ringsOwnedCount > 0 ? ` · 💍 ${data.ringsOwnedCount}` : ''}</small>
           </span>
+          <span class="pf-cp-chev" aria-hidden="true">›</span>
         </button>
       `;
     }
@@ -100,17 +103,73 @@
     if (isSelf) {
       return `
         <button type="button"
-          class="pf-corner-cp-badge solo"
+          class="pf-corner-cp-badge pf-inline-cp-badge solo"
           data-open-couple-home="${esc(ownerUid)}"
           data-testid="pf-corner-cp-badge"
           title="Open My Home &amp; Ring Box"
           aria-label="Open My Home and Ring Box">
-          <span class="pf-cp-solo-ring" aria-hidden="true">${renderRingGraphic(data.user.equippedRing || 'diamond', 24)}</span>
-          <span class="pf-cp-meta">
+          <span class="pf-cp-solo-ring" aria-hidden="true">${renderRingGraphic(data.user.equippedRing || 'diamond', 17)}</span>
+          <span class="pf-cp-inline-txt">
             <b>My Home</b>
-            <small>Ring Box · ${data.ringsOwnedCount}</small>
+            <span class="pf-cp-dot" aria-hidden="true">·</span>
+            <small class="tabular-nums">Ring Box ${data.ringsOwnedCount > 0 ? `(${data.ringsOwnedCount})` : ''}</small>
           </span>
+          <span class="pf-cp-chev" aria-hidden="true">›</span>
         </button>
+      `;
+    }
+
+    return '';
+  }
+
+  /* ===== Clean Inline CP / Partner Pill (Placed Under Name & ID — Never Overlaps Avatar/Crown) ===== */
+  function renderInlineCpPartnerPillHtml(targetUser, isSelf) {
+    const data = getCoupleHomeData(targetUser);
+    const ownerUid = String((data.user && data.user.uid) || uid);
+
+    if (data.hasPartner && data.partner) {
+      const equippedRingDef = (data.user.equippedRing && typeof RingRules !== 'undefined' && RingRules.getRingById(data.user.equippedRing))
+        || data.ringItems[0]
+        || null;
+      const miniRingHtml = renderRingGraphic(equippedRingDef || 'diamond', 16);
+      return `
+        <div class="pf-cp-inline-row">
+          <button type="button"
+            class="pf-cp-inline-pill has-partner"
+            data-open-couple-home="${esc(ownerUid)}"
+            data-testid="pf-cp-partner-pill"
+            title="Open Couple Home &amp; Ring Box with ${esc(data.partner.name || 'Partner')}"
+            aria-label="Couple partner ${esc(data.partner.name || 'Partner')}, ${data.daysTogether} days together, open Couple Home">
+            <span class="pf-cp-inline-av" aria-hidden="true">${av(data.partner, 20)}</span>
+            <span class="pf-cp-inline-heart" aria-hidden="true">💞</span>
+            <b class="pf-cp-inline-name">${esc(data.partner.name || 'Partner')}</b>
+            <span class="pf-cp-inline-sep" aria-hidden="true">·</span>
+            <span class="pf-cp-inline-days tabular-nums">${data.daysTogether}d</span>
+            <span class="pf-cp-inline-sep" aria-hidden="true">·</span>
+            <span class="pf-cp-inline-ring" aria-hidden="true">${miniRingHtml}</span>
+            <span class="pf-cp-inline-cnt tabular-nums">${data.ringsOwnedCount}</span>
+            <span class="pf-cp-inline-chev" aria-hidden="true">›</span>
+          </button>
+        </div>
+      `;
+    }
+
+    if (isSelf) {
+      return `
+        <div class="pf-cp-inline-row">
+          <button type="button"
+            class="pf-cp-inline-pill solo"
+            data-open-couple-home="${esc(ownerUid)}"
+            data-testid="pf-cp-partner-pill"
+            title="Open My Home &amp; Ring Box"
+            aria-label="Open My Home and Ring Box">
+            <span class="pf-cp-inline-ring" aria-hidden="true">${renderRingGraphic(data.user.equippedRing || 'diamond', 16)}</span>
+            <b class="pf-cp-inline-name">My Home</b>
+            <span class="pf-cp-inline-sep" aria-hidden="true">·</span>
+            <span class="pf-cp-inline-days tabular-nums">Ring Box (${data.ringsOwnedCount})</span>
+            <span class="pf-cp-inline-chev" aria-hidden="true">›</span>
+          </button>
+        </div>
       `;
     }
 
@@ -618,6 +677,7 @@
   }
 
   window.renderCornerCpPartnerBadgeHtml = renderCornerCpPartnerBadgeHtml;
+  window.renderInlineCpPartnerPillHtml = renderInlineCpPartnerPillHtml;
   window.openCoupleHomeModal = openCoupleHomeModal;
   window.openRingDetailModal = openRingDetailModal;
   window.openBuyCoupleRingPicker = openBuyCoupleRingPicker;

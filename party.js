@@ -3453,9 +3453,15 @@ function renderPartyChatFeedOnly(rm) {
     if (c.type === 'sys') return `<div class="pfs-msg sys">${esc(c.text)}</div>`;
     const canDel = canDeletePartyMessage(c);
     const authorUid = String(c.uid || '');
+    const authorUser = authorUid
+      ? (authorUid === uid ? me : (typeof allUsers === 'function' ? allUsers().find(x => x && x.uid === authorUid) : null))
+      : null;
+    const authorCharmHtml = typeof renderUserCharmBadge === 'function' && (authorUser || Number(c.charm || 0) >= 1000)
+      ? renderUserCharmBadge(authorUser || Number(c.charm || 0), 15)
+      : '';
     const authorHtml = authorUid
-      ? `<button type="button" class="pfs-msg-author" data-vr-prof="${esc(authorUid)}" title="Visit ${esc(c.name)}'s profile">${esc(c.name)}:</button>`
-      : `<b>${esc(c.name)}:</b>`;
+      ? `<button type="button" class="pfs-msg-author" data-vr-prof="${esc(authorUid)}" title="Visit ${esc(c.name)}'s profile">${esc(c.name)}${authorCharmHtml}:</button>`
+      : `<b>${esc(c.name)}${authorCharmHtml}:</b>`;
     return `<div class="pfs-msg pfs-msg-row" data-pmsg-id="${esc(c.id)}">
       <div class="pfs-msg-body">${authorHtml} <span>${esc(c.text)}</span></div>
       ${canDel ? `<button type="button" class="pfs-msg-del" data-del-pmsg="${esc(c.id)}" title="Delete message" aria-label="Delete message">🗑️</button>` : ''}
@@ -4542,7 +4548,7 @@ function renderSeatTile(rm, idx) {
           ${ownerRxHtml}
           ${dotHtml}
         </div>
-        <div class="pfs-seat-name">${esc(ownerProfile.name)}</div>
+        <div class="pfs-seat-name">${esc(ownerProfile.name)}${typeof renderUserCharmBadge === 'function' ? renderUserCharmBadge(ownerProfile.userForAvatar, 14) : ''}</div>
         <div class="pfs-seat-meta owner-meta-row">
           <span class="pfs-owner-tag" data-testid="vr-owner-badge">OWNER</span>
           <span class="pfs-owner-status ${statusCls}" data-testid="vr-owner-status">${statusText}</span>
@@ -4601,7 +4607,7 @@ function renderSeatTile(rm, idx) {
         ${rxHtml}
         <span class="pfs-mic-dot ${!micEligible ? 'muted' : (occ.muted ? 'muted' : 'live')}">${!micEligible ? '👂' : (occ.muted ? '🔇' : '🎙️')}</span>
       </div>
-      <div class="pfs-seat-name">${esc(guestProfile.name)}</div>
+      <div class="pfs-seat-name">${esc(guestProfile.name)}${typeof renderUserCharmBadge === 'function' ? renderUserCharmBadge(guestProfile.userForAvatar, 14) : ''}</div>
       <div class="pfs-seat-meta">
         ${isAdm
           ? '<span class="pfs-role-chip admin" data-testid="vr-admin-badge">ADMIN</span>'

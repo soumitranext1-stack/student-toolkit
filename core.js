@@ -592,9 +592,12 @@ function renderNameDecorations(u, opts){
   if(u.clanTag){
     parts.push(`<span class="clan-tag-pill">[${esc(u.clanTag)}]</span>`);
   }
-  if(typeof getCharmTierInfo==='function'){
+  if(typeof renderUserCharmBadge==='function'){
+    const charmBadge=renderUserCharmBadge(u,17);
+    if(charmBadge)parts.push(charmBadge);
+  }else if(typeof getCharmTierInfo==='function'){
     const ct=getCharmTierInfo(Number(u.charm||0));
-    parts.push(`<span class="charm-rank-pill" title="Charm Rank: ${esc(ct.label)}">${ct.icon}</span>`);
+    if(ct&&ct.icon)parts.push(`<span class="charm-rank-pill" title="Charm Rank: ${esc(ct.label)}">${ct.icon}</span>`);
   }
   const bonds=Array.isArray(u.bonds)?u.bonds:[];
   const couple=bonds.find(b=>b&&b.type==='couple');
@@ -2307,11 +2310,13 @@ function openPublicProfile(targetUid){
 
   const pubPosterUrl=String(u.posterUrl||'').trim();
   const pubPosterStyle=pubPosterUrl?`style="background-image:linear-gradient(180deg,rgba(8,14,32,.28) 0%,rgba(8,14,32,.84) 100%),url('${esc(pubPosterUrl)}');background-size:cover;background-position:center"`:'';
-  const pubCornerCpHtml=typeof renderCornerCpPartnerBadgeHtml==='function'?renderCornerCpPartnerBadgeHtml(u,self):'';
+  const pubInlineCpHtml=typeof renderInlineCpPartnerPillHtml==='function'
+    ? renderInlineCpPartnerPillHtml(u,self)
+    : (typeof renderCornerCpPartnerBadgeHtml==='function'?renderCornerCpPartnerBadgeHtml(u,self):'');
+  const pubCharmBadgeHtml=typeof renderUserCharmBadge==='function'?renderUserCharmBadge(u,22,{interactive:true}):'';
 
   const m=modal('Profile',`
     <div class="wp-prof-cover bn-box pf-hero-v2 ${pubPosterUrl?'has-custom-poster':''} ${esc(u.banner||'bn-aurora')}" ${pubPosterStyle} data-testid="pub-profile-hero">
-      ${pubCornerCpHtml?`<div class="pf-corner-cp-anchor pub">${pubCornerCpHtml}</div>`:''}
       <div class="wp-prof-top pf-hero-main">
         <div class="sg-av-presence-wrap pf-hero-av-slot">
           ${av(u,78)}
@@ -2320,6 +2325,7 @@ function openPublicProfile(targetUid){
         <div class="wp-prof-id pf-hero-id">
           <div class="wp-prof-name-row">
             <b>${styledName(u)}</b>
+            ${pubCharmBadgeHtml}
             <span>${flag}</span>
             ${genderChip}
           </div>
@@ -2330,6 +2336,7 @@ function openPublicProfile(targetUid){
             <span class="pf-meta-sep" aria-hidden="true">·</span>
             <span>+${fmtNum(getUserTodayPts(u))} Today</span>
           </div>
+          ${pubInlineCpHtml?`<div class="pf-inline-cp-row" data-testid="pf-inline-cp-row">${pubInlineCpHtml}</div>`:''}
           <div class="wp-prof-pills pf-hero-badges">
             ${renderOnlineActivityBadge(u)}
             <span class="wp-pill lv">Lv.${fmtNum(lvl,MAX_LEVEL)}</span>
@@ -2340,9 +2347,9 @@ function openPublicProfile(targetUid){
       </div>
       <div class="pf-hero-tags-wrap">${renderTags(u.tags,u)}</div>
       <div class="v13-stats-strip pf-stats-v2 ${canSeeWallet?'cols-5':'cols-4'}" aria-label="Player Quick Stats">
-        <div class="v13-st-cell"><b>Lv.${fmtNum(lvl,MAX_LEVEL)}</b><small>Level</small></div>
+        <button type="button" class="v13-st-cell is-interactive" id="pubStatLevelBtn" aria-label="Open Active Levels"><b>Lv.${fmtNum(lvl,MAX_LEVEL)}</b><small>Level ›</small></button>
         ${canSeeWallet?`<div class="v13-st-cell gold"><b>${fmtNum(u.coins)}</b><small>Coins</small></div>`:''}
-        <div class="v13-st-cell charm"><b>${fmtNum(gwStats.totalCharm)}</b><small>Charm</small></div>
+        <button type="button" class="v13-st-cell charm is-interactive" id="pubStatCharmBtn" aria-label="Open Charm Levels"><b>${fmtNum(gwStats.totalCharm)}</b><small>Charm ›</small></button>
         <div class="v13-st-cell"><b>${fmtNum(gwStats.totalReceivedCount||0)}</b><small>Gifts</small></div>
         <div class="v13-st-cell"><b>${streakDays}d</b><small>Streak</small></div>
       </div>
@@ -2392,6 +2399,20 @@ function openPublicProfile(targetUid){
   `,'pub-prof-sheet');
 
   if($('#pfCopyId',m))$('#pfCopyId',m).onclick=()=>copyTextClean(u.uid,'UID');
+  if($('#pubStatCharmBtn',m))$('#pubStatCharmBtn',m).onclick=e=>{
+    e.stopPropagation();
+    if(typeof openCharmLevelsModal==='function')openCharmLevelsModal(u,'charm');
+  };
+  if($('#pubStatLevelBtn',m))$('#pubStatLevelBtn',m).onclick=e=>{
+    e.stopPropagation();
+    if(typeof openCharmLevelsModal==='function')openCharmLevelsModal(u,'active');
+  };
+  $$('[data-open-charm-levels]',m).forEach(el=>{
+    el.onclick=e=>{
+      e.stopPropagation();
+      if(typeof openCharmLevelsModal==='function')openCharmLevelsModal(u,'charm');
+    };
+  });
   $$('[data-open-couple-home]',m).forEach(el=>{
     el.onclick=e=>{
       e.stopPropagation();

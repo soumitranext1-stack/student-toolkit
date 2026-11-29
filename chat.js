@@ -528,7 +528,7 @@ function renderThread(){
           <div class="wc-banner-bar ${esc(s.banner||'bn-aurora')}" data-wprof="${esc(s.uid)}">
             ${av(s,40)}
             <div class="wc-head-meta">
-              <div class="wc-name-row"><b>${styledName(s)}</b> ${dec} <span class="wc-lvl">LVL ${fmtNum(calcLevel(s.exp),MAX_LEVEL)}</span></div>
+              <div class="wc-name-row"><b>${styledName(s)}</b>${typeof renderUserCharmBadge==='function'?renderUserCharmBadge(s,16):''} ${dec} <span class="wc-lvl">LVL ${fmtNum(calcLevel(s.exp),MAX_LEVEL)}</span></div>
               ${tagsHtml}
             </div>
             ${!isOut&&s.uid?`<button type="button" class="wc-rep-btn" data-repuser="${esc(s.uid)}" data-repname="${esc(s.name)}" title="Report message" aria-label="Report player">🚩</button>`:''}
@@ -569,7 +569,7 @@ function renderThread(){
   }
   const invitePartyBtn=!t.dev&&!isInbox?`<button type="button" class="btn ghost sm" id="dmPartyInviteBtn" title="Invite to Voice Room">🎙️ Invite</button>`:'';
   $('#thHead').className='thh'+(t.dev?' dv':'');
-  $('#thHead').innerHTML=`<button class="x" id="thBack" aria-label="Back">←</button><button type="button" class="th-prof-trigger" data-headprof="${esc(peerUid)}" title="Tap to view player profile"><span class="sg-av-presence-wrap">${av(peerUser,36)}${peerAct.isOnline?'<span class="sg-online-dot sm"></span>':''}</span><div class="mid"><b>${t.dev?'<span class="anim-firetxt">Developer</span>':styledName(peerUser)}</b><small>${esc(statusLine)} · Tap for profile</small></div></button>${headActionBtn}${invitePartyBtn}${devMode&&isInbox?`<button class="btn red sm" id="clrSingle">Clear</button>`:''}`;
+  $('#thHead').innerHTML=`<button class="x" id="thBack" aria-label="Back">←</button><button type="button" class="th-prof-trigger" data-headprof="${esc(peerUid)}" title="Tap to view player profile"><span class="sg-av-presence-wrap">${av(peerUser,36)}${peerAct.isOnline?'<span class="sg-online-dot sm"></span>':''}</span><div class="mid"><b>${t.dev?'<span class="anim-firetxt">Developer</span>':styledName(peerUser)}${!t.dev&&typeof renderUserCharmBadge==='function'?renderUserCharmBadge(peerUser,16):''}</b><small>${esc(statusLine)} · Tap for profile</small></div></button>${headActionBtn}${invitePartyBtn}${devMode&&isInbox?`<button class="btn red sm" id="clrSingle">Clear</button>`:''}`;
   $('#thBack').onclick=()=>{$('#thread').hidden=true;cur=null;refreshChatPresenceLive({forceRender:true})};
   const headProfBtn=$('#thHead').querySelector('[data-headprof]');
   if(headProfBtn)headProfBtn.onclick=()=>openPublicProfile(headProfBtn.dataset.headprof);

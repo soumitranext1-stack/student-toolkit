@@ -873,15 +873,24 @@ function buildProfile(){
   const posterBgStyle=hasCustomPoster
     ? `style="background-image:linear-gradient(180deg,rgba(8,14,32,.14) 0%,rgba(8,14,32,.66) 100%),url('${esc(me.posterUrl)}');background-size:cover;background-position:center"`
     : '';
-  const cornerCpBadgeHtml=typeof renderCornerCpPartnerBadgeHtml==='function'
-    ? renderCornerCpPartnerBadgeHtml(me,true)
+  const inlineCpPillHtml=typeof renderInlineCpPartnerPillHtml==='function'
+    ? renderInlineCpPartnerPillHtml(me,true)
+    : (typeof renderCornerCpPartnerBadgeHtml==='function'?renderCornerCpPartnerBadgeHtml(me,true):'');
+
+  const charmBadgeHtml=typeof renderUserCharmBadge==='function'
+    ? renderUserCharmBadge(me,22,{interactive:true})
     : '';
+  const charmStatusObj=typeof getCharmStatusForUser==='function'
+    ? getCharmStatusForUser(me)
+    : { level: 0, currentTier: null, neededForNext: 1000 };
+  const charmRowSummary=charmStatusObj.currentTier
+    ? `Lv.${charmStatusObj.level} · ${charmStatusObj.currentTier.title}`
+    : `Lv.0 · Need ${fmtNum(charmStatusObj.neededForNext)} for Star 1`;
 
   $('#v-profile').innerHTML=`
     <div class="pf-page-shell" data-testid="profile-page-v2">
       <div class="wp-prof-cover bn-box pf-banner-tap v13-prof-hero pf-hero-v2 ${hasCustomPoster?'has-custom-poster':''} ${esc(me.banner||'bn-aurora')}" id="pBanner" ${posterBgStyle} data-testid="pf-hero-card">
-        <div class="pf-hero-top-row">
-          ${cornerCpBadgeHtml?`<div class="pf-corner-cp-anchor">${cornerCpBadgeHtml}</div>`:'<span></span>'}
+        <div class="pf-hero-top-row pf-hero-top-clean">
           <div class="wp-prof-cover-acts pf-hero-acts">
             <button type="button" class="wp-cover-pill" id="editProfileBtn">Edit</button>
             <button type="button" class="wp-cover-pill" id="accBtn">${me.accountType==='account'?'Google ✓':'Sign In'}</button>
@@ -898,6 +907,7 @@ function buildProfile(){
           <div class="wp-prof-id pf-hero-id">
             <div class="wp-prof-name-row">
               <b id="pnamePrev" class="${esc(me.textStyle||'')}">${esc(me.name)}</b>
+              ${charmBadgeHtml}
               <span class="pf-flag">${flag}</span>
               ${genderChip}
             </div>
@@ -907,6 +917,7 @@ function buildProfile(){
               <span>❤️ ${fmtNum(me.likesCount||0)}</span>
               ${me.title?`<span class="pf-meta-sep" aria-hidden="true">·</span><span class="pf-title-inline">${esc(me.title)}</span>`:''}
             </div>
+            ${inlineCpPillHtml?`<div class="pf-inline-cp-row" data-testid="pf-inline-cp-row">${inlineCpPillHtml}</div>`:''}
             <div class="wp-prof-pills pf-hero-badges">
               ${vip?`<span class="wp-pill vip">👑 ${esc(vip.toUpperCase())}</span>`:`<span class="wp-pill rank">Lv.${fmtNum(lvl,MAX_LEVEL)}</span>`}
               ${rankBadgeObj?`<span class="wp-pill gold">${esc(rankBadgeObj.badge)}</span>`:''}
@@ -923,9 +934,9 @@ function buildProfile(){
         <div class="pf-hero-tags-wrap">${renderTags(me.tags,me)}</div>
 
         <div class="v13-stats-strip pf-stats-v2 cols-5" data-testid="pf-stats-strip" aria-label="Profile Quick Stats">
-          <div class="v13-st-cell"><b>Lv.${fmtNum(lvl,MAX_LEVEL)}</b><small>Level</small></div>
+          <button type="button" class="v13-st-cell is-interactive" id="pfStatLevelBtn" data-testid="pf-stat-level-btn" aria-label="Open Active Levels"><b>Lv.${fmtNum(lvl,MAX_LEVEL)}</b><small>Level ›</small></button>
           <div class="v13-st-cell gold"><b class="coinval">${fmtNum(me.coins)}</b><small>Coins</small></div>
-          <div class="v13-st-cell charm"><b>${fmtNum(giftWallSt.totalCharm||me.charm||0)}</b><small>Charm</small></div>
+          <button type="button" class="v13-st-cell charm is-interactive" id="pfStatCharmBtn" data-testid="pf-stat-charm-btn" aria-label="Open Charm Levels"><b>${fmtNum(giftWallSt.totalCharm||me.charm||0)}</b><small>Charm ›</small></button>
           <div class="v13-st-cell"><b>${fmtNum(giftWallSt.totalReceivedCount||0)}</b><small>Gifts</small></div>
           <div class="v13-st-cell streak"><b>${streakDays}d</b><small>Streak</small></div>
         </div>
@@ -966,6 +977,10 @@ function buildProfile(){
 
           <div class="wp-edit-group pf-settings-group" aria-label="Profile Settings">
             <div class="pf-settings-head">Customization &amp; Settings</div>
+            <button type="button" class="wp-edit-row" id="pfCharmLevelsRow" data-testid="pf-charm-levels-row">
+              <span class="wp-er-lbl">Charm &amp; Active Levels</span>
+              <span class="wp-er-val"><em>${esc(charmRowSummary)}</em><i class="wp-chev">›</i></span>
+            </button>
             <button type="button" class="wp-edit-row" id="pickEditRow">
               <span class="wp-er-lbl">Edit Profile</span>
               <span class="wp-er-val"><em>Name, Gender, Region</em><i class="wp-chev">›</i></span>
@@ -1071,6 +1086,42 @@ function buildProfile(){
     };
   });
   if($('#pfInviteRow'))$('#pfInviteRow').onclick=()=>{if(typeof openReferShareModal==='function')openReferShareModal()};
+
+  if($('#pfStatCharmBtn'))$('#pfStatCharmBtn').onclick=e=>{
+    e.stopPropagation();
+    if(typeof openCharmLevelsModal==='function')openCharmLevelsModal(me,'charm');
+  };
+  if($('#pfStatLevelBtn'))$('#pfStatLevelBtn').onclick=e=>{
+    e.stopPropagation();
+    if(typeof openCharmLevelsModal==='function')openCharmLevelsModal(me,'active');
+  };
+  if($('#pfCharmLevelsRow'))$('#pfCharmLevelsRow').onclick=()=>{
+    if(typeof openCharmLevelsModal==='function')openCharmLevelsModal(me,'charm');
+  };
+  $$('[data-open-charm-levels]',$('#v-profile')).forEach(el=>{
+    el.onclick=e=>{
+      e.stopPropagation();
+      if(typeof openCharmLevelsModal==='function')openCharmLevelsModal(me,'charm');
+    };
+  });
+
+  if($('#pfStatCharmBtn'))$('#pfStatCharmBtn').onclick=e=>{
+    e.stopPropagation();
+    if(typeof openCharmLevelsModal==='function')openCharmLevelsModal(me,'charm');
+  };
+  if($('#pfStatLevelBtn'))$('#pfStatLevelBtn').onclick=e=>{
+    e.stopPropagation();
+    if(typeof openCharmLevelsModal==='function')openCharmLevelsModal(me,'active');
+  };
+  if($('#pfCharmLevelsRow'))$('#pfCharmLevelsRow').onclick=()=>{
+    if(typeof openCharmLevelsModal==='function')openCharmLevelsModal(me,'charm');
+  };
+  $$('[data-open-charm-levels]',$('#v-profile')).forEach(el=>{
+    el.onclick=e=>{
+      e.stopPropagation();
+      if(typeof openCharmLevelsModal==='function')openCharmLevelsModal(me,'charm');
+    };
+  });
 
   $$('[data-open-couple-home]',$('#v-profile')).forEach(el=>{
     el.onclick=e=>{
