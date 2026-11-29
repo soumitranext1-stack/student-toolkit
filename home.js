@@ -10,7 +10,9 @@ const TOOL_SVG={
   resume:`<svg viewBox="0 0 24 24" fill="none"><rect x="5" y="3" width="14" height="18" rx="2.5" stroke="#a88bff" stroke-width="2"/><circle cx="10" cy="8.5" r="2" stroke="#35e0b5" stroke-width="1.8"/><path d="M13 8.5h4M8 13.5h8M8 17h6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>`,
   hand:`<svg viewBox="0 0 24 24" fill="none"><path d="M4 20h16M14.5 4.5l5 5L9 20H4v-5L14.5 4.5z" stroke="#ffd36b" stroke-width="2" stroke-linejoin="round"/></svg>`,
   idcard:`<svg viewBox="0 0 24 24" fill="none"><rect x="2.5" y="5" width="19" height="14" rx="2.5" stroke="#7b8cff" stroke-width="2"/><circle cx="8" cy="11.5" r="2.2" stroke="#2ee6c5" stroke-width="1.8"/><path d="M5.5 16c.6-1.2 4.4-1.2 5 0M13 10h6M13 13.5h5M13 16.5h3.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>`,
-  canvas:`<svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="9" stroke="#ff4d6a" stroke-width="2"/><circle cx="9" cy="10" r="1.5" fill="#ffd36b"/><circle cx="14.5" cy="9.5" r="1.5" fill="#2ee6c5"/><circle cx="15" cy="14" r="1.5" fill="#a88bff"/><path d="M8.5 15.5c1 .8 2.2.8 3 0" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>`
+  canvas:`<svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="9" stroke="#ff4d6a" stroke-width="2"/><circle cx="9" cy="10" r="1.5" fill="#ffd36b"/><circle cx="14.5" cy="9.5" r="1.5" fill="#2ee6c5"/><circle cx="15" cy="14" r="1.5" fill="#a88bff"/><path d="M8.5 15.5c1 .8 2.2.8 3 0" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>`,
+  bgstudio:`<svg viewBox="0 0 24 24" fill="none"><rect x="3" y="4" width="18" height="16" rx="3" stroke="#2ee6c5" stroke-width="2"/><circle cx="12" cy="12" r="4.2" stroke="#7b8cff" stroke-width="2" stroke-dasharray="2.6 2"/><path d="M18.2 3.2l.8 1.9 1.9.8-1.9.8-.8 1.9-.8-1.9-1.9-.8 1.9-.8.8-1.9z" fill="#ffd36b"/></svg>`,
+  webpstudio:`<svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="8.5" stroke="#a88bff" stroke-width="2"/><path d="M12 3.5a8.5 8.5 0 0 1 7.36 4.25" stroke="#35e0b5" stroke-width="2.2" stroke-linecap="round"/><path d="M10.2 9.2l4.8 2.8-4.8 2.8V9.2z" fill="#ff4d6a" stroke="#ffd36b" stroke-width="1.3" stroke-linejoin="round"/></svg>`
 };
 
 const POSTERS=[
@@ -44,7 +46,10 @@ function mountToolsDrawer(){
     }
     const tg=$('#toolGrid');
     if(tg){
-      tg.innerHTML=TOOLS.map(t=>`<a class="card tool" href="${esc(t[0])}" data-stat="${esc(t[4])}" data-href="${esc(t[0])}"><div class="art">${TOOL_SVG[t[1]]}</div><b>${esc(t[2])}</b><small>${esc(t[3])}</small></a>`).join('');
+      const baseToolsHtml=TOOLS.map(t=>`<a class="card tool" href="${esc(t[0])}" data-stat="${esc(t[4])}" data-href="${esc(t[0])}"><div class="art">${TOOL_SVG[t[1]]}</div><b>${esc(t[2])}</b><small>${esc(t[3])}</small></a>`).join('');
+      const standaloneSlots=(typeof StandaloneToolRules!=='undefined'&&Array.isArray(StandaloneToolRules.STANDALONE_TOOL_SLOTS))?StandaloneToolRules.STANDALONE_TOOL_SLOTS:[];
+      const standaloneHtml=standaloneSlots.map(s=>`<a class="card tool st-tool-card" href="${esc(s.href)}" data-standalone="1" data-slot-id="${esc(s.id)}" data-href="${esc(s.href)}" data-stat="${esc(s.stat||'tool_open')}"><div class="art">${TOOL_SVG[s.icon]||TOOL_SVG.canvas}</div><b>${esc(s.title)}</b><small>${esc(s.subtitle)}</small></a>`).join('');
+      tg.innerHTML=baseToolsHtml+standaloneHtml;
     }
     toolsDrawerMounted=true;
   }
@@ -179,10 +184,168 @@ function renderHome(){
   renderHomeHub();
 }
 
+/* ===== Standalone HTML Studio Viewer (In-App Iframe + Back + Direct Page Support) ===== */
+let activeStandaloneSlot=null;
+let standaloneLoadSeq=0;
+
+function closeStandaloneToolViewer(){
+  const overlay=$('#standaloneToolOverlay');
+  if(!overlay)return;
+  standaloneLoadSeq++;
+  activeStandaloneSlot=null;
+  overlay.classList.remove('open');
+  overlay.hidden=true;
+  overlay.innerHTML='';
+  document.body.classList.remove('st-viewer-lock');
+}
+window.closeStandaloneToolViewer=closeStandaloneToolViewer;
+
+function renderStandaloneViewerEmpty(bodyEl, slot){
+  if(!bodyEl||!slot)return;
+  bodyEl.innerHTML=`
+    <div class="st-viewer-empty-wrap">
+      <div class="card st-viewer-empty">
+        <div class="st-viewer-empty-ico" aria-hidden="true">${TOOL_SVG[slot.icon]||TOOL_SVG.canvas}</div>
+        <h3>${esc(slot.title)}</h3>
+        <p>${esc(slot.subtitle)}</p>
+        <div class="st-viewer-file-row">
+          <span>Target file</span>
+          <code>${esc(slot.filename)}</code>
+        </div>
+        <p class="st-viewer-hint">Upload <b>${esc(slot.filename)}</b> to your repository root folder to launch this studio tool here.</p>
+        <div class="st-viewer-empty-acts">
+          <button type="button" class="btn sm" id="stViewerRetryBtn">Retry</button>
+          <a class="btn ghost sm" id="stViewerEmptyDirect" href="${esc(slot.href)}">Open Direct ↗</a>
+          <button type="button" class="btn ghost sm" id="stViewerEmptyBack">← Back to Tools</button>
+        </div>
+      </div>
+    </div>
+  `;
+  const retryBtn=$('#stViewerRetryBtn',bodyEl);
+  if(retryBtn)retryBtn.onclick=()=>loadStandaloneSlotFrame(slot,bodyEl);
+  const directEl=$('#stViewerEmptyDirect',bodyEl);
+  if(directEl)directEl.onclick=()=>{try{sessionStorage.setItem('sg_return','tools')}catch{}};
+  const backBtn=$('#stViewerEmptyBack',bodyEl);
+  if(backBtn)backBtn.onclick=()=>{
+    if(typeof playSfx==='function')playSfx('tap');
+    closeStandaloneToolViewer();
+  };
+}
+
+function loadStandaloneSlotFrame(slot, bodyEl){
+  if(!slot||!bodyEl)return;
+  const seq=++standaloneLoadSeq;
+  bodyEl.innerHTML=`<div class="st-viewer-loading"><span class="st-viewer-spinner" aria-hidden="true"></span><span>Opening ${esc(slot.title)}…</span></div>`;
+
+  const mountIframe=()=>{
+    if(seq!==standaloneLoadSeq||!activeStandaloneSlot||activeStandaloneSlot.id!==slot.id)return;
+    bodyEl.innerHTML='';
+    const frame=document.createElement('iframe');
+    frame.className='st-viewer-frame';
+    frame.src=slot.href;
+    frame.title=slot.title;
+    frame.setAttribute('allow','clipboard-read; clipboard-write');
+    frame.setAttribute('allowfullscreen','');
+    bodyEl.appendChild(frame);
+  };
+
+  if(typeof fetch!=='function'||typeof StandaloneToolRules==='undefined'){
+    mountIframe();
+    return;
+  }
+
+  fetch(slot.href,{method:'GET',cache:'no-cache'})
+    .then(async res=>{
+      let bodyText='';
+      try{bodyText=await res.text()}catch{}
+      return StandaloneToolRules.classifyStandaloneToolResponse({
+        ok:res.ok,
+        status:res.status,
+        contentType:res.headers.get('content-type')||'',
+        bodyText
+      });
+    })
+    .then(verdict=>{
+      if(seq!==standaloneLoadSeq||!activeStandaloneSlot||activeStandaloneSlot.id!==slot.id)return;
+      if(verdict.state==='ready'){
+        mountIframe();
+      }else{
+        renderStandaloneViewerEmpty(bodyEl,slot);
+      }
+    })
+    .catch(()=>{
+      if(seq!==standaloneLoadSeq||!activeStandaloneSlot||activeStandaloneSlot.id!==slot.id)return;
+      renderStandaloneViewerEmpty(bodyEl,slot);
+    });
+}
+
+function openStandaloneToolViewer(slotOrHref){
+  const slot=(typeof slotOrHref==='string'&&typeof StandaloneToolRules!=='undefined')
+    ? StandaloneToolRules.findStandaloneToolSlot(slotOrHref)
+    : slotOrHref;
+  if(!slot)return;
+  const overlay=$('#standaloneToolOverlay');
+  if(!overlay){
+    openPage(slot.href,'tools');
+    return;
+  }
+  activeStandaloneSlot=slot;
+  overlay.innerHTML=`
+    <div class="st-viewer-bar">
+      <button type="button" class="btn ghost sm st-back-btn" id="stViewerBackBtn" aria-label="Back to Student Tools">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+        <span>Back</span>
+      </button>
+      <div class="st-viewer-title-wrap">
+        <b id="stViewerTitle">${esc(slot.title)}</b>
+        <small>${esc(slot.filename)}</small>
+      </div>
+      <a class="btn sm st-direct-btn" id="stViewerDirectLink" href="${esc(slot.href)}" title="Open standalone HTML page directly">
+        <span>Open Page</span>
+        <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17L17 7"/><path d="M8 7h9v9"/></svg>
+      </a>
+    </div>
+    <div class="st-viewer-body" id="stViewerBody"></div>
+  `;
+  overlay.hidden=false;
+  document.body.classList.add('st-viewer-lock');
+  requestAnimationFrame(()=>overlay.classList.add('open'));
+  if(typeof pushBackGuardState==='function')pushBackGuardState('standalone-tool');
+  if(typeof playSfx==='function')playSfx('click');
+
+  const backBtn=$('#stViewerBackBtn',overlay);
+  if(backBtn)backBtn.onclick=()=>{
+    if(typeof playSfx==='function')playSfx('tap');
+    closeStandaloneToolViewer();
+  };
+  const directLink=$('#stViewerDirectLink',overlay);
+  if(directLink)directLink.onclick=()=>{
+    try{sessionStorage.setItem('sg_return','tools')}catch{}
+  };
+
+  loadStandaloneSlotFrame(slot,$('#stViewerBody',overlay));
+}
+window.openStandaloneToolViewer=openStandaloneToolViewer;
+
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'&&activeStandaloneSlot){
+    closeStandaloneToolViewer();
+  }
+});
+
 if($('#toolGrid')){
   $('#toolGrid').onclick=e=>{
     const a=e.target.closest('[data-href]');
     if(a){
+      if(a.dataset.standalone==='1'){
+        if(e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;
+        e.preventDefault();
+        const slot=typeof StandaloneToolRules!=='undefined'?StandaloneToolRules.findStandaloneToolSlot(a.dataset.slotId||a.dataset.href):null;
+        if(slot){
+          openStandaloneToolViewer(slot);
+          return;
+        }
+      }
       e.preventDefault();
       closeToolsDrawer();
       openToolClean(a.dataset.href,a.dataset.stat);

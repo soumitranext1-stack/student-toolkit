@@ -2686,6 +2686,13 @@ function handleAppBack(){
     pushBackGuardState('after-thread');
     return 'close-chat-thread';
   }
+  /* 4b. Close Standalone HTML Studio Tool Viewer if currently open */
+  const standaloneOverlay=$('#standaloneToolOverlay');
+  if(standaloneOverlay&&!standaloneOverlay.hidden){
+    if(typeof closeStandaloneToolViewer==='function')closeStandaloneToolViewer();
+    pushBackGuardState('after-standalone-tool');
+    return 'close-standalone-tool';
+  }
   /* 5. Close Student Tools Drawer if currently open */
   const drawer=$('#toolsDrawer');
   if(drawer&&drawer.classList.contains('open')){
