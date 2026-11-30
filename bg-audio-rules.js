@@ -77,8 +77,75 @@
     return !singleTrackLoop;
   }
 
-  function shouldIgnorePageHideUnload(eventPersisted) {
-    return Boolean(eventPersisted);
+  function shouldIgnorePageHideUnload(eventPersisted, opts) {
+    if (Boolean(eventPersisted)) return true;
+    const o = opts && typeof opts === 'object' ? opts : {};
+    if (Boolean(o.isAudioPlaying) || Boolean(o.keepAliveInBackground)) return true;
+    return false;
+  }
+
+  function shouldAttemptBackgroundResume(state) {
+    const s = state && typeof state === 'object' ? state : {};
+    if (!s.wantPlaying) return false;
+    if (s.explicitUserPause) return false;
+    if (s.speakerOn === false) return false;
+    if (s.ended) return false;
+    const maxAttempts = Number.isFinite(Number(s.maxAttempts)) ? Math.max(1, Number(s.maxAttempts)) : 4;
+    const attempts = Number.isFinite(Number(s.attempts)) ? Math.max(0, Number(s.attempts)) : 0;
+    return attempts < maxAttempts;
+  }
+
+  function shouldSkipStaleSelfEviction(opts) {
+    const o = opts && typeof opts === 'object' ? opts : {};
+    return Boolean(o.isHidden) || Boolean(o.isAudioPlaying);
+  }
+
+  function buildSilentKeepAliveWavDataUri(durationSec) {
+    const sampleRate = 8000;
+    const secs = Number.isFinite(Number(durationSec)) ? Math.max(0.2, Math.min(2, Number(durationSec))) : 0.5;
+    const dataSize = Math.floor(sampleRate * secs);
+    const totalSize = 44 + dataSize;
+    const bytes = new Uint8Array(totalSize);
+    const writeStr = (off, str) => {
+      for (let i = 0; i < str.length; i++) bytes[off + i] = str.charCodeAt(i);
+    };
+    const writeU32 = (off, val) => {
+      bytes[off] = val & 0xff;
+      bytes[off + 1] = (val >>> 8) & 0xff;
+      bytes[off + 2] = (val >>> 16) & 0xff;
+      bytes[off + 3] = (val >>> 24) & 0xff;
+    };
+    const writeU16 = (off, val) => {
+      bytes[off] = val & 0xff;
+      bytes[off + 1] = (val >>> 8) & 0xff;
+    };
+    writeStr(0, 'RIFF');
+    writeU32(4, 36 + dataSize);
+    writeStr(8, 'WAVE');
+    writeStr(12, 'fmt ');
+    writeU32(16, 16);
+    writeU16(20, 1); // PCM
+    writeU16(22, 1); // mono
+    writeU32(24, sampleRate);
+    writeU32(28, sampleRate);
+    writeU16(32, 1); // block align
+    writeU16(34, 8); // 8-bit unsigned PCM
+    writeStr(36, 'data');
+    writeU32(40, dataSize);
+    bytes.fill(128, 44); // 0x80 = exact silence in 8-bit unsigned PCM
+    const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+    let b64 = '';
+    for (let i = 0; i < bytes.length; i += 3) {
+      const a = bytes[i];
+      const b = i + 1 < bytes.length ? bytes[i + 1] : 0;
+      const c = i + 2 < bytes.length ? bytes[i + 2] : 0;
+      const triplet = (a << 16) | (b << 8) | c;
+      b64 += alphabet[(triplet >>> 18) & 63];
+      b64 += alphabet[(triplet >>> 12) & 63];
+      b64 += i + 1 < bytes.length ? alphabet[(triplet >>> 6) & 63] : '=';
+      b64 += i + 2 < bytes.length ? alphabet[triplet & 63] : '=';
+    }
+    return 'data:audio/wav;base64,' + b64;
   }
 
   const api = {
@@ -87,7 +154,10 @@
     buildMediaSessionMetadata,
     computeMediaSessionPosition,
     shouldAutoAdvanceOnEnded,
-    shouldIgnorePageHideUnload
+    shouldIgnorePageHideUnload,
+    shouldAttemptBackgroundResume,
+    shouldSkipStaleSelfEviction,
+    buildSilentKeepAliveWavDataUri
   };
 
   if (typeof module !== 'undefined' && module.exports) {

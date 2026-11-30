@@ -477,15 +477,18 @@
       : '';
     const seatLabel = idx === 0
       ? (ownerInfo && !ownerInfo.online ? 'Room Owner · Offline' : 'Owner Stage · Mic #1')
-      : (idx === 1 && rm.partnerSeat ? '💞 Partner Seat · Mic #2' : (idx < 4 ? `Seat ${idx} · Mic #${idx + 1}` : `Seat ${idx} · Listener`));
+      : (idx === 9
+        ? '⭐ Owner Side Seat · Co-Host Mic'
+        : (idx === 1 && rm.partnerSeat ? '💞 Partner Seat · Mic #2' : (idx < 4 ? `Seat ${idx} · Mic #${idx + 1}` : `Seat ${idx} · Listener`)));
 
     const headProfileUid = (s && s.uid) || (resolvedHead && resolvedHead.uid) || '';
-    const m = modal(resolvedHead ? esc(resolvedHead.name) : `Seat ${idx}`, `
+    const emptySeatTitle = idx === 9 ? 'Owner Side Seat' : `Seat ${idx}`;
+    const m = modal(resolvedHead ? esc(resolvedHead.name) : emptySeatTitle, `
       <div class="sas-shell" data-testid="vr-seat-action-sheet" data-seat-target="${idx}">
         <div class="sas-head ${headProfileUid ? 'is-clickable' : ''}" ${headProfileUid ? `data-sas-act="view_profile" role="button" tabindex="0" title="Tap to visit ${esc(resolvedHead ? resolvedHead.name : 'Player')}'s profile"` : ''}>
-          ${resolvedHead ? av(resolvedHead.userForAvatar, 46) : `<div class="sas-empty-ico">${plan.isLocked ? '🔒' : '💺'}</div>`}
+          ${resolvedHead ? av(resolvedHead.userForAvatar, 46) : `<div class="sas-empty-ico">${plan.isLocked ? '🔒' : (idx === 9 ? '⭐' : '💺')}</div>`}
           <div class="sas-meta">
-            <b>${resolvedHead ? esc(resolvedHead.name) : (plan.isLocked ? `Seat ${idx} (Closed)` : `Seat ${idx} (Open)`)}</b>
+            <b>${resolvedHead ? esc(resolvedHead.name) : (plan.isLocked ? `${emptySeatTitle} (Closed)` : `${emptySeatTitle} (Open)`)}</b>
             <small>${esc(seatLabel)}${headProfileUid ? ' · Tap for Profile ›' : ''}</small>
             ${badgesHtml}
           </div>
@@ -564,7 +567,10 @@
           }
         }
         occ.muted = nextMuted;
-        occ.speaking = !nextMuted && idx < 4;
+        const canSpeakHere = typeof isMicSeatIndex === 'function'
+          ? isMicSeatIndex(idx, cur)
+          : ((idx >= 0 && idx < 4) || (idx === 9 && Boolean(cur.ownerSideSeat)));
+        occ.speaking = !nextMuted && canSpeakHere;
         if (occ.uid === uid && !nextMuted && typeof PartyWebRtcMesh !== 'undefined' && typeof PartyWebRtcMesh.syncMicPeers === 'function') {
           PartyWebRtcMesh.syncMicPeers(cur);
         }
@@ -821,7 +827,7 @@
                   : '';
                 const subTxt = isOwn
                   ? (mb.offlineOwner ? 'Offline · Permanent Owner' : (mb.seatIdx != null ? `Online · Seat ${mb.seatIdx}` : 'Online · Owner'))
-                  : (mb.seatIdx != null ? `Seat ${mb.seatIdx}` : 'Listener');
+                  : (mb.seatIdx === 9 ? '⭐ Owner Side Seat' : (mb.seatIdx != null ? `Seat ${mb.seatIdx}` : 'Listener'));
                 return `<button type="button" class="ri-member-row is-clickable ${isOwn ? 'is-owner-row' : ''}" data-vr-member-prof="${esc(mb.uid || '')}" data-user-frame="${esc(resolvedMb.frame || 'none')}" title="Visit ${esc(resolvedMb.name)}'s profile">
                   ${av(resolvedMb.userForAvatar, 38)}
                   <div class="ri-m-info">
@@ -1309,6 +1315,13 @@
         </div>
 
         <div class="rset-toggles">
+          <label class="rset-toggle-row rset-switch-row">
+            <span>⭐ Owner Side Extra Seat <small class="rset-toggle-sub">Extra mic seat right beside Owner</small></span>
+            <span class="rset-switch">
+              <input type="checkbox" id="rsetOwnerSideSeat" ${s.ownerSideSeat ? 'checked' : ''} ${dis} data-testid="rset-owner-side-seat">
+              <span class="rset-switch-track" aria-hidden="true"></span>
+            </span>
+          </label>
           <label class="rset-toggle-row"><span>💞 Partner Seat (Co-Host Seat 1)</span><input type="checkbox" id="rsetPartnerSeat" ${s.partnerSeat ? 'checked' : ''} ${dis} data-testid="rset-partner-seat"></label>
           <label class="rset-toggle-row"><span>🎧 High Quality Mode</span><input type="checkbox" id="rsetHq" ${live.hqAudio ? 'checked' : ''} ${dis} data-testid="rset-hq"></label>
           <label class="rset-toggle-row"><span>🔇 Ban Text Chatting</span><input type="checkbox" id="rsetBanText" ${s.banTextChat ? 'checked' : ''} ${dis} data-testid="rset-ban-text"></label>
@@ -1413,8 +1426,25 @@
           ts: Date.now()
         }].slice(-45);
       }
+      const prevOwnerSideSeat = Boolean(cur.ownerSideSeat);
       cur.tag = $('#rsetTag', m)?.value || cur.tag;
       cur.region = $('#rsetRegion', m)?.value || 'India';
+      cur.ownerSideSeat = Boolean($('#rsetOwnerSideSeat', m)?.checked);
+      if (!cur.ownerSideSeat) {
+        if (cur.seats && cur.seats['9']) {
+          const stoodUid = cur.seats['9'].uid;
+          delete cur.seats['9'];
+          if (cur.members && stoodUid && cur.members[stoodUid] && Number(cur.members[stoodUid].seatIdx) === 9) {
+            cur.members[stoodUid].seatIdx = null;
+          }
+          if (stoodUid === uid && typeof PartyWebRtcMesh !== 'undefined') {
+            PartyWebRtcMesh.setMicMuted(true);
+          }
+        }
+        if (Array.isArray(cur.lockedSeats)) {
+          cur.lockedSeats = cur.lockedSeats.filter(n => Number(n) !== 9);
+        }
+      }
       cur.partnerSeat = Boolean($('#rsetPartnerSeat', m)?.checked);
       cur.hqAudio = Boolean($('#rsetHq', m)?.checked);
       cur.banTextChat = Boolean($('#rsetBanText', m)?.checked);
@@ -1423,9 +1453,13 @@
       if (isSingleOwner(cur, uid)) {
         cur.password = $('#rsetPassOn', m)?.checked ? ($('#rsetPassVal', m)?.value || '').trim().slice(0, 20) : '';
       }
-      logRoomOperation(cur, 'Updated Settings', `${cur.title} · ${cur.tag}${cur.partnerSeat ? ' · Partner Seat' : ''}`);
+      logRoomOperation(
+        cur,
+        'Updated Settings',
+        `${cur.title} · ${cur.tag}${cur.ownerSideSeat ? ' · Owner Side Seat ON' : ''}${cur.partnerSeat ? ' · Partner Seat' : ''}`
+      );
       if (cur.isOwnedRoom && typeof syncOwnedRoomProfileSnapshot === 'function') syncOwnedRoomProfileSnapshot(cur);
-      persistPartyRoom(cur, { fullReplace: nextMode !== prevMode });
+      persistPartyRoom(cur, { fullReplace: nextMode !== prevMode || prevOwnerSideSeat !== cur.ownerSideSeat });
       if (typeof buildProfile === 'function') buildProfile();
       toast('✓ Room Settings saved!');
       m.close();

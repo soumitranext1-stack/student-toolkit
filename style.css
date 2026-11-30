@@ -3525,6 +3525,40 @@ body.light .gs-bond-note.occupied{background:#fffbeb;color:#92400e}
   border:1px solid rgba(255,255,255,.14);
 }
 .pfs-owner-solo{display:flex;justify-content:center;margin-bottom:10px}
+.pfs-owner-pair{
+  display:grid;grid-template-columns:repeat(2,minmax(0,148px));
+  justify-content:center;align-items:start;gap:12px;margin-bottom:10px;
+}
+.pfs-owner-pair .pfs-seat-wrap{width:100%}
+.pfs-owner-pair .pfs-seat.is-owner-side{padding-top:6px}
+.pfs-seat.is-owner-side{
+  border-color:rgba(251,191,36,.36);
+  background:linear-gradient(165deg,rgba(245,158,11,.14),rgba(15,23,42,.62));
+}
+.pfs-seat.empty .open-ring.pfs-frame-side-open{
+  width:56px;height:56px;
+  border-color:rgba(251,191,36,.7);
+  background:rgba(245,158,11,.14);
+  color:#fde68a;
+}
+.pfs-seat-ring.pfs-frame-side{
+  border:2px solid #fbbf24;
+  box-shadow:0 0 0 2px rgba(245,158,11,.24),0 4px 12px rgba(245,158,11,.28);
+}
+.pfs-role-chip.side{
+  background:linear-gradient(90deg,rgba(245,158,11,.28),rgba(236,72,153,.24));
+  border:1px solid rgba(251,191,36,.5);
+  color:#fef08a;
+}
+#partyFsRoot[data-room-theme="light"] .pfs-seat.is-owner-side{
+  border-color:rgba(217,119,6,.42);
+  background:linear-gradient(165deg,rgba(254,243,199,.85),rgba(255,255,255,.9));
+}
+#partyFsRoot[data-room-theme="light"] .pfs-role-chip.side{
+  background:#fef3c7;
+  border-color:#f59e0b;
+  color:#92400e;
+}
 .pfs-owner-duo{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:8px;margin-bottom:10px}
 .pfs-duo-link{display:flex;flex-direction:column;align-items:center;gap:2px;color:#f472b6}
 .pfs-duo-link span{font-size:9px;font-weight:900;letter-spacing:.08em}
@@ -3771,7 +3805,117 @@ body.light .gs-bond-note.occupied{background:#fffbeb;color:#92400e}
   display:grid;place-items:center;cursor:pointer;line-height:1;
 }
 
-/* 4. Bottom Action Dock */
+/* 4. Live Mic Status Strip + Bottom Action Dock */
+.pfs-mic-bar{
+  position:relative;z-index:2;
+  display:flex;align-items:center;justify-content:space-between;gap:8px;
+  min-height:30px;padding:4px 9px;border-radius:12px;flex-shrink:0;
+  background:rgba(10,16,34,.78);border:1px solid rgba(255,255,255,.12);
+  backdrop-filter:blur(10px);font-size:11px;line-height:1.2;
+}
+.pfs-mic-bar-left{display:flex;align-items:center;gap:6px;min-width:0;flex:1 1 auto}
+.pfs-mic-bar-right{display:flex;align-items:center;gap:5px;flex-shrink:0}
+.pfs-mic-dot{width:7px;height:7px;border-radius:50%;flex-shrink:0;background:#94a3b8}
+.pfs-mic-lbl{font-weight:800;font-size:11px;letter-spacing:.01em;white-space:nowrap;color:#e2e8f0}
+.pfs-mic-sub{color:rgba(226,232,240,.72);font-size:10.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+
+/* State-specific visual feedback */
+.pfs-mic-bar.state-live{border-color:rgba(52,211,153,.35);background:rgba(6,78,59,.32)}
+.pfs-mic-bar.state-live .pfs-mic-dot{background:#34d399;box-shadow:0 0 8px rgba(52,211,153,.8)}
+.pfs-mic-bar.state-live .pfs-mic-lbl{color:#a7f3d0}
+.pfs-mic-bar.state-live.is-speaking{border-color:rgba(52,211,153,.72);background:rgba(6,95,70,.46);box-shadow:0 0 14px rgba(16,185,129,.22)}
+
+.pfs-mic-bar.state-muted{border-color:rgba(248,113,113,.26);background:rgba(30,20,34,.72)}
+.pfs-mic-bar.state-muted .pfs-mic-dot{background:#f87171}
+.pfs-mic-bar.state-muted .pfs-mic-lbl{color:#fecaca}
+
+.pfs-mic-bar.state-connecting,
+.pfs-mic-bar.state-reconnecting{border-color:rgba(251,191,36,.5);background:rgba(120,53,15,.36)}
+.pfs-mic-bar.state-connecting .pfs-mic-dot,
+.pfs-mic-bar.state-reconnecting .pfs-mic-dot{background:#fbbf24;animation:pfsMicPulse 1s ease-in-out infinite}
+.pfs-mic-bar.state-connecting .pfs-mic-lbl,
+.pfs-mic-bar.state-reconnecting .pfs-mic-lbl{color:#fde68a}
+
+.pfs-mic-bar.state-blocked{border-color:rgba(239,68,68,.62);background:rgba(127,29,29,.48)}
+.pfs-mic-bar.state-blocked .pfs-mic-dot{background:#ef4444;box-shadow:0 0 8px rgba(239,68,68,.85)}
+.pfs-mic-bar.state-blocked .pfs-mic-lbl{color:#fecaca}
+
+.pfs-mic-bar.state-listener{background:rgba(15,23,42,.56);border-color:rgba(255,255,255,.08)}
+.pfs-mic-bar.state-listener .pfs-mic-dot{background:#64748b}
+.pfs-mic-bar.state-listener .pfs-mic-lbl{color:#cbd5e1}
+
+/* Live 5-Bar Voice Input Level Meter */
+.pfs-mic-meter{
+  display:inline-flex;align-items:flex-end;gap:2.5px;height:14px;padding:1px 4px;
+  border-radius:6px;background:rgba(15,23,42,.45);flex-shrink:0;
+}
+.pfs-mic-meter i{
+  display:block;width:3px;height:16%;min-height:2px;border-radius:99px;
+  background:#34d399;transition:height .07s ease-out,background-color .1s ease;
+}
+.pfs-mic-meter i.hot{background:#fde047;box-shadow:0 0 6px rgba(250,204,21,.6)}
+
+.pfs-mic-chip{
+  display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border-radius:999px;
+  border:1px solid rgba(255,255,255,.16);background:rgba(15,23,42,.72);color:#e2e8f0;
+  font-size:10.5px;font-weight:700;cursor:pointer;white-space:nowrap;line-height:1.2;
+}
+.pfs-mic-chip.retry{
+  background:linear-gradient(135deg,#ef4444,#f97316);border-color:rgba(254,202,202,.55);color:#fff;font-weight:800;
+}
+.pfs-mic-chip.dev{max-width:136px;overflow:hidden;text-overflow:ellipsis}
+.pfs-mic-bar{overflow:hidden;box-sizing:border-box}
+@media (max-width:520px){
+  .pfs-mic-bar.state-blocked .pfs-mic-chip.dev{display:none}
+  .pfs-mic-chip.dev{max-width:116px}
+}
+
+#partyFsRoot[data-room-theme="light"] .pfs-mic-bar{
+  background:rgba(255,255,255,.88);border-color:rgba(15,23,42,.12);
+}
+#partyFsRoot[data-room-theme="light"] .pfs-mic-lbl{color:#0f172a}
+#partyFsRoot[data-room-theme="light"] .pfs-mic-sub{color:#475569}
+#partyFsRoot[data-room-theme="light"] .pfs-mic-bar.state-live{background:rgba(209,250,229,.88);border-color:#10b981}
+#partyFsRoot[data-room-theme="light"] .pfs-mic-bar.state-live .pfs-mic-lbl{color:#065f46}
+#partyFsRoot[data-room-theme="light"] .pfs-mic-bar.state-blocked{background:rgba(254,226,226,.92);border-color:#ef4444}
+#partyFsRoot[data-room-theme="light"] .pfs-mic-bar.state-blocked .pfs-mic-lbl{color:#991b1b}
+#partyFsRoot[data-room-theme="light"] .pfs-mic-bar.state-reconnecting,
+#partyFsRoot[data-room-theme="light"] .pfs-mic-bar.state-connecting{background:rgba(254,243,199,.92);border-color:#f59e0b}
+#partyFsRoot[data-room-theme="light"] .pfs-mic-bar.state-reconnecting .pfs-mic-lbl,
+#partyFsRoot[data-room-theme="light"] .pfs-mic-bar.state-connecting .pfs-mic-lbl{color:#92400e}
+#partyFsRoot[data-room-theme="light"] .pfs-mic-chip.dev{background:#f1f5f9;border-color:#cbd5e1;color:#0f172a}
+
+@keyframes pfsMicPulse{
+  0%,100%{opacity:1;transform:scale(1)}
+  50%{opacity:.4;transform:scale(.75)}
+}
+
+/* Mic Device & Audio Processing Modal */
+.pfs-mic-modal{display:flex;flex-direction:column;gap:10px}
+.pfs-mic-modal-stat{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+  padding:10px 12px;border-radius:12px;background:rgba(15,23,42,.55);border:1px solid rgba(255,255,255,.12);
+}
+.pfs-mic-modal-stat b{display:block;font-size:13px}
+.pfs-mic-modal-stat small{display:block;font-size:11.5px;color:var(--mu);margin-top:2px}
+.pfs-mic-modal-stat.state-live{border-color:rgba(52,211,153,.5);background:rgba(6,78,59,.28)}
+.pfs-mic-modal-stat.state-blocked{border-color:rgba(239,68,68,.55);background:rgba(127,29,29,.32)}
+.pfs-mic-proc-grid{display:flex;flex-wrap:wrap;gap:6px}
+.pfs-mic-proc-chip{
+  padding:4px 9px;border-radius:999px;font-size:11px;font-weight:700;
+  background:rgba(16,185,129,.16);border:1px solid rgba(52,211,153,.35);color:#6ee7b7;
+}
+.pfs-mic-dev-hd{font-size:11.5px;font-weight:800;color:var(--mu);margin:2px 0 -4px}
+.pfs-mic-dev-list{display:flex;flex-direction:column;gap:6px;max-height:200px;overflow-y:auto}
+.pfs-mic-dev-opt{
+  display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;
+  padding:9px 11px;border-radius:11px;border:1px solid var(--bd);background:var(--c2);
+  color:var(--fg);font-size:12.5px;font-weight:600;text-align:left;cursor:pointer;
+}
+.pfs-mic-dev-opt.active{border-color:#34d399;background:rgba(16,185,129,.16)}
+.pfs-mic-dev-tag{font-size:10px;font-weight:800;padding:2px 7px;border-radius:999px;background:#10b981;color:#fff}
+.pfs-mic-dev-empty{font-size:12px;color:var(--mu);padding:8px 0}
+
 .pfs-dock-v14{
   display:flex;align-items:center;gap:5px;flex-shrink:0;
   padding:6px;border-radius:16px;background:rgba(7,12,28,.82);
@@ -3781,8 +3925,21 @@ body.light .gs-bond-note.occupied{background:#fffbeb;color:#92400e}
   width:38px;height:38px;border-radius:12px;border:1px solid rgba(255,255,255,.18);
   background:rgba(15,23,42,.84);color:#fff;font-size:16px;
   display:inline-flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0;
+  transition:box-shadow .12s ease,border-color .15s ease,background-color .15s ease;
 }
 .pfs-dock-ico.live{background:rgba(5,150,105,.38);border-color:#34d399}
+.pfs-dock-ico.live.speaking{
+  background:rgba(16,185,129,.55);border-color:#6ee7b7;
+  box-shadow:0 0 0 calc(2px + var(--mic-lvl, 0.5) * 4px) rgba(52,211,153,.35);
+}
+.pfs-dock-ico.connecting,
+.pfs-dock-ico.reconnecting{
+  background:rgba(180,83,9,.44);border-color:#fbbf24;animation:pfsMicPulse 1s ease-in-out infinite;
+}
+.pfs-dock-ico.blocked{
+  background:rgba(185,28,28,.58);border-color:#ef4444;box-shadow:0 0 10px rgba(239,68,68,.42);
+}
+.pfs-dock-ico.listener{background:rgba(30,41,59,.72);border-color:rgba(148,163,184,.35);color:#cbd5e1}
 .pfs-dock-ico.muted,.pfs-dock-ico.off{background:rgba(153,27,27,.42);border-color:#f87171}
 .pfs-dock-ico.gift{background:linear-gradient(135deg,#f59e0b,#ec4899);border-color:#fde047}
 .pfs-dock-send{
@@ -15098,6 +15255,26 @@ body.light .wp-pill-btn.owned-shortcut {
   cursor: pointer;
 }
 .rset-toggle-row input { width: 18px; height: 18px; accent-color: #38bdf8; flex-shrink: 0; }
+.rset-switch-row > span:first-child { display: flex; flex-direction: column; gap: 2px; line-height: 1.25; }
+.rset-toggle-sub { font-size: 11px; color: var(--mu); font-weight: 500; }
+.rset-switch { position: relative; display: inline-flex; align-items: center; width: 44px; height: 24px; flex-shrink: 0; }
+.rset-switch input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; z-index: 2; }
+.rset-switch-track {
+  position: relative; width: 44px; height: 24px; border-radius: 999px;
+  background: rgba(148, 163, 184, .34); border: 1px solid rgba(148, 163, 184, .4);
+  transition: background .18s ease, border-color .18s ease;
+}
+.rset-switch-track::after {
+  content: ''; position: absolute; top: 2px; left: 2px; width: 18px; height: 18px; border-radius: 50%;
+  background: #fff; box-shadow: 0 1px 4px rgba(15, 23, 42, .35);
+  transition: transform .18s ease;
+}
+.rset-switch input:checked + .rset-switch-track {
+  background: linear-gradient(90deg, #f59e0b, #ec4899);
+  border-color: rgba(251, 191, 36, .75);
+}
+.rset-switch input:checked + .rset-switch-track::after { transform: translateX(20px); }
+.rset-switch input:disabled + .rset-switch-track { opacity: .5; }
 .rset-links { display: flex; flex-direction: column; gap: 6px; }
 .rset-link-row {
   display: flex;
@@ -19788,12 +19965,50 @@ body.light .pm-audio-err-strip,
   border-color: rgba(129, 140, 248, .5);
   color: #c7d2fe;
 }
+.pfs-ubadge.tone-cp {
+  background: linear-gradient(90deg, rgba(236, 72, 153, .32), rgba(244, 63, 94, .32));
+  border-color: rgba(244, 114, 182, .75);
+  color: #fbcfe8;
+}
+.pfs-ubadge.tone-bestie {
+  background: linear-gradient(90deg, rgba(168, 85, 247, .3), rgba(236, 72, 153, .28));
+  border-color: rgba(216, 180, 254, .75);
+  color: #f5d0fe;
+}
+.pfs-chat-rel-tag {
+  margin-left: 4px;
+  vertical-align: middle;
+  font-size: 7.5px;
+  padding: 1px 4px;
+}
+.plb-badge.cp {
+  background: linear-gradient(90deg, rgba(236, 72, 153, .35), rgba(244, 63, 94, .35));
+  border: 1px solid rgba(244, 114, 182, .7);
+  color: #fce7f3;
+}
+.plb-badge.bestie {
+  background: linear-gradient(90deg, rgba(168, 85, 247, .35), rgba(236, 72, 153, .32));
+  border: 1px solid rgba(216, 180, 254, .7);
+  color: #f3e8ff;
+}
 #partyFsRoot[data-room-theme="light"] .pfs-ubadge,
 body.light .ri-member-row .pfs-ubadge,
 body.light .sas-head .pfs-ubadge {
   background: #e2e8f0;
   border-color: #cbd5e1;
   color: #1e293b;
+}
+#partyFsRoot[data-room-theme="light"] .pfs-ubadge.tone-cp,
+body.light .pfs-ubadge.tone-cp {
+  background: #fce7f3;
+  border-color: #ec4899;
+  color: #9d174d;
+}
+#partyFsRoot[data-room-theme="light"] .pfs-ubadge.tone-bestie,
+body.light .pfs-ubadge.tone-bestie {
+  background: #f3e8ff;
+  border-color: #a855f7;
+  color: #6b21a8;
 }
 #partyFsRoot[data-room-theme="light"] .pfs-ubadge.tone-rank,
 body.light .pfs-ubadge.tone-rank {

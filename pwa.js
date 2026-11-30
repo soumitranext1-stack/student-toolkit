@@ -166,13 +166,13 @@
       navigator.serviceWorker.addEventListener('controllerchange', () => {
         if (!hadController) return;
         try {
-          if (sessionStorage.getItem('sg_sw_reloaded_v64')) return;
-          sessionStorage.setItem('sg_sw_reloaded_v64', '1');
+          if (sessionStorage.getItem('sg_sw_reloaded_v69')) return;
+          sessionStorage.setItem('sg_sw_reloaded_v69', '1');
         } catch {}
         window.location.reload();
       });
       navigator.serviceWorker
-        .register('./sw.js?v=64', { scope: './', updateViaCache: 'none' })
+        .register('./sw.js?v=69', { scope: './', updateViaCache: 'none' })
         .then((reg) => {
           if (!reg) return;
           if (reg.waiting) {

@@ -175,6 +175,7 @@
       : 'default';
     return {
       partnerSeat: Boolean(src.partnerSeat),
+      ownerSideSeat: Boolean(src.ownerSideSeat),
       banTextChat: Boolean(src.banTextChat),
       banPhotoChat: Boolean(src.banPhotoChat),
       banRedPacket: Boolean(src.banRedPacket),
@@ -295,13 +296,18 @@
           reason: amOwner ? '' : 'Seat 0 is reserved strictly for the Room Owner'
         });
       } else if (!amOwner) {
-        const canSitHere = !isLocked || amAdmin;
+        const isDisabledSideSeat = idx === 9 && !(rm && rm.ownerSideSeat);
+        const canSitHere = !isDisabledSideSeat && (!isLocked || amAdmin);
         actions.push({
           id: 'sit',
-          label: isLocked ? (amAdmin ? 'Sit (Unlock & Sit)' : 'Seat Locked') : 'Sit',
+          label: isDisabledSideSeat
+            ? 'Side Seat Off'
+            : (isLocked ? (amAdmin ? 'Sit (Unlock & Sit)' : 'Seat Locked') : 'Sit'),
           icon: '💺',
           allowed: canSitHere,
-          reason: isLocked ? 'This seat is locked by Owner / Admin' : ''
+          reason: isDisabledSideSeat
+            ? 'Owner Side Seat is turned off in Room Settings'
+            : (isLocked ? 'This seat is locked by Owner / Admin' : '')
         });
       }
       if (idx > 0) {
@@ -344,11 +350,14 @@
         allowed: true,
         reason: ''
       });
+      const isMicSeat = prr && typeof prr.isMicEligibleSeat === 'function'
+        ? prr.isMicEligibleSeat(idx, rm)
+        : ((idx >= 0 && idx < 4) || (idx === 9 && Boolean(rm && rm.ownerSideSeat)));
       actions.push({
         id: 'toggle_mute',
         label: s.muted ? 'Unmute' : 'Mute',
         icon: s.muted ? '🎙️' : '🔇',
-        allowed: idx >= 0 && idx < 4,
+        allowed: isMicSeat,
         reason: 'Listener seats cannot unmute mic'
       });
     } else {

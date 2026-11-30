@@ -219,12 +219,28 @@
     return clean;
   }
 
+  const OWNER_SIDE_SEAT_IDX = 9;
+
+  function isMicEligibleSeat(seatIdx, room) {
+    const idx = Number(seatIdx);
+    if (!Number.isFinite(idx)) return false;
+    if (idx >= 0 && idx < 4) return true;
+    if (idx === OWNER_SIDE_SEAT_IDX) {
+      return !room || Boolean(room.ownerSideSeat);
+    }
+    return false;
+  }
+
   /**
    * Strict seat sanitizer that prevents the Room Owner from EVER occupying or
-   * cloning into guest seats (1..8) and keeps Seat 0 reserved strictly for ownerUid.
+   * cloning into guest seats (1..8, 9) and keeps Seat 0 reserved strictly for ownerUid.
+   * When opts.ownerSideSeat === false, any occupant on Seat 9 is cleanly removed.
    */
-  function sanitizeRoomSeats(seats, ownerUid) {
+  function sanitizeRoomSeats(seats, ownerUid, opts) {
     const clean = deduplicateSeats(seats);
+    if (opts && typeof opts === 'object' && opts.ownerSideSeat === false && clean[String(OWNER_SIDE_SEAT_IDX)]) {
+      delete clean[String(OWNER_SIDE_SEAT_IDX)];
+    }
     const owner = String(ownerUid || '').trim();
     if (!owner) return clean;
 
@@ -276,8 +292,12 @@
   function canUserTakeSeat(room, actorUid, seatIdx) {
     const idx = Number(seatIdx);
     const uidStr = String(actorUid || '').trim();
-    if (!room || !uidStr || !Number.isFinite(idx) || idx < 0 || idx > 8) {
+    const isValidSeat = Number.isFinite(idx) && ((idx >= 0 && idx <= 8) || idx === OWNER_SIDE_SEAT_IDX);
+    if (!room || !uidStr || !isValidSeat) {
       return { allowed: false, reason: 'Invalid seat' };
+    }
+    if (idx === OWNER_SIDE_SEAT_IDX && !room.ownerSideSeat) {
+      return { allowed: false, reason: 'Owner Side Seat is turned off in Room Settings' };
     }
     const amOwner = isRoomOwner(room, uidStr);
     const amAdmin = amOwner || isRoomAdminOnly(room, uidStr);
@@ -290,7 +310,7 @@
       return { allowed: true, reason: '' };
     }
 
-    // Guest seats 1..8: Room Owner stays strictly in dedicated Owner slot (Seat 0)
+    // Guest seats 1..8 & Owner Side Seat 9: Room Owner stays strictly in dedicated Owner slot (Seat 0)
     if (amOwner) {
       return { allowed: false, reason: 'Room Owner stays in the dedicated Owner slot (Seat 0)' };
     }
@@ -462,7 +482,7 @@
     const ownerUid = getEffectiveOwnerUid(room);
     const activeList = getOrderedActiveMembers(room, now, limit);
     const activeOwner = ownerUid ? activeList.find((m) => m && m.uid === ownerUid) : null;
-    const seats = sanitizeRoomSeats(room.seats, ownerUid);
+    const seats = sanitizeRoomSeats(room.seats, ownerUid, { ownerSideSeat: Boolean(room.ownerSideSeat) });
     const seatKey = ownerUid && seats['0'] && seats['0'].uid === ownerUid
       ? '0'
       : null;
@@ -663,6 +683,7 @@
       roomXp: 0,
       boostedUntil: 0,
       hqAudio: true,
+      ownerSideSeat: Boolean(o.ownerSideSeat),
       lastRallyAt: 0,
       purchasedAt: now,
       updatedAt: now
@@ -987,9 +1008,12 @@
     let repairedOwnerLock = false;
     const effectiveOwnerForSeats = isOwnedRoom ? permOwnerUid : getEffectiveOwnerUid(room);
     const rawSeatBefore = deduplicateSeats(nextSeats);
-    const cleanedSeats = sanitizeRoomSeats(rawSeatBefore, effectiveOwnerForSeats);
+    const cleanedSeats = sanitizeRoomSeats(rawSeatBefore, effectiveOwnerForSeats, { ownerSideSeat: Boolean(room.ownerSideSeat) });
 
-    // Detect if owner seat lock or duplicate owner seat repair occurred
+    // Detect if owner seat lock, duplicate owner seat, or disabled side seat repair occurred
+    if (!room.ownerSideSeat && rawSeatBefore[String(OWNER_SIDE_SEAT_IDX)]) {
+      repairedOwnerLock = true;
+    }
     if (effectiveOwnerForSeats) {
       const hadStrayOwner = Object.keys(rawSeatBefore).some((k) => k !== '0' && rawSeatBefore[k] && rawSeatBefore[k].uid === effectiveOwnerForSeats);
       const hadNonOwnerSeat0 = Boolean(rawSeatBefore['0'] && rawSeatBefore['0'].uid !== effectiveOwnerForSeats);
@@ -1331,17 +1355,66 @@
     return f;
   }
 
+  function extractUserRelationshipSummary(userObj) {
+    const u = userObj && typeof userObj === 'object' ? userObj : {};
+    const bonds = Array.isArray(u.bonds) ? u.bonds : [];
+    const cpBond = bonds.find((b) => b && (b.type === 'couple' || b.type === 'cp') && (b.partnerUid || b.partnerName));
+    const bestieBond = bonds.find((b) => b && (b.type === 'bestie' || b.type === 'bff') && (b.partnerUid || b.partnerName));
+    const extraSlots = u.bffState && Array.isArray(u.bffState.extraSlots) ? u.bffState.extraSlots : [];
+    const extraBestie = extraSlots.find((sl) => sl && (sl.partnerUid || sl.partnerName));
+
+    const cpPartnerName = String((cpBond && cpBond.partnerName) || u.cpPartnerName || '').trim().slice(0, 28);
+    const bestiePartnerName = String(
+      (bestieBond && bestieBond.partnerName) ||
+      (extraBestie && extraBestie.partnerName) ||
+      u.bestiePartnerName ||
+      ''
+    ).trim().slice(0, 28);
+    const bestieLabel = String((extraBestie && extraBestie.label) || '').trim().slice(0, 12);
+
+    const hasCp = Boolean(cpBond || u.hasCp || cpPartnerName);
+    const hasBestie = Boolean(bestieBond || extraBestie || u.hasBestie || bestiePartnerName);
+    return {
+      hasCp,
+      cpPartnerName,
+      hasBestie,
+      bestiePartnerName,
+      bestieLabel
+    };
+  }
+
   function extractUserProfileBadges(userObj, opts) {
     const u = userObj && typeof userObj === 'object' ? userObj : {};
     const o = opts || {};
     const badges = [];
     const seen = new Set();
-    const pushBadge = (id, label, tone) => {
+    const pushBadge = (id, label, tone, title) => {
       const cleanLabel = String(label || '').trim();
       if (!cleanLabel || seen.has(id)) return;
       seen.add(id);
-      badges.push({ id, label: cleanLabel, tone: tone || 'tag' });
+      const item = { id, label: cleanLabel, tone: tone || 'tag' };
+      if (title) item.title = String(title);
+      badges.push(item);
     };
+
+    // Prioritize CP & Bestie relationship tags so they always show clearly in Party Room
+    const rel = extractUserRelationshipSummary(u);
+    if (rel.hasCp) {
+      pushBadge(
+        'cp',
+        '💞 CP',
+        'cp',
+        rel.cpPartnerName ? `Couple Partner with ${rel.cpPartnerName}` : 'Couple Partner (CP)'
+      );
+    }
+    if (rel.hasBestie) {
+      pushBadge(
+        'bestie',
+        '💖 Bestie',
+        'bestie',
+        rel.bestiePartnerName ? `Bestie with ${rel.bestiePartnerName}` : 'Bestie'
+      );
+    }
 
     if (o.rankBadge && o.rankBadge.badge) {
       pushBadge('lb_rank', o.rankBadge.badge, 'rank');
@@ -1364,10 +1437,14 @@
       pushBadge('clan', `[${clanTag}]`, 'clan');
     }
 
+    const maxBadges = 2;
     const rawTags = Array.isArray(u.tags) ? u.tags : [];
-    for (let i = 0; i < rawTags.length && badges.length < 2; i++) {
+    for (let i = 0; i < rawTags.length && badges.length < maxBadges; i++) {
       const tg = String(rawTags[i] || '').trim();
       if (!tg || /^(newbie|member|player|guest)$/i.test(tg)) continue;
+      if (badges.length > 0 && /^guest\s*pass$/i.test(tg)) continue;
+      if (rel.hasCp && /^cp$/i.test(tg)) continue;
+      if (rel.hasBestie && /^(bestie|bff)$/i.test(tg)) continue;
       pushBadge('tag_' + tg.toLowerCase(), tg.slice(0, 12), 'tag');
     }
 
@@ -1376,7 +1453,7 @@
       pushBadge('lvl', `LV.${lvl}`, 'lvl');
     }
 
-    return badges.slice(0, 2);
+    return badges.slice(0, maxBadges);
   }
 
   /**
@@ -1453,6 +1530,7 @@
     DEFAULT_STALE_MS,
     ADVANCED_ROOM_COST,
     MAX_ROOM_ADMINS,
+    OWNER_SIDE_SEAT_IDX,
     LOBBY_CATEGORIES,
     ROOM_TAGS,
     DEFAULT_ROOM_RULES,
@@ -1463,6 +1541,7 @@
     normalizeRoomTheme,
     isBotOrSeedUid,
     generateFixedRoomId,
+    isMicEligibleSeat,
     deduplicateSeats,
     sanitizeRoomSeats,
     canUserTakeSeat,
@@ -1504,6 +1583,7 @@
     computeDuckedMediaVolume,
     evaluateVoiceActivityLevel,
     normalizeProfileFrameId,
+    extractUserRelationshipSummary,
     extractUserProfileBadges,
     resolveSeatProfileAppearance
   };

@@ -101,14 +101,17 @@
     else if (m === 'games') modeSig = JSON.stringify(rm.gamesStageState || {});
     else if (m === 'video') modeSig = `${rm.mediaPlayMode || ''}:${rm.youtubeId || ''}:${(rm.queue || []).length}`;
     const ownerBadgeSig = ownerResolved && Array.isArray(ownerResolved.badges) ? ownerResolved.badges.map(b => b.label).join(',') : '';
-    return `${rm.id}::${m}::${rm.partnerSeat ? 1 : 0}::${ownerInfo.uid}:${ownerResolved.name}:${ownerResolved.avatar}:${ownerResolved.frame || 'none'}:${ownerBadgeSig}:${ownerInfo.online ? 1 : 0}::${seatSig}::${lockSig}::${adminSig}::${modeSig}`;
+    return `${rm.id}::${m}::${rm.partnerSeat ? 1 : 0}::${rm.ownerSideSeat ? 1 : 0}::${ownerInfo.uid}:${ownerResolved.name}:${ownerResolved.avatar}:${ownerResolved.frame || 'none'}:${ownerBadgeSig}:${ownerInfo.online ? 1 : 0}::${seatSig}::${lockSig}::${adminSig}::${modeSig}`;
   }
 
   /* ===== 1. Normal Mode Stage ===== */
   function renderNormalStage(rm, renderSeatTile) {
+    const ownerHeaderHtml = rm.ownerSideSeat
+      ? `<div class="pfs-owner-pair" data-testid="vr-owner-pair">${renderSeatTile(rm, 0)}${renderSeatTile(rm, 9)}</div>`
+      : `<div class="pfs-owner-solo">${renderSeatTile(rm, 0)}</div>`;
     return `
       <div class="pms-normal-stage" data-testid="vr-stage-normal">
-        <div class="pfs-owner-solo">${renderSeatTile(rm, 0)}</div>
+        ${ownerHeaderHtml}
         <div class="pfs-seats-4col">
           ${[1, 2, 3, 4, 5, 6, 7, 8].map(i => renderSeatTile(rm, i)).join('')}
         </div>
@@ -241,18 +244,21 @@
 
   /* ===== 4. Video Mode Stage (Clean Cinema Seats — Zero Duplicate Add Song Button) ===== */
   function renderVideoStage(rm, renderSeatTile) {
-    const micCount = [0, 1, 2, 3].filter(i => rm.seats && rm.seats[String(i)]).length;
+    const micIndices = rm.ownerSideSeat ? [0, 9, 1, 2, 3] : [0, 1, 2, 3];
+    const micCount = micIndices.filter(i => rm.seats && rm.seats[String(i)]).length;
+    const micMax = micIndices.length;
     return `
       <div class="pms-video-stage" data-testid="vr-stage-video">
         <div class="pms-vid-quick-row">
-          <span class="pms-vid-lbl">Cinema Stage · Mic 1–4</span>
-          <span class="pms-vid-count tabular-nums">${micCount}/4 on mic</span>
+          <span class="pms-vid-lbl">Cinema Stage · Mic 1–${micMax}</span>
+          <span class="pms-vid-count tabular-nums">${micCount}/${micMax} on mic</span>
         </div>
+        ${rm.ownerSideSeat ? `<div class="pfs-owner-pair" data-testid="vr-owner-pair">${renderSeatTile(rm, 0)}${renderSeatTile(rm, 9)}</div>` : ''}
         <div class="pfs-seats-4col pms-vid-mics">
-          ${[0, 1, 2, 3].map(i => renderSeatTile(rm, i)).join('')}
+          ${(rm.ownerSideSeat ? [1, 2, 3, 4] : [0, 1, 2, 3]).map(i => renderSeatTile(rm, i)).join('')}
         </div>
         <div class="pfs-seats-4col pms-vid-listeners">
-          ${[4, 5, 6, 7].map(i => renderSeatTile(rm, i)).join('')}
+          ${(rm.ownerSideSeat ? [5, 6, 7, 8] : [4, 5, 6, 7]).map(i => renderSeatTile(rm, i)).join('')}
         </div>
       </div>
     `;

@@ -4,7 +4,7 @@
  */
 'use strict';
 
-const CACHE_NAME = 'study-game-v67';
+const CACHE_NAME = 'study-game-v69';
 const CORE_SHELL = [
   './',
   './index.html',
@@ -35,6 +35,7 @@ const CORE_SHELL = [
   './party-mode-stages-rules.js',
   './party-media-catalog.js',
   './bg-audio-rules.js',
+  './voice-mic-rules.js',
   './ring-rules.js',
   './ring-art.js',
   './voice-narrator.js',
