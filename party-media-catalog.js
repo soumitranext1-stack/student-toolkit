@@ -1912,6 +1912,14 @@
     return selectQueueIndex({ ...roomState, queue, musicQueue: queue }, nextIdx);
   }
 
+  function skipPrevInQueue(roomState) {
+    const queue = getRoomQueue(roomState);
+    if (!queue.length) return { ok: false, error: 'Playlist is empty' };
+    const curIdx = getRoomQueueIndex(roomState, queue.length);
+    const prevIdx = (curIdx - 1 + queue.length) % queue.length;
+    return selectQueueIndex({ ...roomState, queue, musicQueue: queue }, prevIdx);
+  }
+
   function removeFromQueue(roomState, itemIdOrIdx) {
     const queue = getRoomQueue(roomState);
     if (!queue.length) {
@@ -2064,6 +2072,7 @@
     orderCustomUrlIntoQueue,
     selectQueueIndex,
     skipNextInQueue,
+    skipPrevInQueue,
     removeFromQueue,
     clearMusicQueue,
     filterYouTubePresets,
