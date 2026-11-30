@@ -637,16 +637,47 @@ function handleIncomingPartyRoomBroadcast(payload) {
         incoming.modeUpdatedAt = safeM.modeUpdatedAt;
       }
     }
+    if ((activePartyRoomId === rid || minimizedPartyRoomId === rid) && PartyAudioPlayer && typeof PartyAudioPlayer.getState === 'function') {
+      const bgRules = typeof window !== 'undefined' ? window.BgAudioRules : null;
+      const curAudio = PartyAudioPlayer.getState();
+      if (curAudio && curAudio.url && bgRules && typeof bgRules.shouldIgnoreRoomAudioSync === 'function') {
+        const audioGuard = bgRules.shouldIgnoreRoomAudioSync(
+          {
+            url: curAudio.url,
+            trackId: curAudio.trackId,
+            engine: curAudio.engine,
+            hasActiveTrack: Boolean(curAudio.engine && curAudio.url),
+            wantPlaying: curAudio.playing,
+            isActuallyPlaying: Boolean(curAudio.actuallyPlaying),
+            currentSec: curAudio.progress ? curAudio.progress.currentSec : 0,
+            lastLocalActionAt: curAudio.lastLocalActionAt || 0,
+            lastVisibleReturnAt: curAudio.lastVisibleReturnAt || 0
+          },
+          incoming,
+          {
+            source: 'snapshot',
+            isHidden: typeof document !== 'undefined' && document.visibilityState === 'hidden',
+            nowMs: Date.now(),
+            returnGraceMs: 6000,
+            localActionGraceMs: 8000,
+            baseHref: typeof window !== 'undefined' && window.location ? window.location.href : ''
+          }
+        );
+        if (audioGuard && audioGuard.preserveLocalPlaying) {
+          incoming.musicPlaying = Boolean(curAudio.playing);
+        }
+      }
+    }
     const idx = partyRooms.findIndex(r => r && r.id === rid);
     if (idx >= 0) partyRooms[idx] = incoming;
     else partyRooms = [incoming, ...partyRooms].slice(0, 24);
     savePartyRoomsLocal();
     if (activePartyRoomId === rid) {
-      PartyAudioPlayer.syncFromRoom(incoming);
+      PartyAudioPlayer.syncFromRoom(incoming, { source: 'snapshot' });
       syncReactionsFromList(incoming, incoming.reactions);
       renderFullScreenPartyRoom();
     } else if (minimizedPartyRoomId === rid) {
-      PartyAudioPlayer.syncFromRoom(incoming);
+      PartyAudioPlayer.syncFromRoom(incoming, { source: 'snapshot' });
       renderFloatingVrPill();
     }
     renderPartyHub();
@@ -682,11 +713,31 @@ const PartyAudioPlayer = (() => {
   let stallRecoverTimer = 0;
   let unlockGestureBound = false;
   let keepAliveEl = null;
-  let silentKeepAliveUri = '';
   let lastPositionSyncAt = 0;
+  let lastLocalActionAt = 0;
+  let lastVisibleReturnAt = 0;
+  let lastKnownGoodPositionSec = 0;
+  let pendingSeekSec = null;
   let lastError = null;
   let isAudioScrubbing = false;
   let progressIv = 0;
+
+  function markLocalAction() {
+    lastLocalActionAt = Date.now();
+  }
+
+  function isActuallyPlaying() {
+    if (activeEngine === 'html5') {
+      return Boolean(el && !el.paused && !el.ended);
+    }
+    if (activeEngine === 'yt_audio') {
+      if (ytPlayer && ytReady && typeof ytPlayer.getPlayerState === 'function') {
+        try { return Number(ytPlayer.getPlayerState()) === 1; } catch {}
+      }
+      return false;
+    }
+    return false;
+  }
 
   function syncMediaSessionMetadata(metaOverride) {
     if (metaOverride && typeof metaOverride === 'object') {
@@ -726,18 +777,20 @@ const PartyAudioPlayer = (() => {
     } catch {}
   }
 
-  function syncMediaSessionPosition(force) {
+  function syncMediaSessionPosition(force, explicitPositionSec) {
     if (typeof navigator === 'undefined' || !('mediaSession' in navigator) || typeof navigator.mediaSession.setPositionState !== 'function') return;
     const now = Date.now();
     if (!force && now - lastPositionSyncAt < 1800) return;
     try {
       const p = getProgress();
+      const posSec = Number.isFinite(Number(explicitPositionSec)) ? Number(explicitPositionSec) : p.currentSec;
+      const actuallyPlaying = isActuallyPlaying();
       const rate = (activeEngine === 'html5' && el && Number.isFinite(el.playbackRate) && el.playbackRate > 0) ? el.playbackRate : 1;
       const rules = typeof window !== 'undefined' ? window.BgAudioRules : null;
       const posObj = rules && typeof rules.computeMediaSessionPosition === 'function'
-        ? rules.computeMediaSessionPosition(p.currentSec, p.durationSec, rate)
+        ? rules.computeMediaSessionPosition(posSec, p.durationSec, rate, actuallyPlaying)
         : (Number.isFinite(p.durationSec) && p.durationSec > 0
-            ? { duration: p.durationSec, playbackRate: rate, position: Math.max(0, Math.min(p.durationSec, p.currentSec || 0)) }
+            ? { duration: p.durationSec, playbackRate: actuallyPlaying ? rate : 0, position: Math.max(0, Math.min(p.durationSec, posSec || 0)) }
             : null);
       if (posObj) {
         navigator.mediaSession.setPositionState(posObj);
@@ -746,53 +799,48 @@ const PartyAudioPlayer = (() => {
     } catch {}
   }
 
-  function ensureKeepAliveAudio() {
-    if (keepAliveEl && keepAliveEl.isConnected) return keepAliveEl;
-    if (typeof document === 'undefined' || !document.body) return null;
-    keepAliveEl = document.getElementById('bgAudioKeepAlive');
-    if (!keepAliveEl) {
-      keepAliveEl = document.createElement('audio');
-      keepAliveEl.id = 'bgAudioKeepAlive';
-      keepAliveEl.controls = true;
-      keepAliveEl.setAttribute('aria-hidden', 'true');
-      keepAliveEl.setAttribute('tabindex', '-1');
-      keepAliveEl.setAttribute('playsinline', '');
-      keepAliveEl.setAttribute('webkit-playsinline', '');
-      keepAliveEl.style.cssText = 'display:block !important;position:fixed;left:-9999px;top:-9999px;width:1px;height:1px;opacity:0.001;pointer-events:none;';
-      document.body.appendChild(keepAliveEl);
-    }
-    keepAliveEl.loop = true;
-    keepAliveEl.preload = 'auto';
-    keepAliveEl.volume = 0.01;
-    if (!silentKeepAliveUri) {
-      const rules = typeof window !== 'undefined' ? window.BgAudioRules : null;
-      if (rules && typeof rules.buildSilentKeepAliveWavDataUri === 'function') {
-        silentKeepAliveUri = rules.buildSilentKeepAliveWavDataUri(0.5);
-      }
-    }
-    if (silentKeepAliveUri && keepAliveEl.getAttribute('src') !== silentKeepAliveUri) {
-      keepAliveEl.src = silentKeepAliveUri;
-    }
-    return keepAliveEl;
-  }
-
-  function startKeepAliveAudio() {
-    if (!wantPlaying || explicitUserPause || !partySpeakerOn) return;
-    const ka = ensureKeepAliveAudio();
-    if (!ka || !ka.getAttribute('src')) return;
-    ka.muted = false;
-    ka.volume = 0.01;
-    if (ka.paused) {
-      try {
-        const p = ka.play();
-        if (p && typeof p.catch === 'function') p.catch(() => {});
-      } catch {}
+  function syncMediaSessionFromReality(forcePos, explicitPositionSec) {
+    const hasActiveTrack = Boolean(activeEngine && currentUrl);
+    const actuallyPlaying = isActuallyPlaying();
+    const rules = typeof window !== 'undefined' ? window.BgAudioRules : null;
+    const state = rules && typeof rules.resolveMediaSessionPlaybackState === 'function'
+      ? rules.resolveMediaSessionPlaybackState({ hasActiveTrack, isActuallyPlaying: actuallyPlaying })
+      : (!hasActiveTrack ? 'none' : (actuallyPlaying ? 'playing' : 'paused'));
+    syncMediaSessionState(state);
+    if (hasActiveTrack) {
+      syncMediaSessionPosition(Boolean(forcePos), explicitPositionSec);
     }
   }
 
   function stopKeepAliveAudio() {
-    if (!keepAliveEl) return;
-    try { keepAliveEl.pause(); } catch {}
+    // Ensure any legacy #bgAudioKeepAlive silent WAV element is stopped and detached so it never hijacks
+    // Chrome's Media Session focus, notification duration, or OS audio focus from the real track.
+    const existing = keepAliveEl || (typeof document !== 'undefined' ? document.getElementById('bgAudioKeepAlive') : null);
+    if (!existing) return;
+    keepAliveEl = existing;
+    try {
+      existing.pause();
+      existing.removeAttribute('src');
+      existing.load();
+    } catch {}
+  }
+
+  function applyPendingHtml5Seek() {
+    if (activeEngine !== 'html5' || !el || pendingSeekSec == null) return false;
+    if (el.readyState < 1) return false;
+    const rules = typeof window !== 'undefined' ? window.BgAudioRules : null;
+    const dur = Number.isFinite(el.duration) && el.duration > 0 ? el.duration : expectedDurationSec;
+    const target = rules && typeof rules.clampSeekTarget === 'function'
+      ? rules.clampSeekTarget(pendingSeekSec, dur)
+      : Math.max(0, Number(pendingSeekSec) || 0);
+    pendingSeekSec = null;
+    try {
+      el.currentTime = target;
+      lastKnownGoodPositionSec = target;
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   function bindAutoplayUnlockOnce() {
@@ -805,6 +853,7 @@ const PartyAudioPlayer = (() => {
       if (activeEngine === 'html5' && wantPlaying && !explicitUserPause && partySpeakerOn && el && el.paused && !el.ended) {
         if (!el.getAttribute('src') && currentUrl) {
           el.src = currentUrl;
+          if (lastKnownGoodPositionSec > 0) pendingSeekSec = lastKnownGoodPositionSec;
         }
         if (el.getAttribute('src')) {
           const p = el.play();
@@ -812,10 +861,18 @@ const PartyAudioPlayer = (() => {
             p.then(() => {
               bgResumeAttempts = 0;
               syncMediaSessionMetadata();
-              syncMediaSessionState('playing');
-              syncMediaSessionPosition(true);
-            }).catch(() => {});
+              syncMediaSessionFromReality(true);
+            }).catch(() => {
+              syncMediaSessionFromReality(true);
+            });
           }
+        }
+      } else if (activeEngine === 'yt_audio' && wantPlaying && !explicitUserPause && partySpeakerOn && !isActuallyPlaying()) {
+        if (ytPlayer && ytReady && typeof ytPlayer.playVideo === 'function') {
+          try {
+            applyYtAudioVolumeAndMute();
+            ytPlayer.playVideo();
+          } catch {}
         }
       }
     };
@@ -840,7 +897,10 @@ const PartyAudioPlayer = (() => {
           cooldownMs: 15000
         })
       : (wantPlaying && !explicitUserPause && partySpeakerOn && !isEnded && (bgResumeAttempts < 4 || (bgLastResumeAttemptAt > 0 && nowMs - bgLastResumeAttemptAt >= 15000)));
-    if (!shouldResume) return false;
+    if (!shouldResume) {
+      syncMediaSessionFromReality(true);
+      return false;
+    }
     if (bgResumeAttempts >= 4 && bgLastResumeAttemptAt > 0 && nowMs - bgLastResumeAttemptAt >= 15000) {
       bgResumeAttempts = 0;
     }
@@ -853,6 +913,7 @@ const PartyAudioPlayer = (() => {
         audio.src = currentUrl;
         audio.loop = wantLoop;
         audio.volume = getEffectiveVolume01();
+        if (lastKnownGoodPositionSec > 0) pendingSeekSec = lastKnownGoodPositionSec;
       }
       if (audio && audio.getAttribute('src') && audio.paused && !audio.ended) {
         audio.muted = !partySpeakerOn;
@@ -862,30 +923,34 @@ const PartyAudioPlayer = (() => {
             p.then(() => {
               bgResumeAttempts = 0;
               syncMediaSessionMetadata();
-              syncMediaSessionState('playing');
-              syncMediaSessionPosition(true);
+              syncMediaSessionFromReality(true);
             }).catch((err) => {
+              // Reflect actual paused state immediately so Chrome notification shows Play and allows instant resume
+              syncMediaSessionFromReality(true);
               if (err && err.name === 'NotAllowedError') bindAutoplayUnlockOnce();
             });
           }
-        } catch {}
+        } catch {
+          syncMediaSessionFromReality(true);
+        }
         return true;
       }
     }
 
     if (activeEngine === 'yt_audio') {
-      startKeepAliveAudio();
       if (ytPlayer && ytReady && typeof ytPlayer.playVideo === 'function') {
         try {
           applyYtAudioVolumeAndMute();
           ytPlayer.playVideo();
           syncMediaSessionMetadata();
-          syncMediaSessionState('playing');
-          syncMediaSessionPosition(true);
-        } catch {}
+          syncMediaSessionFromReality(true);
+        } catch {
+          syncMediaSessionFromReality(true);
+        }
         return true;
       }
     }
+    syncMediaSessionFromReality(true);
     return false;
   }
 
@@ -906,58 +971,63 @@ const PartyAudioPlayer = (() => {
           if (st === 2 || st === -1) attemptBackgroundResume(reason);
         } catch {}
       }
-    }, Math.max(120, Number(delayMs) || 300));
+    }, Math.max(120, Number(delayMs) || 260));
   }
 
   function bindBackgroundVisibilityGuard() {
     if (bgVisGuardBound || typeof document === 'undefined') return;
     bgVisGuardBound = true;
-    // CRITICAL: NEVER pause audio on visibilitychange/hidden/blur!
-    // Keep audio source attached, re-assert Media Session metadata/state, and gently recover if mobile OS interrupts audio on screen lock.
+    // CRITICAL: NEVER pause audio, reset currentTime, reload src, or fake 'playing' on visibilitychange/blur!
+    // Keep Media Session synced strictly with real playback state so notification Play/Pause/Seek always work cleanly.
     document.addEventListener('visibilitychange', () => {
-      if (!wantPlaying || explicitUserPause || !partySpeakerOn) return;
+      if (!activeEngine || !currentUrl) return;
       if (document.visibilityState === 'hidden') {
-        if (activeEngine === 'html5') ensureHtml5();
+        if (activeEngine === 'html5' && el && Number.isFinite(el.currentTime) && el.currentTime > 0) {
+          lastKnownGoodPositionSec = el.currentTime;
+        }
         syncMediaSessionMetadata();
-        syncMediaSessionState('playing');
-        syncMediaSessionPosition(true);
-        if (activeEngine === 'yt_audio') startKeepAliveAudio();
-        scheduleBackgroundRecoveryCheck('hidden_guard', 320);
+        syncMediaSessionFromReality(true);
       } else {
+        lastVisibleReturnAt = Date.now();
         bgResumeAttempts = 0;
-        if (wakeLockEnabled) requestWakeLock();
+        if (wakeLockEnabled && wantPlaying) requestWakeLock();
         if (activeEngine === 'html5') ensureHtml5();
         syncMediaSessionMetadata();
-        syncMediaSessionState('playing');
-        syncMediaSessionPosition(true);
-        scheduleBackgroundRecoveryCheck('visible_recover', 120);
+        syncMediaSessionFromReality(true);
+        updateProgressDom();
+        // If user still wants playback and the OS paused it while away, gently resume once without resetting currentTime
+        if (wantPlaying && !explicitUserPause && partySpeakerOn && !isActuallyPlaying()) {
+          scheduleBackgroundRecoveryCheck('visible_return', 120);
+        }
       }
     });
     if (typeof window !== 'undefined') {
-      // Explicitly NEVER pause on window blur; keep Media Session active and recover if browser throttles
+      // Explicitly NEVER pause, reload, or fight OS audio focus on window blur
       window.addEventListener('blur', () => {
-        if (!wantPlaying || explicitUserPause || !partySpeakerOn) return;
-        syncMediaSessionMetadata();
-        syncMediaSessionState('playing');
-        syncMediaSessionPosition(false);
-        if (activeEngine === 'yt_audio') startKeepAliveAudio();
-        scheduleBackgroundRecoveryCheck('blur_guard', 350);
+        if (!activeEngine || !currentUrl) return;
+        syncMediaSessionFromReality(false);
       });
       window.addEventListener('focus', () => {
-        if (!wantPlaying || explicitUserPause || !partySpeakerOn) return;
+        if (!activeEngine || !currentUrl) return;
+        lastVisibleReturnAt = Date.now();
         bgResumeAttempts = 0;
         syncMediaSessionMetadata();
-        syncMediaSessionState('playing');
-        syncMediaSessionPosition(true);
-        scheduleBackgroundRecoveryCheck('focus_recover', 150);
+        syncMediaSessionFromReality(true);
+        updateProgressDom();
+        if (wantPlaying && !explicitUserPause && partySpeakerOn && !isActuallyPlaying()) {
+          scheduleBackgroundRecoveryCheck('focus_return', 140);
+        }
       });
       window.addEventListener('pageshow', () => {
-        if (!wantPlaying || explicitUserPause || !partySpeakerOn) return;
+        if (!activeEngine || !currentUrl) return;
+        lastVisibleReturnAt = Date.now();
         bgResumeAttempts = 0;
         syncMediaSessionMetadata();
-        syncMediaSessionState('playing');
-        syncMediaSessionPosition(true);
-        scheduleBackgroundRecoveryCheck('pageshow_recover', 140);
+        syncMediaSessionFromReality(true);
+        updateProgressDom();
+        if (wantPlaying && !explicitUserPause && partySpeakerOn && !isActuallyPlaying()) {
+          scheduleBackgroundRecoveryCheck('pageshow_return', 140);
+        }
       });
     }
   }
@@ -971,43 +1041,55 @@ const PartyAudioPlayer = (() => {
       try { navigator.mediaSession.setActionHandler(action, fn); } catch {}
     };
     setHandler('play', () => {
+      markLocalAction();
       explicitUserPause = false;
       bgResumeAttempts = 0;
+      wantPlaying = true;
       if (typeof mediaHandlers.onPlay === 'function') mediaHandlers.onPlay();
       else setPlaying(true);
     });
     setHandler('pause', () => {
-      // Explicit pause from lock-screen / notification / headset button
+      markLocalAction();
       explicitUserPause = true;
       if (typeof mediaHandlers.onPause === 'function') mediaHandlers.onPause();
       else setPlaying(false);
     });
     setHandler('stop', () => {
+      markLocalAction();
       explicitUserPause = true;
       if (typeof mediaHandlers.onPause === 'function') mediaHandlers.onPause();
       else setPlaying(false);
     });
     setHandler('previoustrack', () => {
+      markLocalAction();
       if (typeof mediaHandlers.onPrev === 'function') mediaHandlers.onPrev();
+      else seekTo(0);
     });
     setHandler('nexttrack', () => {
+      markLocalAction();
       if (typeof mediaHandlers.onNext === 'function') mediaHandlers.onNext();
       else if (typeof onEndedCb === 'function') onEndedCb();
     });
     setHandler('seekbackward', (details) => {
+      markLocalAction();
       const offset = Number(details && details.seekOffset) || 10;
       const cur = getProgress().currentSec || 0;
       seekTo(Math.max(0, cur - offset));
     });
     setHandler('seekforward', (details) => {
+      markLocalAction();
       const offset = Number(details && details.seekOffset) || 10;
       const p = getProgress();
-      const target = p.durationSec > 0 ? Math.min(p.durationSec, (p.currentSec || 0) + offset) : (p.currentSec || 0) + offset;
+      const rules = typeof window !== 'undefined' ? window.BgAudioRules : null;
+      const target = rules && typeof rules.clampSeekTarget === 'function'
+        ? rules.clampSeekTarget((p.currentSec || 0) + offset, p.durationSec)
+        : (p.durationSec > 0 ? Math.min(p.durationSec, (p.currentSec || 0) + offset) : (p.currentSec || 0) + offset);
       seekTo(target);
     });
     setHandler('seekto', (details) => {
       if (!details || !Number.isFinite(details.seekTime)) return;
-      seekTo(details.seekTime);
+      markLocalAction();
+      seekTo(details.seekTime, { fastSeek: Boolean(details.fastSeek) });
       if (typeof mediaHandlers.onSeek === 'function') mediaHandlers.onSeek(details.seekTime);
     });
   }
@@ -1208,8 +1290,9 @@ const PartyAudioPlayer = (() => {
           bgResumeAttempts = 0;
           bindMediaSessionHandlers();
           syncMediaSessionMetadata();
-          syncMediaSessionState('playing');
+          syncMediaSessionFromReality(true);
           requestWakeLock();
+          startProgressTick();
         });
         el.addEventListener('playing', () => {
           if (activeEngine !== 'html5') return;
@@ -1217,45 +1300,74 @@ const PartyAudioPlayer = (() => {
           lastError = null;
           explicitUserPause = false;
           bgResumeAttempts = 0;
+          if (pendingSeekSec != null) applyPendingHtml5Seek();
+          if (Number.isFinite(el.currentTime) && el.currentTime >= 0) {
+            lastKnownGoodPositionSec = el.currentTime;
+          }
           bindMediaSessionHandlers();
           syncMediaSessionMetadata();
-          syncMediaSessionState('playing');
-          syncMediaSessionPosition(true);
+          syncMediaSessionFromReality(true);
           startProgressTick();
+          updateProgressDom();
+        });
+        el.addEventListener('timeupdate', () => {
+          if (activeEngine !== 'html5') return;
+          if (Number.isFinite(el.currentTime) && el.currentTime >= 0) {
+            lastKnownGoodPositionSec = el.currentTime;
+          }
+          if (!el.paused && !el.ended) {
+            syncMediaSessionPosition(false);
+          }
+        });
+        el.addEventListener('seeked', () => {
+          if (activeEngine !== 'html5') return;
+          if (Number.isFinite(el.currentTime) && el.currentTime >= 0) {
+            lastKnownGoodPositionSec = el.currentTime;
+          }
+          syncMediaSessionFromReality(true, el.currentTime);
           updateProgressDom();
         });
         el.addEventListener('stalled', scheduleStallRecovery);
         el.addEventListener('waiting', scheduleStallRecovery);
         el.addEventListener('canplay', () => {
           clearStallTimer();
-          if (activeEngine === 'html5' && wantPlaying && !explicitUserPause && partySpeakerOn && el.paused && !el.ended) {
+          if (pendingSeekSec != null) applyPendingHtml5Seek();
+          const isVis = typeof document === 'undefined' || document.visibilityState === 'visible';
+          if (activeEngine === 'html5' && isVis && wantPlaying && !explicitUserPause && partySpeakerOn && el.paused && !el.ended) {
             const p = el.play();
-            if (p && typeof p.catch === 'function') p.catch(() => {});
+            if (p && typeof p.catch === 'function') p.catch(() => syncMediaSessionFromReality(true));
           }
         });
         el.addEventListener('durationchange', () => {
           if (activeEngine !== 'html5') return;
+          if (pendingSeekSec != null) applyPendingHtml5Seek();
           syncMediaSessionMetadata();
-          syncMediaSessionPosition(true);
+          syncMediaSessionFromReality(true);
           updateProgressDom();
         });
         el.addEventListener('pause', () => {
           if (activeEngine !== 'html5') return;
           if (!el.ended) {
-            // If paused unexpectedly by OS/screen-lock while user still wants playback, keep session alive and attempt resume
-            if (wantPlaying && !explicitUserPause && partySpeakerOn) {
-              scheduleBackgroundRecoveryCheck('os_pause_event', 180);
-              return;
+            if (Number.isFinite(el.currentTime) && el.currentTime > 0) {
+              lastKnownGoodPositionSec = el.currentTime;
             }
             clearStallTimer();
-            syncMediaSessionState('paused');
+            // Always reflect real paused state to Chrome Media Session (with playbackRate 0)
+            // so the notification Play button immediately works when resuming after OS audio-focus loss
+            syncMediaSessionFromReality(true, el.currentTime);
             releaseWakeLock();
+            // Only retry transient pauses while visible; do not fight OS audio focus held by another foreground app
+            const isVis = typeof document === 'undefined' || document.visibilityState === 'visible';
+            if (isVis && wantPlaying && !explicitUserPause && partySpeakerOn) {
+              scheduleBackgroundRecoveryCheck('visible_pause_recover', 220);
+            }
           }
         });
         el.addEventListener('loadedmetadata', () => {
           if (activeEngine !== 'html5') return;
+          if (pendingSeekSec != null) applyPendingHtml5Seek();
           syncMediaSessionMetadata();
-          syncMediaSessionPosition(true);
+          syncMediaSessionFromReality(true);
           updateProgressDom();
         });
         el.addEventListener('error', () => {
@@ -1271,11 +1383,13 @@ const PartyAudioPlayer = (() => {
               ? 'Audio source unsupported or blocked'
               : 'Audio stream failed to load (network/CORS)'
           };
+          syncMediaSessionFromReality(true);
           if (typeof onErrorCb === 'function') onErrorCb(lastError);
         });
         el.addEventListener('ended', () => {
           clearStallTimer();
           if (activeEngine !== 'html5') return;
+          syncMediaSessionFromReality(true);
           if (typeof onEndedCb === 'function') onEndedCb();
         });
       }
@@ -1452,25 +1566,30 @@ const PartyAudioPlayer = (() => {
                   return;
                 }
               }
+              if (typeof ytPlayer.getCurrentTime === 'function') {
+                try {
+                  const c = Number(ytPlayer.getCurrentTime());
+                  if (Number.isFinite(c) && c >= 0) lastKnownGoodPositionSec = c;
+                } catch {}
+              }
               bindMediaSessionHandlers();
               syncMediaSessionMetadata();
-              syncMediaSessionState('playing');
-              syncMediaSessionPosition(true);
-              startKeepAliveAudio();
+              syncMediaSessionFromReality(true);
               startProgressTick();
               updateProgressDom();
             } else if (st === 2) {
-              if (wantPlaying && !explicitUserPause && partySpeakerOn) {
-                if (bgResumeTimer) clearTimeout(bgResumeTimer);
-                bgResumeTimer = setTimeout(() => {
-                  bgResumeTimer = 0;
-                  if (activeEngine === 'yt_audio' && wantPlaying && !explicitUserPause && partySpeakerOn) {
-                    attemptBackgroundResume('yt_os_pause');
-                  }
-                }, 220);
-              } else {
-                stopKeepAliveAudio();
-                syncMediaSessionState('paused');
+              if (typeof ytPlayer.getCurrentTime === 'function') {
+                try {
+                  const c = Number(ytPlayer.getCurrentTime());
+                  if (Number.isFinite(c) && c > 0) lastKnownGoodPositionSec = c;
+                } catch {}
+              }
+              // Reflect actual paused state immediately so Chrome notification Play button resumes cleanly
+              syncMediaSessionFromReality(true);
+              releaseWakeLock();
+              const isVis = typeof document === 'undefined' || document.visibilityState === 'visible';
+              if (isVis && wantPlaying && !explicitUserPause && partySpeakerOn) {
+                scheduleBackgroundRecoveryCheck('yt_visible_pause', 260);
               }
             } else if (st === 0) {
               if (wantLoop) {
@@ -1572,12 +1691,18 @@ const PartyAudioPlayer = (() => {
   function startProgressTick() {
     if (progressIv) return;
     progressIv = setInterval(() => {
-      if (!activeEngine || (!wantPlaying && !isAudioScrubbing)) {
+      if (!activeEngine || (!wantPlaying && !isAudioScrubbing && !isActuallyPlaying())) {
         stopProgressTick();
         return;
       }
+      if (activeEngine === 'yt_audio' && ytPlayer && ytReady && typeof ytPlayer.getCurrentTime === 'function') {
+        try {
+          const c = Number(ytPlayer.getCurrentTime());
+          if (Number.isFinite(c) && c >= 0) lastKnownGoodPositionSec = c;
+        } catch {}
+      }
       updateProgressDom();
-      if (wantPlaying) syncMediaSessionPosition(false);
+      if (isActuallyPlaying()) syncMediaSessionPosition(false);
     }, 500);
   }
 
@@ -1592,16 +1717,31 @@ const PartyAudioPlayer = (() => {
     isAudioScrubbing = Boolean(flag);
   }
 
-  function seekTo(sec) {
-    const target = Math.max(0, Number(sec) || 0);
+  function seekTo(sec, opts) {
+    markLocalAction();
+    const p = getProgress();
+    const rules = typeof window !== 'undefined' ? window.BgAudioRules : null;
+    const target = rules && typeof rules.clampSeekTarget === 'function'
+      ? rules.clampSeekTarget(sec, p.durationSec)
+      : Math.max(0, Number(sec) || 0);
+    lastKnownGoodPositionSec = target;
     try {
-      if (activeEngine === 'html5' && el && Number.isFinite(el.duration) && el.duration > 0) {
-        el.currentTime = Math.min(el.duration, target);
+      if (activeEngine === 'html5' && el) {
+        if (el.readyState >= 1) {
+          if (opts && opts.fastSeek && typeof el.fastSeek === 'function') {
+            el.fastSeek(target);
+          } else {
+            el.currentTime = target;
+          }
+          pendingSeekSec = null;
+        } else {
+          pendingSeekSec = target;
+        }
       } else if (activeEngine === 'yt_audio' && ytPlayer && ytReady && typeof ytPlayer.seekTo === 'function') {
         ytPlayer.seekTo(target, true);
       }
     } catch {}
-    syncMediaSessionPosition();
+    syncMediaSessionFromReality(true, target);
     updateProgressDom();
   }
 
@@ -1642,6 +1782,8 @@ const PartyAudioPlayer = (() => {
       return false;
     }
 
+    if (o.source !== 'snapshot') markLocalAction();
+    stopKeepAliveAudio();
     bindMediaSessionHandlers();
     syncMediaSessionMetadata({
       title: title || currentMeta.title || 'Study Game Audio',
@@ -1655,6 +1797,10 @@ const PartyAudioPlayer = (() => {
     if (ytAudioId || ytSearchQ) {
       stopHtml5Only();
       const changed = activeEngine !== 'yt_audio' || currentUrl !== clean || Boolean(o.forceReload);
+      if (changed) {
+        lastKnownGoodPositionSec = 0;
+        pendingSeekSec = null;
+      }
       activeEngine = 'yt_audio';
       currentUrl = clean;
       wantPlaying = true;
@@ -1664,15 +1810,12 @@ const PartyAudioPlayer = (() => {
         ? { type: 'video', videoId: ytAudioId }
         : { type: 'search', query: ytSearchQ };
       playHiddenYtTarget(target, changed);
-      startKeepAliveAudio();
-      syncMediaSessionState('playing');
-      syncMediaSessionPosition(true);
+      syncMediaSessionFromReality(true);
       requestWakeLock();
       return Boolean(title || clean);
     }
 
     stopHiddenYtOnly();
-    stopKeepAliveAudio();
     const audio = ensureHtml5();
     const rules = typeof window !== 'undefined' ? window.BgAudioRules : null;
     const baseHref = typeof window !== 'undefined' && window.location ? window.location.href : '';
@@ -1682,11 +1825,12 @@ const PartyAudioPlayer = (() => {
         ? rules.isSameAudioSource(attachedAttr, clean, baseHref)
         : attachedAttr === clean
     );
-    const sameSrc = activeEngine === 'html5' && hasSameAttached && (
+    const sameTrackUrl = Boolean(currentUrl) && (
       rules && typeof rules.isSameAudioSource === 'function'
         ? rules.isSameAudioSource(currentUrl, clean, baseHref)
         : currentUrl === clean
     );
+    const sameSrc = activeEngine === 'html5' && hasSameAttached && sameTrackUrl;
     activeEngine = 'html5';
     currentUrl = clean;
     wantPlaying = true;
@@ -1697,24 +1841,29 @@ const PartyAudioPlayer = (() => {
     audio.muted = !partySpeakerOn;
     if (!sameSrc || o.forceReload) {
       audio.src = clean;
-      try { audio.currentTime = 0; } catch {}
+      if (!sameTrackUrl || o.resetPosition) {
+        lastKnownGoodPositionSec = 0;
+        pendingSeekSec = null;
+        try { audio.currentTime = 0; } catch {}
+      } else if (lastKnownGoodPositionSec > 0) {
+        // Re-attaching the same track after detach: preserve local progress instead of resetting to 0
+        pendingSeekSec = lastKnownGoodPositionSec;
+      }
     }
     if (partySpeakerOn) {
-      // Avoid disrupting already-playing HTML5 audio on routine room snapshots, view switches, or backgrounding
       if (audio.paused || !sameSrc || o.forceReload) {
         const p = audio.play();
         if (p && typeof p.then === 'function') {
           p.then(() => {
             syncMediaSessionMetadata();
-            syncMediaSessionState('playing');
-            syncMediaSessionPosition(true);
+            syncMediaSessionFromReality(true);
           }).catch((err) => {
+            syncMediaSessionFromReality(true);
             if (err && err.name === 'NotAllowedError') bindAutoplayUnlockOnce();
           });
         }
       }
-      syncMediaSessionState('playing');
-      syncMediaSessionPosition(false);
+      syncMediaSessionFromReality(false);
       requestWakeLock();
     }
     startProgressTick();
@@ -1722,6 +1871,8 @@ const PartyAudioPlayer = (() => {
   }
 
   function setPlaying(play) {
+    markLocalAction();
+    stopKeepAliveAudio();
     wantPlaying = Boolean(play);
     explicitUserPause = !wantPlaying;
     if (wantPlaying) bgResumeAttempts = 0;
@@ -1737,15 +1888,12 @@ const PartyAudioPlayer = (() => {
         playHiddenYtTarget(ytPendingTarget, false);
       }
       if (wantPlaying) {
-        startKeepAliveAudio();
         syncMediaSessionMetadata();
-        syncMediaSessionState('playing');
-        syncMediaSessionPosition(true);
+        syncMediaSessionFromReality(true);
         requestWakeLock();
         startProgressTick();
       } else {
-        stopKeepAliveAudio();
-        syncMediaSessionState('paused');
+        syncMediaSessionFromReality(true);
         releaseWakeLock();
         stopProgressTick();
       }
@@ -1753,11 +1901,12 @@ const PartyAudioPlayer = (() => {
     }
     const audio = ensureHtml5();
     if (!audio.getAttribute('src') && currentUrl && !extractYtAudioId(currentUrl) && !extractYtAudioSearchQuery(currentUrl)) {
-      // Re-attach track source cleanly if it was ever cleared while paused
+      // Re-attach track source cleanly while preserving local playback position
       activeEngine = 'html5';
       audio.src = currentUrl;
       audio.loop = wantLoop;
       audio.volume = getEffectiveVolume01();
+      if (lastKnownGoodPositionSec > 0) pendingSeekSec = lastKnownGoodPositionSec;
     }
     if (!audio.getAttribute('src')) return;
     audio.muted = !partySpeakerOn;
@@ -1767,33 +1916,74 @@ const PartyAudioPlayer = (() => {
         if (p && typeof p.then === 'function') {
           p.then(() => {
             syncMediaSessionMetadata();
-            syncMediaSessionState('playing');
-            syncMediaSessionPosition(true);
+            syncMediaSessionFromReality(true);
           }).catch((err) => {
+            syncMediaSessionFromReality(true);
             if (err && err.name === 'NotAllowedError') bindAutoplayUnlockOnce();
           });
         }
       }
       syncMediaSessionMetadata();
-      syncMediaSessionState('playing');
+      syncMediaSessionFromReality(true);
       requestWakeLock();
       startProgressTick();
     } else {
+      if (Number.isFinite(audio.currentTime) && audio.currentTime > 0) {
+        lastKnownGoodPositionSec = audio.currentTime;
+      }
       audio.pause();
-      syncMediaSessionState('paused');
+      syncMediaSessionFromReality(true, audio.currentTime);
       releaseWakeLock();
       stopProgressTick();
     }
   }
 
-  function syncFromRoom(rm) {
+  function syncFromRoom(rm, opts) {
+    const o = opts && typeof opts === 'object' ? opts : {};
+    const source = String(o.source || 'local');
+    const rules = typeof window !== 'undefined' ? window.BgAudioRules : null;
+    const baseHref = typeof window !== 'undefined' && window.location ? window.location.href : '';
+    const isHidden = typeof document !== 'undefined' && document.visibilityState === 'hidden';
+    const hasActiveTrack = Boolean(activeEngine && currentUrl);
+
+    const guard = rules && typeof rules.shouldIgnoreRoomAudioSync === 'function'
+      ? rules.shouldIgnoreRoomAudioSync(
+          {
+            url: currentUrl,
+            trackId: currentTrackId,
+            engine: activeEngine,
+            hasActiveTrack,
+            wantPlaying,
+            isActuallyPlaying: isActuallyPlaying(),
+            currentSec: getProgress().currentSec,
+            lastLocalActionAt,
+            lastVisibleReturnAt
+          },
+          rm || {},
+          { source, isHidden, nowMs: Date.now(), returnGraceMs: 6000, localActionGraceMs: 8000, baseHref }
+        )
+      : { ignore: false, metadataOnly: false };
+
+    if (guard && guard.ignore) {
+      if (guard.metadataOnly && rm && rm.musicUrl) {
+        const qList = Array.isArray(rm.queue) && rm.queue.length ? rm.queue : (Array.isArray(rm.musicQueue) ? rm.musicQueue : []);
+        const activeIdx = Number.isFinite(Number(rm.queueIndex)) ? Number(rm.queueIndex) : Number(rm.musicQueueIndex ?? 0);
+        const activeTrack = qList[activeIdx] || null;
+        syncMediaSessionMetadata({
+          title: rm.musicTitle || (activeTrack && activeTrack.title) || currentMeta.title || 'Study Game Audio',
+          artist: rm.musicArtist || (activeTrack && (activeTrack.artist || activeTrack.channel)) || currentMeta.artist || 'Study Game Party',
+          album: rm.title || currentMeta.album || 'Study Game Party',
+          artworkUrl: rm.musicThumb || (activeTrack && (activeTrack.thumbnail || activeTrack.artworkUrl)) || currentMeta.artworkUrl || ''
+        });
+      }
+      return;
+    }
+
     if (!rm || !rm.musicUrl || isFakeAudioUrl(rm.musicUrl) || (rm.mode === 'video' && rm.mediaPlayMode === 'video')) {
       stop();
       return;
     }
     const cat = typeof PMC === 'function' ? PMC() : null;
-    const rules = typeof window !== 'undefined' ? window.BgAudioRules : null;
-    const baseHref = typeof window !== 'undefined' && window.location ? window.location.href : '';
     // Automatically upgrade any legacy 30-second iTunes preview URL saved in localStorage to a FULL-LENGTH song!
     if (isPreview30sUrl(rm.musicUrl) && cat) {
       const qTitle = `${rm.musicTitle || ''} ${rm.musicArtist || ''} full song`.trim();
@@ -1824,6 +2014,17 @@ const PartyAudioPlayer = (() => {
     const ytSearchQ = !ytId ? extractYtAudioSearchQuery(rm.musicUrl) : '';
     const targetEngine = (ytId || ytSearchQ) ? 'yt_audio' : 'html5';
 
+    // When re-opening an already active room on the same track, preserve local playback progress cleanly
+    if (source === 'open_room' && hasActiveTrack && (
+      rules && typeof rules.isSameAudioSource === 'function'
+        ? rules.isSameAudioSource(currentUrl, rm.musicUrl, baseHref)
+        : currentUrl === rm.musicUrl
+    )) {
+      syncMediaSessionMetadata({ title: trackTitle, artist: trackArtist, album: trackAlbum, artworkUrl: trackArtwork });
+      syncMediaSessionFromReality(true);
+      return;
+    }
+
     if (rm.musicPlaying) {
       const hasAttachedSrc = targetEngine === 'html5'
         ? Boolean(el && el.isConnected && el.getAttribute('src') && (
@@ -1845,7 +2046,8 @@ const PartyAudioPlayer = (() => {
         artworkUrl: trackArtwork,
         durationSec: durSec,
         loop: shouldLoop,
-        forceReload: changed
+        forceReload: changed,
+        source
       });
     } else {
       bindMediaSessionHandlers();
@@ -1864,7 +2066,7 @@ const PartyAudioPlayer = (() => {
         if (ytPlayer && ytReady) {
           try { ytPlayer.pauseVideo(); } catch {}
         }
-        syncMediaSessionState('paused');
+        syncMediaSessionFromReality(true);
         releaseWakeLock();
         stopProgressTick();
       } else {
@@ -1905,10 +2107,11 @@ const PartyAudioPlayer = (() => {
     if (on && wantPlaying) {
       if (!audio.getAttribute('src') && currentUrl) {
         audio.src = currentUrl;
+        if (lastKnownGoodPositionSec > 0) pendingSeekSec = lastKnownGoodPositionSec;
       }
       if (audio.getAttribute('src')) {
         const p = audio.play();
-        if (p && typeof p.catch === 'function') p.catch(() => {});
+        if (p && typeof p.catch === 'function') p.catch(() => syncMediaSessionFromReality(true));
       }
     }
   }
@@ -1918,6 +2121,8 @@ const PartyAudioPlayer = (() => {
     explicitUserPause = true;
     bgResumeAttempts = 0;
     bgLastResumeAttemptAt = 0;
+    lastKnownGoodPositionSec = 0;
+    pendingSeekSec = null;
     if (bgResumeTimer) { clearTimeout(bgResumeTimer); bgResumeTimer = 0; }
     if (stallRecoverTimer) { clearTimeout(stallRecoverTimer); stallRecoverTimer = 0; }
     activeEngine = '';
@@ -1946,15 +2151,19 @@ const PartyAudioPlayer = (() => {
       meta: { ...currentMeta },
       engine: activeEngine,
       playing: wantPlaying,
+      actuallyPlaying: isActuallyPlaying(),
       explicitUserPause,
       loop: wantLoop,
       volume: volume01,
       effectiveVolume: getEffectiveVolume01(),
       duckFactor: voiceDuckFactor,
       expectedDurationSec,
+      lastLocalActionAt,
+      lastVisibleReturnAt,
+      lastKnownGoodPositionSec,
       wakeLockEnabled,
       wakeLockActive: Boolean(wakeLockSentinel),
-      keepAliveActive: Boolean(keepAliveEl && !keepAliveEl.paused),
+      keepAliveActive: false,
       synthActive: false,
       lastError,
       progress: getProgress(),
@@ -4795,6 +5004,36 @@ function subscribeActiveRoomDoc(roomId) {
         });
         data.videoViewerStates = mergedViewerStates;
       }
+      // Preserve local audio playback state across routine room snapshots (presence heartbeats, background/return)
+      const bgRules = typeof window !== 'undefined' ? window.BgAudioRules : null;
+      const curAudio = PartyAudioPlayer && typeof PartyAudioPlayer.getState === 'function' ? PartyAudioPlayer.getState() : null;
+      if (curAudio && curAudio.url && bgRules && typeof bgRules.shouldIgnoreRoomAudioSync === 'function') {
+        const audioGuard = bgRules.shouldIgnoreRoomAudioSync(
+          {
+            url: curAudio.url,
+            trackId: curAudio.trackId,
+            engine: curAudio.engine,
+            hasActiveTrack: Boolean(curAudio.engine && curAudio.url),
+            wantPlaying: curAudio.playing,
+            isActuallyPlaying: Boolean(curAudio.actuallyPlaying),
+            currentSec: curAudio.progress ? curAudio.progress.currentSec : 0,
+            lastLocalActionAt: curAudio.lastLocalActionAt || 0,
+            lastVisibleReturnAt: curAudio.lastVisibleReturnAt || 0
+          },
+          data,
+          {
+            source: 'snapshot',
+            isHidden: typeof document !== 'undefined' && document.visibilityState === 'hidden',
+            nowMs: snapNow,
+            returnGraceMs: 6000,
+            localActionGraceMs: 8000,
+            baseHref: typeof window !== 'undefined' && window.location ? window.location.href : ''
+          }
+        );
+        if (audioGuard && audioGuard.preserveLocalPlaying) {
+          data.musicPlaying = Boolean(curAudio.playing);
+        }
+      }
       const idx = partyRooms.findIndex(r => r && r.id === roomId);
       if (idx >= 0) partyRooms[idx] = data;
       else partyRooms = [data, ...partyRooms].slice(0, 24);
@@ -4807,7 +5046,7 @@ function subscribeActiveRoomDoc(roomId) {
       }
 
       PartyWebRtcMesh.syncMicPeers(data);
-      PartyAudioPlayer.syncFromRoom(data);
+      PartyAudioPlayer.syncFromRoom(data, { source: 'snapshot' });
       if (activePartyRoomId === roomId) {
         syncReactionsFromList(data, data.reactions);
         renderFullScreenPartyRoom();
@@ -6159,9 +6398,11 @@ function openPartyRoom(roomId, opts) {
       const curRm = curId ? partyRooms.find(r => r && r.id === curId) : null;
       if (curRm) {
         curRm.musicPlaying = true;
+        savePartyRoomsLocal();
         PartyAudioPlayer.setPlaying(true);
-        if (canModerateRoom(curRm)) persistPartyRoom(curRm);
-        else renderFullScreenPartyRoom();
+        const isVis = typeof document === 'undefined' || document.visibilityState === 'visible';
+        if (canModerateRoom(curRm) && isVis) persistPartyRoom(curRm, { silentRender: true });
+        if (isVis) renderFullScreenPartyRoom();
       } else {
         PartyAudioPlayer.setPlaying(true);
       }
@@ -6171,9 +6412,13 @@ function openPartyRoom(roomId, opts) {
       const curRm = curId ? partyRooms.find(r => r && r.id === curId) : null;
       if (curRm) {
         curRm.musicPlaying = false;
+        savePartyRoomsLocal();
         PartyAudioPlayer.setPlaying(false);
-        if (canModerateRoom(curRm)) persistPartyRoom(curRm);
-        else renderFullScreenPartyRoom();
+        // Only sync pause to Firestore when app is foreground/visible so OS background audio-focus pauses
+        // (e.g. opening another app) never overwrite room state or block resuming from the notification
+        const isVis = typeof document === 'undefined' || document.visibilityState === 'visible';
+        if (canModerateRoom(curRm) && isVis) persistPartyRoom(curRm, { silentRender: true });
+        if (isVis) renderFullScreenPartyRoom();
       } else {
         PartyAudioPlayer.setPlaying(false);
       }
@@ -6181,13 +6426,31 @@ function openPartyRoom(roomId, opts) {
     onPrev: () => {
       const curId = getCurrentVrRoomId();
       const curRm = curId ? partyRooms.find(r => r && r.id === curId) : null;
-      if (curRm) previousRoomQueue(curRm, { silentToast: true, fromMediaSession: true });
+      if (!curRm) {
+        PartyAudioPlayer.seekTo(0);
+        return;
+      }
+      const q = getRoomPlaylist(curRm);
+      if (q.length <= 1) {
+        PartyAudioPlayer.seekTo(0);
+        if (curRm.musicPlaying) PartyAudioPlayer.setPlaying(true);
+      } else {
+        previousRoomQueue(curRm, { silentToast: true, fromMediaSession: true });
+      }
     },
     onNext: () => {
       const curId = getCurrentVrRoomId();
       const curRm = curId ? partyRooms.find(r => r && r.id === curId) : null;
-      if (curRm) advanceRoomQueue(curRm, { silentToast: true, autoAdvance: true });
-    }
+      if (!curRm) return;
+      const q = getRoomPlaylist(curRm);
+      if (q.length <= 1) {
+        PartyAudioPlayer.seekTo(0);
+        if (curRm.musicPlaying) PartyAudioPlayer.setPlaying(true);
+      } else {
+        advanceRoomQueue(curRm, { silentToast: true, autoAdvance: true });
+      }
+    },
+    onSeek: () => {}
   });
   PartyAudioPlayer.setOnError((errInfo) => {
     const curId = getCurrentVrRoomId();
@@ -6197,7 +6460,7 @@ function openPartyRoom(roomId, opts) {
       handleAudioPlaybackFailure(curRm, errInfo);
     }
   });
-  PartyAudioPlayer.syncFromRoom(room);
+  PartyAudioPlayer.syncFromRoom(room, { source: 'open_room' });
   if (typeof setMyLiveActivity === 'function') {
     setMyLiveActivity({ type: 'party', roomId: room.id, roomCode: room.fixedId || room.shortId || room.id, gameName: room.title || 'Voice Room' });
   }
@@ -8007,7 +8270,15 @@ function openPartyMusicModal(rm, opts) {
         if (!liveRm.musicUrl) return;
         liveRm.musicError = '';
         liveRm.musicPlaying = !liveRm.musicPlaying;
-        PartyAudioPlayer.syncFromRoom(liveRm);
+        const curAudioSt = PartyAudioPlayer.getState();
+        const bgRules = typeof window !== 'undefined' ? window.BgAudioRules : null;
+        const sameLoaded = Boolean(curAudioSt && curAudioSt.url) && (
+          bgRules && typeof bgRules.isSameAudioSource === 'function'
+            ? bgRules.isSameAudioSource(curAudioSt.url, liveRm.musicUrl, window.location.href)
+            : curAudioSt.url === liveRm.musicUrl
+        );
+        if (sameLoaded) PartyAudioPlayer.setPlaying(liveRm.musicPlaying);
+        else PartyAudioPlayer.syncFromRoom(liveRm, { source: 'local' });
         persistPartyRoom(liveRm);
       }
       renderModalContent();

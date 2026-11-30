@@ -58,17 +58,38 @@
     return { title, artist, album, artwork };
   }
 
-  function computeMediaSessionPosition(currentSec, durationSec, playbackRate) {
+  function computeMediaSessionPosition(currentSec, durationSec, playbackRate, isPlaying) {
     const dur = Number(durationSec);
     if (!Number.isFinite(dur) || dur <= 0) return null;
     const rawPos = Number(currentSec);
     const pos = Number.isFinite(rawPos) ? Math.max(0, Math.min(dur, rawPos)) : 0;
+    if (isPlaying === false) {
+      return {
+        duration: dur,
+        playbackRate: 0,
+        position: pos
+      };
+    }
     const rate = Number(playbackRate);
     return {
       duration: dur,
       playbackRate: Number.isFinite(rate) && rate > 0 ? rate : 1,
       position: pos
     };
+  }
+
+  function clampSeekTarget(targetSec, durationSec) {
+    const raw = Number(targetSec);
+    if (!Number.isFinite(raw)) return 0;
+    const pos = Math.max(0, raw);
+    const dur = Number(durationSec);
+    return Number.isFinite(dur) && dur > 0 ? Math.min(dur, pos) : pos;
+  }
+
+  function resolveMediaSessionPlaybackState(state) {
+    const s = state && typeof state === 'object' ? state : {};
+    if (!s.hasActiveTrack) return 'none';
+    return s.isActuallyPlaying ? 'playing' : 'paused';
   }
 
   function shouldAutoAdvanceOnEnded(queueLength, singleTrackLoop) {
@@ -107,6 +128,128 @@
     const incId = cleanText(inc.trackId, '');
     if (curId && incId && curId !== incId) return true;
     return false;
+  }
+
+  function shouldIgnoreRoomAudioSync(localState, incomingRoom, opts) {
+    const loc = localState && typeof localState === 'object' ? localState : {};
+    const inc = incomingRoom && typeof incomingRoom === 'object' ? incomingRoom : {};
+    const o = opts && typeof opts === 'object' ? opts : {};
+    const source = String(o.source || 'local');
+
+    if (source !== 'snapshot') {
+      return {
+        ignore: false,
+        metadataOnly: false,
+        preserveLocalPlaying: false,
+        preserveProgress: true,
+        reason: 'local_or_open'
+      };
+    }
+
+    const isHidden = Boolean(o.isHidden);
+    const nowMs = Number.isFinite(Number(o.nowMs)) ? Number(o.nowMs) : Date.now();
+    const returnGraceMs = Number.isFinite(Number(o.returnGraceMs)) ? Math.max(0, Number(o.returnGraceMs)) : 6000;
+    const localActionGraceMs = Number.isFinite(Number(o.localActionGraceMs)) ? Math.max(0, Number(o.localActionGraceMs)) : 8000;
+    const lastVisibleReturnAt = Number(loc.lastVisibleReturnAt || 0);
+    const lastLocalActionAt = Number(loc.lastLocalActionAt || 0);
+    const withinReturnGrace = lastVisibleReturnAt > 0 && nowMs >= lastVisibleReturnAt && (nowMs - lastVisibleReturnAt) < returnGraceMs;
+    const withinLocalActionGrace = lastLocalActionAt > 0 && nowMs >= lastLocalActionAt && (nowMs - lastLocalActionAt) < localActionGraceMs;
+    const hasActiveTrack = Boolean(loc.hasActiveTrack && String(loc.url || '').trim());
+    const incomingUrl = String(inc.musicUrl || '').trim();
+    const baseHref = o.baseHref || '';
+
+    // Never allow a background snapshot to switch into video mode and kill active audio
+    if (inc.mode === 'video' && inc.mediaPlayMode === 'video') {
+      if (hasActiveTrack && (isHidden || withinReturnGrace || withinLocalActionGrace)) {
+        return {
+          ignore: true,
+          metadataOnly: false,
+          preserveLocalPlaying: true,
+          preserveProgress: true,
+          reason: 'protected_from_video_snapshot'
+        };
+      }
+      return {
+        ignore: false,
+        metadataOnly: false,
+        preserveLocalPlaying: false,
+        preserveProgress: false,
+        reason: 'video_mode_snapshot'
+      };
+    }
+
+    // Partial/stale snapshot without musicUrl must never kill active audio while hidden or returning
+    if (!incomingUrl) {
+      if (hasActiveTrack && (isHidden || withinReturnGrace || withinLocalActionGrace)) {
+        return {
+          ignore: true,
+          metadataOnly: false,
+          preserveLocalPlaying: true,
+          preserveProgress: true,
+          reason: 'protected_from_empty_snapshot'
+        };
+      }
+      return {
+        ignore: false,
+        metadataOnly: false,
+        preserveLocalPlaying: false,
+        preserveProgress: false,
+        reason: 'empty_snapshot'
+      };
+    }
+
+    // While app is in background / screen off, never overwrite, force-pause, or reset local playback
+    if (hasActiveTrack && isHidden) {
+      return {
+        ignore: true,
+        metadataOnly: true,
+        preserveLocalPlaying: true,
+        preserveProgress: true,
+        reason: 'background_hidden'
+      };
+    }
+
+    // While returning to the app (presence writes + snapshot storm), never overwrite or freeze local progress
+    if (hasActiveTrack && withinReturnGrace) {
+      return {
+        ignore: true,
+        metadataOnly: true,
+        preserveLocalPlaying: true,
+        preserveProgress: true,
+        reason: 'visible_return_grace'
+      };
+    }
+
+    // After any recent local Media Session or app playback action, do not let stale snapshots revert it
+    if (hasActiveTrack && withinLocalActionGrace) {
+      return {
+        ignore: true,
+        metadataOnly: true,
+        preserveLocalPlaying: true,
+        preserveProgress: true,
+        reason: 'local_action_grace'
+      };
+    }
+
+    // Routine room snapshots (presence heartbeats, chat, seats, reactions) for the SAME track must never
+    // force-pause, reload src, or reset currentTime
+    if (hasActiveTrack && isSameAudioSource(loc.url, incomingUrl, baseHref)) {
+      return {
+        ignore: true,
+        metadataOnly: true,
+        preserveLocalPlaying: true,
+        preserveProgress: true,
+        reason: 'same_track_snapshot'
+      };
+    }
+
+    return {
+      ignore: false,
+      metadataOnly: false,
+      preserveLocalPlaying: false,
+      preserveProgress: false,
+      reason: 'new_track_snapshot'
+    };
   }
 
   function shouldIgnorePageHideUnload(eventPersisted, opts) {
@@ -193,9 +336,12 @@
     inferImageMimeType,
     buildMediaSessionMetadata,
     computeMediaSessionPosition,
+    clampSeekTarget,
+    resolveMediaSessionPlaybackState,
     normalizeAudioSourceUrl,
     isSameAudioSource,
     shouldReloadAudioTrack,
+    shouldIgnoreRoomAudioSync,
     shouldAutoAdvanceOnEnded,
     shouldIgnorePageHideUnload,
     shouldAttemptBackgroundResume,

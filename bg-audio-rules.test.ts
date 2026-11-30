@@ -250,3 +250,110 @@ test('PartyMediaCatalog.fetchHindiDubbedCatalog returns strictly playable Movies
   PartyMediaCatalog.clearUnplayableVideoCache();
 });
 
+test('computeMediaSessionPosition reports playbackRate 0 when paused and 1 when playing', () => {
+  assert.deepEqual(BgAudioRules.computeMediaSessionPosition(64, 240, 1, false), {
+    duration: 240,
+    playbackRate: 0,
+    position: 64
+  });
+  assert.deepEqual(BgAudioRules.computeMediaSessionPosition(64, 240, 1, true), {
+    duration: 240,
+    playbackRate: 1,
+    position: 64
+  });
+});
+
+test('resolveMediaSessionPlaybackState reflects real engine playback state without lying', () => {
+  assert.equal(BgAudioRules.resolveMediaSessionPlaybackState({ hasActiveTrack: false, isActuallyPlaying: false }), 'none');
+  assert.equal(BgAudioRules.resolveMediaSessionPlaybackState({ hasActiveTrack: true, isActuallyPlaying: false }), 'paused');
+  assert.equal(BgAudioRules.resolveMediaSessionPlaybackState({ hasActiveTrack: true, isActuallyPlaying: true }), 'playing');
+});
+
+test('clampSeekTarget handles finite, unknown, and negative seek values cleanly', () => {
+  assert.equal(BgAudioRules.clampSeekTarget(45, 200), 45);
+  assert.equal(BgAudioRules.clampSeekTarget(300, 200), 200);
+  assert.equal(BgAudioRules.clampSeekTarget(-12, 200), 0);
+  // Unknown duration (metadata loading) still preserves requested non-negative seek time
+  assert.equal(BgAudioRules.clampSeekTarget(72, 0), 72);
+  assert.equal(BgAudioRules.clampSeekTarget(72, Number.NaN), 72);
+});
+
+test('shouldIgnoreRoomAudioSync protects local audio progress from background, return-to-app, local-action, and same-track room snapshots', () => {
+  const baseHref = 'https://app.example.com/study-game/';
+  const activeLocal = {
+    url: 'https://cdn.example.com/tu-chahiye.mp3',
+    trackId: 'hi_tu_chahiye',
+    engine: 'html5',
+    hasActiveTrack: true,
+    wantPlaying: true,
+    isActuallyPlaying: true,
+    currentSec: 84,
+    lastLocalActionAt: 0,
+    lastVisibleReturnAt: 0
+  };
+
+  // 1. Background (screen off / another app like Gemini): NEVER overwrite, pause, or reset
+  const bgSnap = BgAudioRules.shouldIgnoreRoomAudioSync(
+    activeLocal,
+    { musicUrl: 'https://cdn.example.com/other.mp3', musicPlaying: false },
+    { source: 'snapshot', isHidden: true, nowMs: 20000, baseHref }
+  );
+  assert.equal(bgSnap.ignore, true);
+  assert.equal(bgSnap.preserveLocalPlaying, true);
+  assert.equal(bgSnap.preserveProgress, true);
+
+  // 2. Returning to app (visibilitychange -> visible triggers presence write + Firestore snapshot): NEVER reset
+  const returnSnap = BgAudioRules.shouldIgnoreRoomAudioSync(
+    { ...activeLocal, lastVisibleReturnAt: 18000 },
+    { musicUrl: 'https://cdn.example.com/tu-chahiye.mp3', musicPlaying: false },
+    { source: 'snapshot', isHidden: false, nowMs: 20000, returnGraceMs: 6000, baseHref }
+  );
+  assert.equal(returnSnap.ignore, true);
+  assert.equal(returnSnap.reason, 'visible_return_grace');
+
+  // 3. Recent Media Session action (play/pause/seekto/next/prev): stale snapshot must NOT revert it
+  const actionSnap = BgAudioRules.shouldIgnoreRoomAudioSync(
+    { ...activeLocal, lastLocalActionAt: 17000 },
+    { musicUrl: 'https://cdn.example.com/old-track.mp3', musicPlaying: false },
+    { source: 'snapshot', isHidden: false, nowMs: 20000, localActionGraceMs: 8000, baseHref }
+  );
+  assert.equal(actionSnap.ignore, true);
+  assert.equal(actionSnap.reason, 'local_action_grace');
+
+  // 4. Routine 6s presence snapshot for SAME track with stale musicPlaying:false: NEVER force-pause or reset currentTime
+  const sameTrackSnap = BgAudioRules.shouldIgnoreRoomAudioSync(
+    activeLocal,
+    { musicUrl: 'https://cdn.example.com/tu-chahiye.mp3', musicPlaying: false },
+    { source: 'snapshot', isHidden: false, nowMs: 50000, baseHref }
+  );
+  assert.equal(sameTrackSnap.ignore, true);
+  assert.equal(sameTrackSnap.metadataOnly, true);
+  assert.equal(sameTrackSnap.preserveLocalPlaying, true);
+
+  // 5. Partial snapshot with missing musicUrl while hidden must NOT stop active audio
+  const emptyBgSnap = BgAudioRules.shouldIgnoreRoomAudioSync(
+    activeLocal,
+    { musicUrl: '', musicPlaying: false },
+    { source: 'snapshot', isHidden: true, nowMs: 50000, baseHref }
+  );
+  assert.equal(emptyBgSnap.ignore, true);
+
+  // 6. Genuinely NEW track from another user while visible & outside grace windows IS allowed
+  const newTrackSnap = BgAudioRules.shouldIgnoreRoomAudioSync(
+    activeLocal,
+    { musicUrl: 'https://cdn.example.com/kesariya.mp3', musicPlaying: true },
+    { source: 'snapshot', isHidden: false, nowMs: 50000, baseHref }
+  );
+  assert.equal(newTrackSnap.ignore, false);
+  assert.equal(newTrackSnap.reason, 'new_track_snapshot');
+
+  // 7. Direct local user click (source: 'local') always applies immediately
+  const localClick = BgAudioRules.shouldIgnoreRoomAudioSync(
+    activeLocal,
+    { musicUrl: 'https://cdn.example.com/tu-chahiye.mp3', musicPlaying: false },
+    { source: 'local', isHidden: false, nowMs: 50000, baseHref }
+  );
+  assert.equal(localClick.ignore, false);
+});
+
+
