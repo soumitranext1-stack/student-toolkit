@@ -560,8 +560,19 @@
         const nextMuted = !occ.muted;
         if (occ.uid === uid && typeof PartyWebRtcMesh !== 'undefined') {
           if (!nextMuted) {
-            const micOk = await PartyWebRtcMesh.enableMic(true, { hqAudio: Boolean(cur.hqAudio), fromToggle: true });
-            if (!micOk) return;
+            const curSnap = typeof PartyWebRtcMesh.getMicStatusSnapshot === 'function' ? PartyWebRtcMesh.getMicStatusSnapshot(cur) : null;
+            const micOk = await PartyWebRtcMesh.enableMic(true, {
+              hqAudio: Boolean(cur.hqAudio),
+              fromToggle: true,
+              forceRecapture: Boolean(curSnap && curSnap.state === 'blocked')
+            });
+            if (!micOk) {
+              occ.muted = true;
+              occ.speaking = false;
+              if (typeof PartyWebRtcMesh.syncMicUiDom === 'function') PartyWebRtcMesh.syncMicUiDom(cur);
+              persistPartyRoom(cur);
+              return;
+            }
           } else {
             PartyWebRtcMesh.setMicMuted(true);
           }
@@ -1438,7 +1449,11 @@
             cur.members[stoodUid].seatIdx = null;
           }
           if (stoodUid === uid && typeof PartyWebRtcMesh !== 'undefined') {
-            PartyWebRtcMesh.setMicMuted(true);
+            if (typeof PartyWebRtcMesh.releaseMicStream === 'function') {
+              PartyWebRtcMesh.releaseMicStream({ clearBlocked: true });
+            } else {
+              PartyWebRtcMesh.setMicMuted(true);
+            }
           }
         }
         if (Array.isArray(cur.lockedSeats)) {

@@ -154,7 +154,7 @@ test('Message Live Presence classifies In VR (+ Enter), In Game (+ Live Watch), 
 });
 
 test('VR Mic Off/On refresh evaluator detects ended tracks, muted hardware tracks, and suspended AudioContext', () => {
-  const mkStream = (readyState, muted = false) => ({
+  const mkStream = (readyState: string, muted = false) => ({
     getAudioTracks: () => [{ readyState, muted }]
   });
 
