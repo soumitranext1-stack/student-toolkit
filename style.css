@@ -13520,6 +13520,51 @@ body.light .gfs-status-pill.bot {
   border-color: #f8fafc;
 }
 
+.ytb-subfilters {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 0 4px;
+  flex-shrink: 0;
+}
+
+.ytb-subfilters[hidden] {
+  display: none;
+}
+
+.ytb-subfilter-pills {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.ytb-sub-chip {
+  min-height: 26px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  background: rgba(15, 23, 42, 0.45);
+  color: var(--mu);
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.ytb-sub-chip.on {
+  background: rgba(250, 204, 21, 0.18);
+  color: #fde68a;
+  border-color: rgba(250, 204, 21, 0.55);
+}
+
+.ytb-playable-note {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #86efac;
+  white-space: nowrap;
+}
+
 .ytb-scroll-body {
   flex: 1;
   min-height: 160px;
@@ -13653,6 +13698,18 @@ body.light .gfs-status-pill.bot {
   border-radius: 999px;
   background: rgba(16, 185, 129, 0.92);
   color: #ecfdf5;
+  font-size: 10px;
+  font-weight: 800;
+}
+
+.ytb-card-type {
+  position: absolute;
+  left: 6px;
+  bottom: 6px;
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: rgba(15, 23, 42, 0.86);
+  color: #fde68a;
   font-size: 10px;
   font-weight: 800;
 }

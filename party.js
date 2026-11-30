@@ -677,7 +677,10 @@ const PartyAudioPlayer = (() => {
   let bgVisGuardBound = false;
   let explicitUserPause = false;
   let bgResumeAttempts = 0;
+  let bgLastResumeAttemptAt = 0;
   let bgResumeTimer = 0;
+  let stallRecoverTimer = 0;
+  let unlockGestureBound = false;
   let keepAliveEl = null;
   let silentKeepAliveUri = '';
   let lastPositionSyncAt = 0;
@@ -792,9 +795,38 @@ const PartyAudioPlayer = (() => {
     try { keepAliveEl.pause(); } catch {}
   }
 
+  function bindAutoplayUnlockOnce() {
+    if (unlockGestureBound || typeof window === 'undefined') return;
+    unlockGestureBound = true;
+    const onGesture = () => {
+      unlockGestureBound = false;
+      window.removeEventListener('pointerdown', onGesture, true);
+      window.removeEventListener('keydown', onGesture, true);
+      if (activeEngine === 'html5' && wantPlaying && !explicitUserPause && partySpeakerOn && el && el.paused && !el.ended) {
+        if (!el.getAttribute('src') && currentUrl) {
+          el.src = currentUrl;
+        }
+        if (el.getAttribute('src')) {
+          const p = el.play();
+          if (p && typeof p.then === 'function') {
+            p.then(() => {
+              bgResumeAttempts = 0;
+              syncMediaSessionMetadata();
+              syncMediaSessionState('playing');
+              syncMediaSessionPosition(true);
+            }).catch(() => {});
+          }
+        }
+      }
+    };
+    window.addEventListener('pointerdown', onGesture, true);
+    window.addEventListener('keydown', onGesture, true);
+  }
+
   function attemptBackgroundResume(reason) {
     const rules = typeof window !== 'undefined' ? window.BgAudioRules : null;
     const isEnded = Boolean(activeEngine === 'html5' && el && el.ended);
+    const nowMs = Date.now();
     const shouldResume = rules && typeof rules.shouldAttemptBackgroundResume === 'function'
       ? rules.shouldAttemptBackgroundResume({
           wantPlaying,
@@ -802,26 +834,43 @@ const PartyAudioPlayer = (() => {
           speakerOn: partySpeakerOn,
           ended: isEnded,
           attempts: bgResumeAttempts,
-          maxAttempts: 4
+          maxAttempts: 4,
+          lastAttemptAt: bgLastResumeAttemptAt,
+          nowMs,
+          cooldownMs: 15000
         })
-      : (wantPlaying && !explicitUserPause && partySpeakerOn && !isEnded && bgResumeAttempts < 4);
+      : (wantPlaying && !explicitUserPause && partySpeakerOn && !isEnded && (bgResumeAttempts < 4 || (bgLastResumeAttemptAt > 0 && nowMs - bgLastResumeAttemptAt >= 15000)));
     if (!shouldResume) return false;
+    if (bgResumeAttempts >= 4 && bgLastResumeAttemptAt > 0 && nowMs - bgLastResumeAttemptAt >= 15000) {
+      bgResumeAttempts = 0;
+    }
     bgResumeAttempts += 1;
+    bgLastResumeAttemptAt = nowMs;
 
-    if (activeEngine === 'html5' && el && el.getAttribute('src') && el.paused && !el.ended) {
-      el.muted = !partySpeakerOn;
-      try {
-        const p = el.play();
-        if (p && typeof p.then === 'function') {
-          p.then(() => {
-            bgResumeAttempts = 0;
-            syncMediaSessionMetadata();
-            syncMediaSessionState('playing');
-            syncMediaSessionPosition(true);
-          }).catch(() => {});
-        }
-      } catch {}
-      return true;
+    if (activeEngine === 'html5') {
+      const audio = ensureHtml5();
+      if (audio && !audio.getAttribute('src') && currentUrl) {
+        audio.src = currentUrl;
+        audio.loop = wantLoop;
+        audio.volume = getEffectiveVolume01();
+      }
+      if (audio && audio.getAttribute('src') && audio.paused && !audio.ended) {
+        audio.muted = !partySpeakerOn;
+        try {
+          const p = audio.play();
+          if (p && typeof p.then === 'function') {
+            p.then(() => {
+              bgResumeAttempts = 0;
+              syncMediaSessionMetadata();
+              syncMediaSessionState('playing');
+              syncMediaSessionPosition(true);
+            }).catch((err) => {
+              if (err && err.name === 'NotAllowedError') bindAutoplayUnlockOnce();
+            });
+          }
+        } catch {}
+        return true;
+      }
     }
 
     if (activeEngine === 'yt_audio') {
@@ -840,57 +889,75 @@ const PartyAudioPlayer = (() => {
     return false;
   }
 
+  function scheduleBackgroundRecoveryCheck(reason, delayMs) {
+    if (!wantPlaying || explicitUserPause || !partySpeakerOn) return;
+    if (bgResumeTimer) clearTimeout(bgResumeTimer);
+    bgResumeTimer = setTimeout(() => {
+      bgResumeTimer = 0;
+      if (!wantPlaying || explicitUserPause || !partySpeakerOn) return;
+      if (activeEngine === 'html5') {
+        const audio = ensureHtml5();
+        if (audio && (!audio.getAttribute('src') || audio.paused) && !audio.ended) {
+          attemptBackgroundResume(reason);
+        }
+      } else if (activeEngine === 'yt_audio' && ytPlayer && ytReady && typeof ytPlayer.getPlayerState === 'function') {
+        try {
+          const st = Number(ytPlayer.getPlayerState());
+          if (st === 2 || st === -1) attemptBackgroundResume(reason);
+        } catch {}
+      }
+    }, Math.max(120, Number(delayMs) || 300));
+  }
+
   function bindBackgroundVisibilityGuard() {
     if (bgVisGuardBound || typeof document === 'undefined') return;
     bgVisGuardBound = true;
     // CRITICAL: NEVER pause audio on visibilitychange/hidden/blur!
-    // Instead, re-assert Media Session metadata/state and gently recover if mobile OS interrupts audio on screen lock.
+    // Keep audio source attached, re-assert Media Session metadata/state, and gently recover if mobile OS interrupts audio on screen lock.
     document.addEventListener('visibilitychange', () => {
       if (!wantPlaying || explicitUserPause || !partySpeakerOn) return;
       if (document.visibilityState === 'hidden') {
+        if (activeEngine === 'html5') ensureHtml5();
         syncMediaSessionMetadata();
         syncMediaSessionState('playing');
         syncMediaSessionPosition(true);
         if (activeEngine === 'yt_audio') startKeepAliveAudio();
-        if (bgResumeTimer) clearTimeout(bgResumeTimer);
-        bgResumeTimer = setTimeout(() => {
-          bgResumeTimer = 0;
-          if (!wantPlaying || explicitUserPause || !partySpeakerOn) return;
-          if (activeEngine === 'html5' && el && el.paused && !el.ended) {
-            attemptBackgroundResume('hidden_guard');
-          } else if (activeEngine === 'yt_audio' && ytPlayer && ytReady && typeof ytPlayer.getPlayerState === 'function') {
-            try {
-              const st = Number(ytPlayer.getPlayerState());
-              if (st === 2 || st === -1) attemptBackgroundResume('hidden_yt_guard');
-            } catch {}
-          }
-        }, 320);
+        scheduleBackgroundRecoveryCheck('hidden_guard', 320);
       } else {
         bgResumeAttempts = 0;
         if (wakeLockEnabled) requestWakeLock();
+        if (activeEngine === 'html5') ensureHtml5();
         syncMediaSessionMetadata();
         syncMediaSessionState('playing');
         syncMediaSessionPosition(true);
-        if (activeEngine === 'html5' && el && el.paused && !el.ended) {
-          attemptBackgroundResume('visible_recover');
-        } else if (activeEngine === 'yt_audio' && ytPlayer && ytReady && typeof ytPlayer.getPlayerState === 'function') {
-          try {
-            const st = Number(ytPlayer.getPlayerState());
-            if (st === 2) attemptBackgroundResume('visible_yt_recover');
-          } catch {}
-        }
+        scheduleBackgroundRecoveryCheck('visible_recover', 120);
       }
     });
     if (typeof window !== 'undefined') {
+      // Explicitly NEVER pause on window blur; keep Media Session active and recover if browser throttles
+      window.addEventListener('blur', () => {
+        if (!wantPlaying || explicitUserPause || !partySpeakerOn) return;
+        syncMediaSessionMetadata();
+        syncMediaSessionState('playing');
+        syncMediaSessionPosition(false);
+        if (activeEngine === 'yt_audio') startKeepAliveAudio();
+        scheduleBackgroundRecoveryCheck('blur_guard', 350);
+      });
+      window.addEventListener('focus', () => {
+        if (!wantPlaying || explicitUserPause || !partySpeakerOn) return;
+        bgResumeAttempts = 0;
+        syncMediaSessionMetadata();
+        syncMediaSessionState('playing');
+        syncMediaSessionPosition(true);
+        scheduleBackgroundRecoveryCheck('focus_recover', 150);
+      });
       window.addEventListener('pageshow', () => {
         if (!wantPlaying || explicitUserPause || !partySpeakerOn) return;
         bgResumeAttempts = 0;
         syncMediaSessionMetadata();
         syncMediaSessionState('playing');
         syncMediaSessionPosition(true);
-        if (activeEngine === 'html5' && el && el.paused && !el.ended) {
-          attemptBackgroundResume('pageshow_recover');
-        }
+        scheduleBackgroundRecoveryCheck('pageshow_recover', 140);
       });
     }
   }
@@ -1091,11 +1158,17 @@ const PartyAudioPlayer = (() => {
 
   function ensureHtml5() {
     bindBackgroundVisibilityGuard();
+    if (el && !el.isConnected && typeof document !== 'undefined' && document.body) {
+      // Re-attach existing audio element cleanly without losing its attached src or playback position
+      document.body.appendChild(el);
+    }
     if (!el || !el.isConnected) {
       el = document.getElementById('bgAudioPlayer');
       if (!el) {
         el = document.createElement('audio');
         el.id = 'bgAudioPlayer';
+        document.body.appendChild(el);
+      } else if (!el.isConnected && document.body) {
         document.body.appendChild(el);
       }
       // Keep audio element visually offscreen (1x1) with controls attr so UA audio:not([controls]){display:none!important} never disables background playback on screen lock
@@ -1110,6 +1183,25 @@ const PartyAudioPlayer = (() => {
       el.volume = getEffectiveVolume01();
       if (el.dataset.bgAudioBound !== '1') {
         el.dataset.bgAudioBound = '1';
+        const clearStallTimer = () => {
+          if (stallRecoverTimer) {
+            clearTimeout(stallRecoverTimer);
+            stallRecoverTimer = 0;
+          }
+        };
+        const scheduleStallRecovery = () => {
+          if (activeEngine !== 'html5' || !wantPlaying || explicitUserPause || !partySpeakerOn || !el || el.ended) return;
+          clearStallTimer();
+          const snapTime = Number.isFinite(el.currentTime) ? el.currentTime : 0;
+          stallRecoverTimer = setTimeout(() => {
+            stallRecoverTimer = 0;
+            if (activeEngine !== 'html5' || !wantPlaying || explicitUserPause || !partySpeakerOn || !el || el.ended) return;
+            const curTime = Number.isFinite(el.currentTime) ? el.currentTime : 0;
+            if (el.paused || (Math.abs(curTime - snapTime) < 0.05 && el.readyState < 3)) {
+              attemptBackgroundResume('html5_stall_recover');
+            }
+          }, 2600);
+        };
         el.addEventListener('play', () => {
           if (activeEngine !== 'html5') return;
           explicitUserPause = false;
@@ -1121,6 +1213,7 @@ const PartyAudioPlayer = (() => {
         });
         el.addEventListener('playing', () => {
           if (activeEngine !== 'html5') return;
+          clearStallTimer();
           lastError = null;
           explicitUserPause = false;
           bgResumeAttempts = 0;
@@ -1131,20 +1224,30 @@ const PartyAudioPlayer = (() => {
           startProgressTick();
           updateProgressDom();
         });
+        el.addEventListener('stalled', scheduleStallRecovery);
+        el.addEventListener('waiting', scheduleStallRecovery);
+        el.addEventListener('canplay', () => {
+          clearStallTimer();
+          if (activeEngine === 'html5' && wantPlaying && !explicitUserPause && partySpeakerOn && el.paused && !el.ended) {
+            const p = el.play();
+            if (p && typeof p.catch === 'function') p.catch(() => {});
+          }
+        });
+        el.addEventListener('durationchange', () => {
+          if (activeEngine !== 'html5') return;
+          syncMediaSessionMetadata();
+          syncMediaSessionPosition(true);
+          updateProgressDom();
+        });
         el.addEventListener('pause', () => {
           if (activeEngine !== 'html5') return;
           if (!el.ended) {
             // If paused unexpectedly by OS/screen-lock while user still wants playback, keep session alive and attempt resume
             if (wantPlaying && !explicitUserPause && partySpeakerOn) {
-              if (bgResumeTimer) clearTimeout(bgResumeTimer);
-              bgResumeTimer = setTimeout(() => {
-                bgResumeTimer = 0;
-                if (activeEngine === 'html5' && wantPlaying && !explicitUserPause && partySpeakerOn && el && el.paused && !el.ended) {
-                  attemptBackgroundResume('os_pause_event');
-                }
-              }, 180);
+              scheduleBackgroundRecoveryCheck('os_pause_event', 180);
               return;
             }
+            clearStallTimer();
             syncMediaSessionState('paused');
             releaseWakeLock();
           }
@@ -1156,6 +1259,7 @@ const PartyAudioPlayer = (() => {
           updateProgressDom();
         });
         el.addEventListener('error', () => {
+          clearStallTimer();
           if (activeEngine !== 'html5' || !wantPlaying || !currentUrl) return;
           const code = (el && el.error && el.error.code) ? Number(el.error.code) : 0;
           lastError = {
@@ -1170,6 +1274,7 @@ const PartyAudioPlayer = (() => {
           if (typeof onErrorCb === 'function') onErrorCb(lastError);
         });
         el.addEventListener('ended', () => {
+          clearStallTimer();
           if (activeEngine !== 'html5') return;
           if (typeof onEndedCb === 'function') onEndedCb();
         });
@@ -1569,7 +1674,19 @@ const PartyAudioPlayer = (() => {
     stopHiddenYtOnly();
     stopKeepAliveAudio();
     const audio = ensureHtml5();
-    const sameSrc = activeEngine === 'html5' && currentUrl === clean && audio.getAttribute('src') === clean;
+    const rules = typeof window !== 'undefined' ? window.BgAudioRules : null;
+    const baseHref = typeof window !== 'undefined' && window.location ? window.location.href : '';
+    const attachedAttr = audio.getAttribute('src') || '';
+    const hasSameAttached = Boolean(attachedAttr) && (
+      rules && typeof rules.isSameAudioSource === 'function'
+        ? rules.isSameAudioSource(attachedAttr, clean, baseHref)
+        : attachedAttr === clean
+    );
+    const sameSrc = activeEngine === 'html5' && hasSameAttached && (
+      rules && typeof rules.isSameAudioSource === 'function'
+        ? rules.isSameAudioSource(currentUrl, clean, baseHref)
+        : currentUrl === clean
+    );
     activeEngine = 'html5';
     currentUrl = clean;
     wantPlaying = true;
@@ -1583,14 +1700,17 @@ const PartyAudioPlayer = (() => {
       try { audio.currentTime = 0; } catch {}
     }
     if (partySpeakerOn) {
-      // Avoid disrupting already-playing HTML5 audio on routine room snapshots while backgrounded
+      // Avoid disrupting already-playing HTML5 audio on routine room snapshots, view switches, or backgrounding
       if (audio.paused || !sameSrc || o.forceReload) {
         const p = audio.play();
         if (p && typeof p.then === 'function') {
           p.then(() => {
+            syncMediaSessionMetadata();
             syncMediaSessionState('playing');
             syncMediaSessionPosition(true);
-          }).catch(() => {});
+          }).catch((err) => {
+            if (err && err.name === 'NotAllowedError') bindAutoplayUnlockOnce();
+          });
         }
       }
       syncMediaSessionState('playing');
@@ -1618,6 +1738,7 @@ const PartyAudioPlayer = (() => {
       }
       if (wantPlaying) {
         startKeepAliveAudio();
+        syncMediaSessionMetadata();
         syncMediaSessionState('playing');
         syncMediaSessionPosition(true);
         requestWakeLock();
@@ -1631,6 +1752,13 @@ const PartyAudioPlayer = (() => {
       return;
     }
     const audio = ensureHtml5();
+    if (!audio.getAttribute('src') && currentUrl && !extractYtAudioId(currentUrl) && !extractYtAudioSearchQuery(currentUrl)) {
+      // Re-attach track source cleanly if it was ever cleared while paused
+      activeEngine = 'html5';
+      audio.src = currentUrl;
+      audio.loop = wantLoop;
+      audio.volume = getEffectiveVolume01();
+    }
     if (!audio.getAttribute('src')) return;
     audio.muted = !partySpeakerOn;
     if (wantPlaying && partySpeakerOn) {
@@ -1638,11 +1766,15 @@ const PartyAudioPlayer = (() => {
         const p = audio.play();
         if (p && typeof p.then === 'function') {
           p.then(() => {
+            syncMediaSessionMetadata();
             syncMediaSessionState('playing');
             syncMediaSessionPosition(true);
-          }).catch(() => {});
+          }).catch((err) => {
+            if (err && err.name === 'NotAllowedError') bindAutoplayUnlockOnce();
+          });
         }
       }
+      syncMediaSessionMetadata();
       syncMediaSessionState('playing');
       requestWakeLock();
       startProgressTick();
@@ -1660,6 +1792,8 @@ const PartyAudioPlayer = (() => {
       return;
     }
     const cat = typeof PMC === 'function' ? PMC() : null;
+    const rules = typeof window !== 'undefined' ? window.BgAudioRules : null;
+    const baseHref = typeof window !== 'undefined' && window.location ? window.location.href : '';
     // Automatically upgrade any legacy 30-second iTunes preview URL saved in localStorage to a FULL-LENGTH song!
     if (isPreview30sUrl(rm.musicUrl) && cat) {
       const qTitle = `${rm.musicTitle || ''} ${rm.musicArtist || ''} full song`.trim();
@@ -1679,16 +1813,33 @@ const PartyAudioPlayer = (() => {
       || (cat && typeof cat.parseDurationLabelToSec === 'function'
         ? cat.parseDurationLabelToSec(rm.musicDuration || (activeTrack && activeTrack.duration) || '')
         : 0);
+    const trackTitle = rm.musicTitle || (activeTrack && activeTrack.title) || 'Study Game Audio';
     const trackArtist = rm.musicArtist || (activeTrack && (activeTrack.artist || activeTrack.channel)) || 'Study Game Party';
     const trackArtwork = rm.musicThumb || (activeTrack && (activeTrack.thumbnail || activeTrack.artworkUrl)) || '';
     const trackAlbum = rm.title || 'Study Game Party';
     const shouldLoop = qList.length <= 1;
     wantLoop = shouldLoop;
     expectedDurationSec = Math.max(0, durSec);
+    const ytId = extractYtAudioId(rm.musicUrl);
+    const ytSearchQ = !ytId ? extractYtAudioSearchQuery(rm.musicUrl) : '';
+    const targetEngine = (ytId || ytSearchQ) ? 'yt_audio' : 'html5';
+
     if (rm.musicPlaying) {
-      const changed = currentUrl !== rm.musicUrl || currentTrackId !== String(rm.musicTrackId || '');
-      playUrl(rm.musicUrl, rm.musicTitle, {
-        trackId: rm.musicTrackId || '',
+      const hasAttachedSrc = targetEngine === 'html5'
+        ? Boolean(el && el.isConnected && el.getAttribute('src') && (
+            rules && typeof rules.isSameAudioSource === 'function'
+              ? rules.isSameAudioSource(el.getAttribute('src'), rm.musicUrl, baseHref)
+              : el.getAttribute('src') === rm.musicUrl
+          ))
+        : Boolean(activeEngine === 'yt_audio' && (ytCurrentVideoId || ytCurrentSearchQuery));
+      const changed = rules && typeof rules.shouldReloadAudioTrack === 'function'
+        ? rules.shouldReloadAudioTrack(
+            { url: currentUrl, trackId: currentTrackId, engine: activeEngine, hasAttachedSrc, baseHref },
+            { url: rm.musicUrl, trackId: rm.musicTrackId || '', engine: targetEngine, baseHref }
+          )
+        : (currentUrl !== rm.musicUrl || !hasAttachedSrc);
+      playUrl(rm.musicUrl, trackTitle, {
+        trackId: rm.musicTrackId || currentTrackId || '',
         artist: trackArtist,
         album: trackAlbum,
         artworkUrl: trackArtwork,
@@ -1699,14 +1850,12 @@ const PartyAudioPlayer = (() => {
     } else {
       bindMediaSessionHandlers();
       syncMediaSessionMetadata({
-        title: rm.musicTitle || (activeTrack && activeTrack.title) || 'Study Game Audio',
+        title: trackTitle,
         artist: trackArtist,
         album: trackAlbum,
         artworkUrl: trackArtwork
       });
-      const ytId = extractYtAudioId(rm.musicUrl);
-      const ytSearchQ = !ytId ? extractYtAudioSearchQuery(rm.musicUrl) : '';
-      if (ytId || ytSearchQ) {
+      if (targetEngine === 'yt_audio') {
         stopHtml5Only();
         activeEngine = 'yt_audio';
         currentUrl = rm.musicUrl;
@@ -1722,10 +1871,16 @@ const PartyAudioPlayer = (() => {
         stopHiddenYtOnly();
         const audio = ensureHtml5();
         audio.loop = shouldLoop;
-        if (currentUrl !== rm.musicUrl) {
-          activeEngine = 'html5';
-          currentUrl = rm.musicUrl;
-          currentTrackId = String(rm.musicTrackId || '');
+        const attached = audio.getAttribute('src') || '';
+        const sameAttached = Boolean(attached) && (
+          rules && typeof rules.isSameAudioSource === 'function'
+            ? rules.isSameAudioSource(attached, rm.musicUrl, baseHref)
+            : attached === rm.musicUrl
+        );
+        activeEngine = 'html5';
+        currentUrl = rm.musicUrl;
+        currentTrackId = String(rm.musicTrackId || '');
+        if (!sameAttached) {
           audio.src = rm.musicUrl;
         }
         setPlaying(false);
@@ -1744,11 +1899,17 @@ const PartyAudioPlayer = (() => {
       }
       return;
     }
-    if (!el) return;
-    el.muted = !on;
-    if (on && wantPlaying && el.getAttribute('src')) {
-      const p = el.play();
-      if (p && typeof p.catch === 'function') p.catch(() => {});
+    const audio = ensureHtml5();
+    if (!audio) return;
+    audio.muted = !on;
+    if (on && wantPlaying) {
+      if (!audio.getAttribute('src') && currentUrl) {
+        audio.src = currentUrl;
+      }
+      if (audio.getAttribute('src')) {
+        const p = audio.play();
+        if (p && typeof p.catch === 'function') p.catch(() => {});
+      }
     }
   }
 
@@ -1756,7 +1917,9 @@ const PartyAudioPlayer = (() => {
     wantPlaying = false;
     explicitUserPause = true;
     bgResumeAttempts = 0;
+    bgLastResumeAttemptAt = 0;
     if (bgResumeTimer) { clearTimeout(bgResumeTimer); bgResumeTimer = 0; }
+    if (stallRecoverTimer) { clearTimeout(stallRecoverTimer); stallRecoverTimer = 0; }
     activeEngine = '';
     currentUrl = '';
     currentTrackId = '';
@@ -2171,7 +2334,13 @@ const PartyVideoSync = (() => {
     const reason = cat && typeof cat.getYouTubeErrorMessage === 'function'
       ? cat.getYouTubeErrorMessage(code)
       : 'Video unavailable or embed-blocked';
-    if (failedVid) failedVideoIds.add(failedVid);
+    if (failedVid) {
+      failedVideoIds.add(failedVid);
+      // Permanently hide this unavailable/embed-blocked title from Video lists & results for this session
+      if (cat && typeof cat.markVideoUnplayable === 'function') {
+        cat.markVideoUnplayable(failedVid, reason);
+      }
+    }
     const q = cat ? cat.getRoomQueue(rm) : [];
     if (cat && q.length > 1 && typeof cat.advanceAfterUnplayableTrack === 'function') {
       const skipRes = cat.advanceAfterUnplayableTrack(rm, failedVid, failedVideoIds);
@@ -8098,6 +8267,7 @@ function openPartyVideoModal(rm, opts) {
     ? cat.YOUTUBE_BROWSE_TOPICS
     : [
         { id: 'trending', label: 'Trending' },
+        { id: 'hindi_dubbed', label: 'Hindi Movies & Anime' },
         { id: 'music', label: 'Music' },
         { id: 'hindi', label: 'Hindi' },
         { id: 'bangla', label: 'Bangla' },
@@ -8105,7 +8275,8 @@ function openPartyVideoModal(rm, opts) {
         { id: 'lofi', label: 'Study & Lo-Fi' }
       ];
 
-  let activeTopic = 'trending';
+  let activeTopic = o.topic || 'trending';
+  let hindiDubFilter = 'all'; // 'all' | 'movies' | 'anime'
   let searchQuery = '';
   let isSearchMode = false;
   let pasteBarOpen = Boolean(o.openPaste);
@@ -8118,12 +8289,12 @@ function openPartyVideoModal(rm, opts) {
   let addedSuccessText = '';
   let loadSeq = 0;
 
-  const m = modal('YouTube — Add Video', `
+  const m = modal('Video — Add & Watch', `
     <div class="ytb-shell" data-testid="vr-video-picker">
       <div class="ytb-top-strip">
         <div class="ytb-brand-row">
           <span class="ytb-logo-pill" aria-hidden="true">▶</span>
-          <b class="ytb-brand-name">YouTube</b>
+          <b class="ytb-brand-name">Video</b>
           <span class="ytb-brand-sub" id="ytbSourceTag">Live Browse</span>
         </div>
         <div class="ytb-top-btns">
@@ -8133,26 +8304,27 @@ function openPartyVideoModal(rm, opts) {
       </div>
 
       <div class="ytb-paste-bar" id="ytbPasteBar" data-testid="ytb-paste-bar" ${pasteBarOpen ? '' : 'hidden'}>
-        <input id="ytbPasteIn" type="url" placeholder="Paste YouTube link (youtu.be / youtube.com) or direct video URL..." data-testid="ytb-paste-input" autocomplete="off">
+        <input id="ytbPasteIn" type="url" placeholder="Paste YouTube link (youtu.be / youtube.com) or direct MP4/WebM URL..." data-testid="ytb-paste-input" autocomplete="off">
         <button type="button" class="btn gold sm ytb-paste-go" id="ytbPasteSubmit" data-testid="ytb-paste-submit">Add &amp; Play</button>
       </div>
 
       <div class="pm-search-bar ytb-search-bar">
         <div class="pm-search-wrap">
           <svg class="pm-search-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-          <input id="ytbSearchIn" type="search" placeholder="Search YouTube videos, songs, channels..." aria-label="Search YouTube videos, songs, channels" data-testid="ytb-search-input" autocomplete="off">
+          <input id="ytbSearchIn" type="search" placeholder="Search videos, Hindi-dubbed movies, anime..." aria-label="Search videos, Hindi-dubbed movies, anime" data-testid="ytb-search-input" autocomplete="off">
           <button type="button" class="pm-search-clr" id="ytbSearchClr" aria-label="Clear search" hidden>✕</button>
         </div>
         <button type="button" class="btn gold sm pm-search-go" id="ytbSearchBtn" data-testid="ytb-search-btn">Search</button>
       </div>
 
-      <div class="ytb-topics" id="ytbTopics" role="tablist" aria-label="YouTube browse categories" data-testid="ytb-topics"></div>
+      <div class="ytb-topics" id="ytbTopics" role="tablist" aria-label="Video browse categories" data-testid="ytb-topics"></div>
+      <div class="ytb-subfilters" id="ytbHindiSubfilters" data-testid="ytb-hindi-subfilters" hidden></div>
 
       <div class="ytb-scroll-body" id="ytbBody" data-testid="ytb-body"></div>
 
       <div class="ytb-bottom-bar" id="ytbBottomBar" data-testid="ytb-bottom-bar">
         <div class="ytb-added-banner" id="ytbAddedBanner" data-testid="ytb-added-banner" role="status" aria-live="polite" hidden></div>
-        <div class="ytb-sel-summary" id="ytbSelSummary" data-testid="ytb-sel-summary">Tap any video above to preview, then tap Add to playlist</div>
+        <div class="ytb-sel-summary" id="ytbSelSummary" data-testid="ytb-sel-summary">Tap any playable video above to preview, then tap Add to playlist</div>
         <button type="button" class="btn gold full ytb-add-cta" id="ytbAddToPlaylistBtn" data-testid="ytb-add-to-playlist-btn" disabled>Add to playlist</button>
       </div>
     </div>
@@ -8160,6 +8332,36 @@ function openPartyVideoModal(rm, opts) {
 
   function getLiveRoom() {
     return partyRooms.find(r => r && r.id === rm.id) || rm;
+  }
+
+  function isSameVideoItem(a, b) {
+    if (!a || !b) return false;
+    if (a.videoId && b.videoId && a.videoId === b.videoId) return true;
+    if (a.videoUrl && b.videoUrl && a.videoUrl === b.videoUrl) return true;
+    if (a.id && b.id && a.id === b.id) return true;
+    return false;
+  }
+
+  function pruneUnplayableFromList() {
+    if (!cat || typeof cat.isVideoUnplayable !== 'function') return;
+    const before = feedItems.length;
+    feedItems = feedItems.filter(it => it && !cat.isVideoUnplayable(it));
+    if (selectedItem && cat.isVideoUnplayable(selectedItem)) {
+      selectedItem = null;
+      previewOpen = false;
+    }
+    if (feedItems.length !== before) renderBody();
+  }
+
+  const unsubUnplayable = (cat && typeof cat.onVideoMarkedUnplayable === 'function')
+    ? cat.onVideoMarkedUnplayable(() => pruneUnplayableFromList())
+    : null;
+  if (unsubUnplayable && typeof m.close === 'function') {
+    const origClose = m.close.bind(m);
+    m.close = (...args) => {
+      try { unsubUnplayable(); } catch {}
+      return origClose(...args);
+    };
   }
 
   function showAddedBanner(msg) {
@@ -8198,7 +8400,7 @@ function openPartyVideoModal(rm, opts) {
     const ctaBtn = $('#ytbAddToPlaylistBtn', m);
     const inQ = Boolean(
       selectedItem &&
-      queue.some(q => (selectedItem.videoId && q.videoId === selectedItem.videoId) || (selectedItem.id && q.songId === selectedItem.id))
+      queue.some(q => (selectedItem.videoId && q.videoId === selectedItem.videoId) || (selectedItem.videoUrl && q.videoUrl === selectedItem.videoUrl) || (selectedItem.id && q.songId === selectedItem.id))
     );
 
     if (selectedItem) {
@@ -8211,7 +8413,9 @@ function openPartyVideoModal(rm, opts) {
       }
     } else {
       if (sumEl) {
-        sumEl.textContent = 'Select any YouTube video above or paste a link to add';
+        sumEl.textContent = activeTopic === 'hindi_dubbed'
+          ? 'Select any playable Hindi-dubbed movie or anime above to watch'
+          : 'Select any playable video above or paste a link to add';
       }
       if (ctaBtn) {
         ctaBtn.disabled = true;
@@ -8222,35 +8426,54 @@ function openPartyVideoModal(rm, opts) {
 
   function renderTopics() {
     const el = $('#ytbTopics', m);
-    if (!el) return;
-    el.hidden = previewOpen;
-    if (el.hidden) return;
-    el.innerHTML = topics.map(t => {
-      const on = !isSearchMode && activeTopic === t.id;
-      return `<button type="button" role="tab" aria-selected="${on ? 'true' : 'false'}" class="ytb-topic-chip ${on ? 'on' : ''}" data-ytb-topic="${esc(t.id)}" data-testid="ytb-topic-${esc(t.id)}">${esc(t.label)}</button>`;
-    }).join('');
+    if (el) {
+      el.hidden = previewOpen;
+      if (!el.hidden) {
+        el.innerHTML = topics.map(t => {
+          const on = activeTopic === t.id && (!isSearchMode || t.id === 'hindi_dubbed');
+          return `<button type="button" role="tab" aria-selected="${on ? 'true' : 'false'}" class="ytb-topic-chip ${on ? 'on' : ''}" data-ytb-topic="${esc(t.id)}" data-testid="ytb-topic-${esc(t.id)}">${esc(t.label)}</button>`;
+        }).join('');
+      }
+    }
+
+    const subEl = $('#ytbHindiSubfilters', m);
+    if (subEl) {
+      const showSub = !previewOpen && activeTopic === 'hindi_dubbed';
+      subEl.hidden = !showSub;
+      if (showSub) {
+        const optsList = [
+          { id: 'all', label: 'All Hindi Dubbed' },
+          { id: 'movies', label: 'Movies' },
+          { id: 'anime', label: 'Anime' }
+        ];
+        subEl.innerHTML = `
+          <div class="ytb-subfilter-pills" role="group" aria-label="Hindi dubbed media type">
+            ${optsList.map(opt => `
+              <button type="button" class="ytb-sub-chip ${hindiDubFilter === opt.id ? 'on' : ''}" data-ytb-hindisub="${esc(opt.id)}" data-testid="ytb-hindisub-${esc(opt.id)}" aria-pressed="${hindiDubFilter === opt.id ? 'true' : 'false'}">${esc(opt.label)}</button>
+            `).join('')}
+          </div>
+          <span class="ytb-playable-note">Playable only</span>
+        `;
+      }
+    }
   }
 
   function renderVideoCardHtml(item, idx, queue, isCompact) {
-    const isSel = Boolean(
-      selectedItem && (
-        (item.videoId && selectedItem.videoId === item.videoId) ||
-        (item.id && selectedItem.id === item.id)
-      )
-    );
-    const inQ = queue.some(q => (item.videoId && q.videoId === item.videoId) || (item.id && q.songId === item.id));
-    const metaParts = [item.channel || item.artist || 'YouTube'];
+    const isSel = isSameVideoItem(item, selectedItem);
+    const inQ = queue.some(q => (item.videoId && q.videoId === item.videoId) || (item.videoUrl && q.videoUrl === item.videoUrl) || (item.id && q.songId === item.id));
+    const metaParts = [item.channel || item.artist || (item.kind === 'direct_video' ? 'Direct Stream' : 'YouTube')];
     if (item.viewsText) metaParts.push(item.viewsText);
     if (item.uploadedDate) metaParts.push(item.uploadedDate);
-    if (item.kind === 'yt_search') metaParts.push('Instant Embed Search');
+    const typeTag = item.mediaType === 'anime' ? 'Anime' : (item.mediaType === 'movie' ? 'Movie' : '');
 
     return `
       <button type="button" class="ytb-feed-card ${isCompact ? 'compact' : ''} ${isSel ? 'selected' : ''}" data-ytb-select="${idx}" data-testid="ytb-video-card" aria-pressed="${isSel ? 'true' : 'false'}">
         <div class="ytb-card-thumb">
           ${item.thumbnail
             ? `<img class="ytb-card-img" src="${esc(item.thumbnail)}" alt="" loading="lazy" decoding="async" onerror="this.onerror=null;${item.videoId ? `this.src='https://i.ytimg.com/vi/${esc(item.videoId)}/hqdefault.jpg'` : `this.style.display='none'`}">`
-            : `<span class="ytb-card-fallback-ico" aria-hidden="true">${item.kind === 'yt_search' ? '🔎' : '▶'}</span>`
+            : `<span class="ytb-card-fallback-ico" aria-hidden="true">▶</span>`
           }
+          ${typeTag ? `<span class="ytb-card-type">${esc(typeTag)}</span>` : ''}
           ${item.duration ? `<span class="ytb-card-dur">${esc(item.duration)}</span>` : ''}
           ${inQ ? `<span class="ytb-card-inq">In Playlist</span>` : ''}
         </div>
@@ -8268,9 +8491,19 @@ function openPartyVideoModal(rm, opts) {
     const bodyEl = $('#ytbBody', m);
     const srcTag = $('#ytbSourceTag', m);
     if (srcTag) {
-      srcTag.textContent = isSearchMode
-        ? (feedMeta.usedFallback ? 'Instant Search' : 'Live Search')
-        : (feedMeta.usedFallback ? 'Verified Feed' : 'Live YouTube');
+      if (activeTopic === 'hindi_dubbed') {
+        srcTag.textContent = 'Hindi Dub · Verified Playable';
+      } else {
+        srcTag.textContent = isSearchMode
+          ? (feedMeta.usedFallback ? 'Verified Matches' : 'Live Search')
+          : (feedMeta.usedFallback ? 'Verified Feed' : 'Live Video');
+      }
+    }
+    const searchInputEl = $('#ytbSearchIn', m);
+    if (searchInputEl) {
+      searchInputEl.placeholder = activeTopic === 'hindi_dubbed'
+        ? 'Search playable Hindi-dubbed movies & anime...'
+        : 'Search videos, Hindi-dubbed movies, anime...';
     }
     renderTopics();
     updateBottomBar();
@@ -8280,35 +8513,42 @@ function openPartyVideoModal(rm, opts) {
       bodyEl.innerHTML = `
         <div class="ytb-loading" data-testid="ytb-loading">
           <div class="ytb-spinner" aria-hidden="true"></div>
-          <small>${isSearchMode ? `Searching YouTube for "${esc(searchQuery)}"...` : 'Loading live YouTube videos...'}</small>
+          <small>${
+            activeTopic === 'hindi_dubbed'
+              ? (isSearchMode ? `Finding playable Hindi-dubbed titles for "${esc(searchQuery)}"...` : 'Checking playable Hindi-dubbed movies & anime...')
+              : (isSearchMode ? `Checking playable results for "${esc(searchQuery)}"...` : 'Loading playable videos...')
+          }</small>
         </div>
       `;
       return;
     }
 
-    // Watch Preview View when user taps a YouTube video card
+    // Watch Preview View when user taps a video card (supports both YouTube embeds & direct HTML5 MP4/WebM streams)
     if (previewOpen && selectedItem) {
-      const embedSrc = selectedItem.kind === 'yt_search'
-        ? `https://www.youtube.com/embed?listType=search&list=${encodeURIComponent(selectedItem.searchQuery || selectedItem.title)}&rel=0&modestbranding=1&playsinline=1`
-        : (selectedItem.videoId
-            ? `https://www.youtube.com/embed/${encodeURIComponent(selectedItem.videoId)}?rel=0&modestbranding=1&playsinline=1`
-            : '');
-      const relatedItems = feedItems.filter(it => it && it.id !== selectedItem.id).slice(0, 8);
-      const metaBits = [selectedItem.channel || selectedItem.artist || 'YouTube'];
-      if (selectedItem.viewsText) metaBits.push(selectedItem.viewsText);
+      const isDirect = selectedItem.kind === 'direct_video' || selectedItem.kind === 'direct';
+      const directSrc = isDirect ? (selectedItem.videoUrl || selectedItem.url || '') : '';
+      const embedSrc = !isDirect && selectedItem.videoId
+        ? `https://www.youtube.com/embed/${encodeURIComponent(selectedItem.videoId)}?rel=0&modestbranding=1&playsinline=1`
+        : '';
+      const relatedItems = feedItems.filter(it => it && !isSameVideoItem(it, selectedItem)).slice(0, 8);
+      const metaBits = [selectedItem.channel || selectedItem.artist || (isDirect ? 'Direct Stream' : 'YouTube')];
+      if (selectedItem.dubLang) metaBits.push(selectedItem.dubLang);
+      if (selectedItem.viewsText && !metaBits.includes(selectedItem.viewsText)) metaBits.push(selectedItem.viewsText);
       if (selectedItem.uploadedDate) metaBits.push(selectedItem.uploadedDate);
       if (selectedItem.duration) metaBits.push(selectedItem.duration);
 
       bodyEl.innerHTML = `
         <div class="ytb-preview-wrap" data-testid="ytb-preview-view">
           <div class="ytb-preview-nav">
-            <button type="button" class="ytb-back-btn" id="ytbPreviewBack" data-testid="ytb-preview-back">← Back to YouTube</button>
-            <span class="ytb-preview-hint">Ready to add to room</span>
+            <button type="button" class="ytb-back-btn" id="ytbPreviewBack" data-testid="ytb-preview-back">← Back to List</button>
+            <span class="ytb-preview-hint">${isDirect ? 'Direct MP4 Stream' : 'Ready to add to room'}</span>
           </div>
           <div class="ytb-preview-frame">
-            ${embedSrc
-              ? `<iframe src="${embedSrc}" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen title="${esc(selectedItem.title)}"></iframe>`
-              : `<div class="ytb-preview-empty">Preview unavailable — tap Add to playlist to play in room</div>`
+            ${isDirect && directSrc
+              ? `<video id="ytbDirectPreviewVid" src="${esc(directSrc)}" controls playsinline preload="metadata" style="width:100%;height:100%;background:#000"></video>`
+              : (embedSrc
+                  ? `<iframe src="${embedSrc}" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen title="${esc(selectedItem.title)}"></iframe>`
+                  : `<div class="ytb-preview-empty">Preview unavailable — choose another playable title</div>`)
             }
           </div>
           <div class="ytb-preview-meta">
@@ -8316,35 +8556,48 @@ function openPartyVideoModal(rm, opts) {
             <small class="ytb-preview-sub">${esc(metaBits.join(' · '))}</small>
           </div>
           ${relatedItems.length ? `
-            <div class="ytb-related-head">Up Next on YouTube</div>
+            <div class="ytb-related-head">${activeTopic === 'hindi_dubbed' ? 'More Playable Hindi Dubbed' : 'Up Next'}</div>
             <div class="ytb-related-list">
               ${relatedItems.map((it) => {
-                const realIdx = feedItems.findIndex(x => x && x.id === it.id);
+                const realIdx = feedItems.findIndex(x => isSameVideoItem(x, it));
                 return renderVideoCardHtml(it, realIdx, queue, true);
               }).join('')}
             </div>
           ` : ''}
         </div>
       `;
+
+      // If a direct HTML5 preview stream fails to load, immediately blacklist & prune it so unavailable titles never remain
+      const directVidEl = $('#ytbDirectPreviewVid', bodyEl);
+      if (directVidEl && selectedItem) {
+        const targetRef = selectedItem;
+        directVidEl.addEventListener('error', () => {
+          if (cat && typeof cat.markVideoUnplayable === 'function') {
+            cat.markVideoUnplayable(targetRef, 'direct_preview_error');
+          }
+          if (typeof toast === 'function') toast('Stream unavailable — removed from list');
+          pruneUnplayableFromList();
+        });
+      }
       return;
     }
 
     if (!feedItems.length) {
       bodyEl.innerHTML = `
         <div class="pm-empty">
-          No videos found${searchQuery ? ` for "${esc(searchQuery)}"` : ''}. Try another YouTube search or tap <b>🔗 Paste link</b> above!
+          No playable ${activeTopic === 'hindi_dubbed' ? 'Hindi-dubbed titles' : 'videos'} found${searchQuery ? ` for "${esc(searchQuery)}"` : ''}. Unavailable or embed-blocked titles are automatically hidden.
         </div>
       `;
       return;
     }
 
     const headLabel = isSearchMode
-      ? `Results for "${searchQuery}" (${feedItems.length})`
-      : feedMeta.label;
+      ? `Playable results for "${searchQuery}" (${feedItems.length})`
+      : `${feedMeta.label} (${feedItems.length})`;
     bodyEl.innerHTML = `
       <div class="ytb-feed-head">
         <span>${esc(headLabel)}</span>
-        ${isSearchMode ? `<button type="button" class="pm-live-back" id="ytbResetFeed">Back to Trending</button>` : ''}
+        ${isSearchMode ? `<button type="button" class="pm-live-back" id="ytbResetFeed">${activeTopic === 'hindi_dubbed' ? 'All Hindi Dubbed' : 'Back to Trending'}</button>` : ''}
       </div>
       <div class="ytb-feed-list" data-testid="ytb-feed-list">
         ${feedItems.map((item, idx) => renderVideoCardHtml(item, idx, queue, false)).join('')}
@@ -8359,23 +8612,42 @@ function openPartyVideoModal(rm, opts) {
     previewOpen = false;
     loading = true;
     const topicObj = topics.find(t => t.id === activeTopic);
-    feedMeta = { source: '', usedFallback: false, label: topicObj ? `${topicObj.label} on YouTube` : 'Trending on YouTube' };
+    const hindiLabel = hindiDubFilter === 'movies'
+      ? 'Hindi-Dubbed Movies'
+      : (hindiDubFilter === 'anime' ? 'Hindi-Dubbed Anime' : 'Hindi-Dubbed Movies & Anime');
+    feedMeta = {
+      source: '',
+      usedFallback: false,
+      label: activeTopic === 'hindi_dubbed' ? hindiLabel : (topicObj ? `${topicObj.label} Videos` : 'Trending Videos')
+    };
     renderBody();
     try {
-      const res = cat && typeof cat.fetchYouTubeBrowseFeed === 'function'
-        ? await cat.fetchYouTubeBrowseFeed(activeTopic, { maxResults: 14, timeoutMs: 4000 })
-        : { ok: true, items: [], source: 'none', usedFallback: true };
+      let res;
+      if (activeTopic === 'hindi_dubbed' && cat && typeof cat.fetchHindiDubbedCatalog === 'function') {
+        res = await cat.fetchHindiDubbedCatalog(hindiDubFilter, { maxResults: 16, timeoutMs: 3600 });
+      } else if (cat && typeof cat.fetchYouTubeBrowseFeed === 'function') {
+        res = await cat.fetchYouTubeBrowseFeed(activeTopic, { maxResults: 14, timeoutMs: 4000 });
+      } else {
+        res = { ok: true, items: [], source: 'none', usedFallback: true };
+      }
       if (seq !== loadSeq) return;
-      feedItems = Array.isArray(res.items) ? res.items : [];
+      const rawItems = Array.isArray(res.items) ? res.items : [];
+      // Strictly ensure unavailable / embed-blocked items are omitted
+      if (activeTopic !== 'hindi_dubbed' && cat && typeof cat.filterPlayableVideoItems === 'function') {
+        feedItems = await cat.filterPlayableVideoItems(rawItems, { maxResults: 14, timeoutMs: 2800 });
+        if (seq !== loadSeq) return;
+      } else {
+        feedItems = rawItems;
+      }
       feedMeta = {
         source: res.source || '',
         usedFallback: Boolean(res.usedFallback),
-        label: topicObj ? `${topicObj.label} on YouTube` : 'Trending on YouTube'
+        label: activeTopic === 'hindi_dubbed' ? hindiLabel : (topicObj ? `${topicObj.label} Videos` : 'Trending Videos')
       };
     } catch {
       if (seq !== loadSeq) return;
       feedItems = [];
-      feedMeta = { source: 'error', usedFallback: true, label: 'YouTube Browse' };
+      feedMeta = { source: 'error', usedFallback: true, label: activeTopic === 'hindi_dubbed' ? hindiLabel : 'Video Browse' };
     }
     loading = false;
     renderBody();
@@ -8387,12 +8659,18 @@ function openPartyVideoModal(rm, opts) {
       loadTopicFeed(activeTopic);
       return;
     }
-    // If user typed/pasted a direct YouTube link inside the search box, handle it seamlessly!
+    // If user typed/pasted a direct YouTube or MP4 link inside the search box, verify playability before previewing
     if (cat && typeof cat.parseDirectVideoOrYouTubeLink === 'function' && (/^(https?:\/\/|youtu\.be\/|youtube\.com\/)/i.test(q))) {
       const parsed = cat.parseDirectVideoOrYouTubeLink(q);
       if (parsed && parsed.ok && parsed.track) {
+        if (typeof cat.verifyVideoItemPlayable === 'function') {
+          const verdict = await cat.verifyVideoItemPlayable(parsed.track, { timeoutMs: 3000 });
+          if (!verdict || !verdict.ok || !verdict.playable) {
+            return toast('That video is unavailable or embed-blocked');
+          }
+        }
         selectedItem = parsed.track;
-        feedItems = [parsed.track, ...feedItems.filter(x => x && x.id !== parsed.track.id)];
+        feedItems = [parsed.track, ...feedItems.filter(x => x && !isSameVideoItem(x, parsed.track))];
         previewOpen = true;
         loading = false;
         isSearchMode = true;
@@ -8408,36 +8686,59 @@ function openPartyVideoModal(rm, opts) {
     loading = true;
     renderBody();
     try {
-      const res = cat && typeof cat.searchYouTubeLive === 'function'
-        ? await cat.searchYouTubeLive(q, { maxResults: 14, timeoutMs: 4200 })
-        : { ok: true, items: [], source: 'none', usedFallback: true };
-      if (seq !== loadSeq) return;
-      feedItems = Array.isArray(res.items) ? res.items : [];
-      feedMeta = {
-        source: res.source || '',
-        usedFallback: Boolean(res.usedFallback),
-        label: `Results for "${q}"`
-      };
+      if (activeTopic === 'hindi_dubbed' && cat && typeof cat.fetchHindiDubbedCatalog === 'function') {
+        const res = await cat.fetchHindiDubbedCatalog(hindiDubFilter, { query: q, maxResults: 16, timeoutMs: 4000 });
+        if (seq !== loadSeq) return;
+        feedItems = Array.isArray(res.items) ? res.items : [];
+        feedMeta = {
+          source: res.source || 'hindi_dubbed_multi_source',
+          usedFallback: false,
+          label: `Hindi Dubbed results for "${q}"`
+        };
+      } else {
+        const res = cat && typeof cat.searchYouTubeLive === 'function'
+          ? await cat.searchYouTubeLive(q, { maxResults: 14, timeoutMs: 4200, strictPlayable: true })
+          : { ok: true, items: [], source: 'none', usedFallback: true };
+        if (seq !== loadSeq) return;
+        const rawItems = Array.isArray(res.items) ? res.items : [];
+        feedItems = cat && typeof cat.filterPlayableVideoItems === 'function'
+          ? await cat.filterPlayableVideoItems(rawItems, { maxResults: 14, timeoutMs: 3000 })
+          : rawItems;
+        if (seq !== loadSeq) return;
+        feedMeta = {
+          source: res.source || '',
+          usedFallback: Boolean(res.usedFallback),
+          label: `Results for "${q}"`
+        };
+      }
     } catch {
       if (seq !== loadSeq) return;
-      const fb = cat && typeof cat.buildYouTubeSearchFallbackItem === 'function' ? cat.buildYouTubeSearchFallbackItem(q) : null;
-      feedItems = fb ? [fb] : [];
-      feedMeta = { source: 'yt_search_fallback', usedFallback: true, label: `Instant Search for "${q}"` };
+      feedItems = [];
+      feedMeta = { source: 'error', usedFallback: true, label: `Results for "${q}"` };
     }
     loading = false;
     renderBody();
   }
 
-  function handlePasteLinkSubmit() {
+  async function handlePasteLinkSubmit() {
     const liveRm = getLiveRoom();
     const inp = $('#ytbPasteIn', m);
     const raw = (inp?.value || '').trim();
-    if (!raw) return toast('Paste a YouTube link or direct video URL');
+    if (!raw) return toast('Paste a YouTube link or direct MP4/WebM URL');
     const parsed = cat && typeof cat.parseDirectVideoOrYouTubeLink === 'function'
       ? cat.parseDirectVideoOrYouTubeLink(raw)
       : null;
     if (!parsed || !parsed.ok || !parsed.track) {
       return toast(parsed?.error || 'Enter a valid YouTube link/ID or direct .mp4/.webm URL');
+    }
+    if (cat && typeof cat.verifyVideoItemPlayable === 'function') {
+      const verdict = await cat.verifyVideoItemPlayable(parsed.track, { timeoutMs: 3200 });
+      if (!verdict || !verdict.ok || !verdict.playable) {
+        return toast('Video unavailable or embed-blocked — try another playable link');
+      }
+      if (verdict.title && (!parsed.track.title || parsed.track.title === 'YouTube Video')) {
+        parsed.track.title = verdict.title;
+      }
     }
     const matchedPreset = parsed.track.videoId && cat ? cat.findYouTubePresetById(parsed.track.videoId) : null;
     const track = matchedPreset
@@ -8524,12 +8825,25 @@ function openPartyVideoModal(rm, opts) {
       searchQuery = '';
       if (searchIn) searchIn.value = '';
       if (searchClr) searchClr.hidden = true;
-      loadTopicFeed('trending');
+      loadTopicFeed(activeTopic === 'hindi_dubbed' ? 'hindi_dubbed' : 'trending');
+      return;
+    }
+
+    const subBtn = e.target.closest('[data-ytb-hindisub]');
+    if (subBtn && subBtn.dataset.ytbHindisub) {
+      hindiDubFilter = subBtn.dataset.ytbHindisub;
+      if (isSearchMode && searchQuery) runYouTubeSearch(searchQuery);
+      else loadTopicFeed('hindi_dubbed');
       return;
     }
 
     const topicBtn = e.target.closest('[data-ytb-topic]');
     if (topicBtn && topicBtn.dataset.ytbTopic) {
+      if (searchIn && searchIn.value) {
+        searchQuery = '';
+        searchIn.value = '';
+        if (searchClr) searchClr.hidden = true;
+      }
       loadTopicFeed(topicBtn.dataset.ytbTopic);
       return;
     }
@@ -8550,7 +8864,7 @@ function openPartyVideoModal(rm, opts) {
     if (e.target.closest('#ytbAddToPlaylistBtn')) {
       if (!selectedItem) return;
       const queue = getRoomPlaylist(liveRm);
-      const alreadyInQ = queue.some(q => (selectedItem.videoId && q.videoId === selectedItem.videoId) || (selectedItem.id && q.songId === selectedItem.id));
+      const alreadyInQ = queue.some(q => (selectedItem.videoId && q.videoId === selectedItem.videoId) || (selectedItem.videoUrl && q.videoUrl === selectedItem.videoUrl) || (selectedItem.id && q.songId === selectedItem.id));
       const res = addVideoTrackToRoomPlaylist(liveRm, selectedItem, { playNow: alreadyInQ ? true : undefined });
       if (res && res.ok) {
         showAddedBanner('Added Successfully');
@@ -8562,7 +8876,7 @@ function openPartyVideoModal(rm, opts) {
   if (pasteBarOpen && pasteIn) {
     setTimeout(() => { try { pasteIn.focus(); } catch {} }, 80);
   }
-  loadTopicFeed('trending');
+  loadTopicFeed(activeTopic);
 }
 
 function openPartyModesModal(rm) {

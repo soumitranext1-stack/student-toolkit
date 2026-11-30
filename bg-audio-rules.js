@@ -77,6 +77,38 @@
     return !singleTrackLoop;
   }
 
+  function normalizeAudioSourceUrl(url, baseHref) {
+    const raw = String(url == null ? '' : url).trim();
+    if (!raw) return '';
+    if (/^(yt-audio:|yt-audio-search:|data:|blob:)/i.test(raw)) return raw;
+    try {
+      return new URL(raw, baseHref || (typeof location !== 'undefined' && location && location.href ? location.href : undefined)).href;
+    } catch {
+      return raw;
+    }
+  }
+
+  function isSameAudioSource(urlA, urlB, baseHref) {
+    const a = normalizeAudioSourceUrl(urlA, baseHref);
+    const b = normalizeAudioSourceUrl(urlB, baseHref);
+    return Boolean(a && b && a === b);
+  }
+
+  function shouldReloadAudioTrack(currentState, incoming) {
+    const cur = currentState && typeof currentState === 'object' ? currentState : {};
+    const inc = incoming && typeof incoming === 'object' ? incoming : {};
+    const baseHref = inc.baseHref || cur.baseHref || '';
+    if (!String(inc.url || '').trim()) return false;
+    if (Boolean(inc.forceReload)) return true;
+    if (!cur.hasAttachedSrc) return true;
+    if (cur.engine && inc.engine && cur.engine !== inc.engine) return true;
+    if (!isSameAudioSource(cur.url, inc.url, baseHref)) return true;
+    const curId = cleanText(cur.trackId, '');
+    const incId = cleanText(inc.trackId, '');
+    if (curId && incId && curId !== incId) return true;
+    return false;
+  }
+
   function shouldIgnorePageHideUnload(eventPersisted, opts) {
     if (Boolean(eventPersisted)) return true;
     const o = opts && typeof opts === 'object' ? opts : {};
@@ -92,7 +124,15 @@
     if (s.ended) return false;
     const maxAttempts = Number.isFinite(Number(s.maxAttempts)) ? Math.max(1, Number(s.maxAttempts)) : 4;
     const attempts = Number.isFinite(Number(s.attempts)) ? Math.max(0, Number(s.attempts)) : 0;
-    return attempts < maxAttempts;
+    if (attempts < maxAttempts) return true;
+    // Allow a fresh recovery attempt after a cooldown window instead of permanently giving up while screen is off
+    const lastAttemptAt = Number(s.lastAttemptAt || 0);
+    const nowMs = Number.isFinite(Number(s.nowMs)) ? Number(s.nowMs) : Date.now();
+    const cooldownMs = Number.isFinite(Number(s.cooldownMs)) ? Math.max(2000, Number(s.cooldownMs)) : 15000;
+    if (lastAttemptAt > 0 && nowMs - lastAttemptAt >= cooldownMs) {
+      return true;
+    }
+    return false;
   }
 
   function shouldSkipStaleSelfEviction(opts) {
@@ -153,6 +193,9 @@
     inferImageMimeType,
     buildMediaSessionMetadata,
     computeMediaSessionPosition,
+    normalizeAudioSourceUrl,
+    isSameAudioSource,
+    shouldReloadAudioTrack,
     shouldAutoAdvanceOnEnded,
     shouldIgnorePageHideUnload,
     shouldAttemptBackgroundResume,
