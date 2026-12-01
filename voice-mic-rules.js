@@ -20,9 +20,6 @@
   const RECOVERY_BACKOFF_MS = Object.freeze([350, 800, 1500, 2800]);
   const MAX_RECOVERY_ATTEMPTS = RECOVERY_BACKOFF_MS.length;
 
-  // Shared cross-module active mic owner registry & acquisition serializer
-  // so old streams in any view (Voice Room, Jackaroo, UNO, etc.) are always
-  // stopped cleanly before a new getUserMedia stream is opened.
   const activeMicOwners = new Map();
   let acquisitionTail = Promise.resolve();
 
@@ -38,17 +35,16 @@
     return maxLen && s.length > maxLen ? s.slice(0, maxLen) : s;
   }
 
+  function normalizeVoicePeerUid(raw) {
+    return cleanStr(raw, 120);
+  }
+
   function sleepMs(ms) {
     const wait = Math.max(0, Number(ms) || 0);
     if (!wait) return Promise.resolve();
     return new Promise(resolve => setTimeout(resolve, wait));
   }
 
-  /**
-   * Stop every track on a MediaStream cleanly, detaching event listeners first
-   * so stale ended/mute callbacks never fire during deliberate teardown.
-   * Returns true if at least one track was live before stopping.
-   */
   function stopMediaStreamCleanly(stream) {
     if (!stream || typeof stream.getTracks !== 'function') return false;
     let stoppedLive = false;
@@ -68,9 +64,6 @@
     return stoppedLive;
   }
 
-  /**
-   * Register a cleanup handler for a module that holds a live mic stream.
-   */
   function registerActiveMicOwner(ownerId, releaseFn) {
     const key = cleanStr(ownerId, 48);
     if (!key || typeof releaseFn !== 'function') return;
@@ -83,10 +76,6 @@
     activeMicOwners.delete(key);
   }
 
-  /**
-   * Release active mic streams held by any other owner (or all owners if exceptOwnerId omitted).
-   * Returns true if any owner reported stopping a live hardware track.
-   */
   async function releaseOtherMicOwners(exceptOwnerId) {
     const skip = cleanStr(exceptOwnerId || '', 48);
     let releasedAny = false;
@@ -102,11 +91,6 @@
     return releasedAny;
   }
 
-  /**
-   * Build tiered getUserMedia audio constraints with echoCancellation,
-   * noiseSuppression, and autoGainControl enabled by default, plus optional
-   * deviceId targeting and graceful fallback tiers for NotReadableError / AbortError.
-   */
   function buildPreferredMicConstraints(opts) {
     const o = opts && typeof opts === 'object' ? opts : {};
     const hq = Boolean(o.hqAudio);
@@ -144,8 +128,6 @@
       { audio: safeAudio, video: false }
     ];
 
-    // If a specific device was requested, include a default-device processing fallback
-    // so OverconstrainedError / NotReadableError / unplugged headset falls back cleanly
     if (useExactDevice) {
       attempts.push({
         audio: { ...baseProcessing },
@@ -153,10 +135,8 @@
       });
     }
 
-    // Minimal constraint tier (lets browser/OS pick native sample rate & pipeline)
     attempts.push({ audio: true, video: false });
 
-    // Final raw fallback for hardware drivers that fail when browser DSP/AEC opens
     attempts.push({
       audio: {
         echoCancellation: false,
@@ -186,9 +166,6 @@
     };
   }
 
-  /**
-   * Classify getUserMedia / hardware microphone errors into clear user-facing states.
-   */
   function classifyMicError(err) {
     const name = cleanStr((err && err.name) || (typeof err === 'string' ? err : ''), 64);
     const rawMsg = cleanStr((err && err.message) || '', 160);
@@ -288,13 +265,6 @@
     };
   }
 
-  /**
-   * Serialized microphone capture that:
-   * 1) Cleanly stops any old streams (local + other registered app owners) first
-   * 2) Waits briefly for OS audio hardware release if an active track was stopped
-   * 3) Steps through fallback audio constraints, pausing briefly on NotReadableError / AbortError
-   * 4) Immediately stops any captured stream if the request was cancelled while pending
-   */
   function acquireMicStreamWithFallback(opts) {
     const o = opts && typeof opts === 'object' ? opts : {};
     const run = async () => {
@@ -309,7 +279,6 @@
       const releaseDelayMs = Number.isFinite(Number(o.releaseDelayMs)) ? Number(o.releaseDelayMs) : 90;
       const busyRetryDelayMs = Number.isFinite(Number(o.busyRetryDelayMs)) ? Number(o.busyRetryDelayMs) : 220;
 
-      // Step 1: Cleanly release any streams held by other modules and the caller
       let releasedAny = false;
       if (ownerId) {
         if (await releaseOtherMicOwners(ownerId)) releasedAny = true;
@@ -335,7 +304,6 @@
         return { ok: false, cancelled: false, stream: null, error: err, classified: classifyMicError(err), attemptIndex: -1 };
       }
 
-      // Allow OS audio driver to finish releasing previous capture handle so Mic Busy does not occur
       if (releasedAny && releaseDelayMs > 0) {
         await sleepMs(releaseDelayMs);
         if (isCancelled()) {
@@ -386,11 +354,9 @@
         } catch (err) {
           lastErr = err;
           lastClassified = classifyMicError(err);
-          // Permission denied or unsupported will not succeed with fallback constraints; fail fast
           if (lastClassified.code === 'permission_denied' || lastClassified.code === 'unsupported') {
             break;
           }
-          // On NotReadableError / AbortError, give hardware a short release window before fallback attempt
           if ((lastClassified.code === 'device_busy' || lastClassified.code === 'mic_aborted') && i < attempts.length - 1 && busyRetryDelayMs > 0) {
             await sleepMs(busyRetryDelayMs);
           }
@@ -412,9 +378,6 @@
     return next;
   }
 
-  /**
-   * Decide whether active mic transmission needs automatic stream recovery.
-   */
   function shouldAutoRecoverMic(ctx) {
     const c = ctx && typeof ctx === 'object' ? ctx : {};
     if (!c.desiredLive) return { recover: false, reason: 'mic_intentionally_off' };
@@ -467,10 +430,6 @@
     return RECOVERY_BACKOFF_MS[idx];
   }
 
-  /**
-   * Smooth input-level envelope + 5-bar meter calculation with fast attack
-   * and natural release so users clearly see when their voice is picked up.
-   */
   function computeSmoothedInputLevel(rms, prevLevel, prevSpeaking, opts) {
     const o = opts && typeof opts === 'object' ? opts : {};
     const attackThresh = Number.isFinite(Number(o.attackThreshold)) ? Number(o.attackThreshold) : 0.022;
@@ -478,15 +437,13 @@
     const rawRms = Number.isFinite(Number(rms)) ? Math.max(0, Number(rms)) : 0;
     const prevLvl = clamp01(prevLevel);
 
-    // Map human speech RMS (~0.01 to ~0.20) onto a responsive 0..1 visual meter curve
     const normalized = rawRms <= 0.004 ? 0 : Math.min(1, Math.pow((rawRms - 0.004) / 0.16, 0.72));
     const smooth = normalized >= prevLvl
-      ? (prevLvl * 0.25 + normalized * 0.75) // fast attack
-      : (prevLvl * 0.68 + normalized * 0.32); // smooth decay
+      ? (prevLvl * 0.25 + normalized * 0.75)
+      : (prevLvl * 0.68 + normalized * 0.32);
     const level01 = smooth < 0.02 ? 0 : Math.round(smooth * 1000) / 1000;
     const speaking = prevSpeaking ? (rawRms >= releaseThresh || level01 >= 0.18) : (rawRms >= attackThresh);
 
-    // 5 balanced frequency-style meter bars driven by live voice level
     const weights = [0.62, 0.92, 1.0, 0.86, 0.56];
     const bars = weights.map((w, i) => {
       if (level01 <= 0.02) return 0.12;
@@ -503,10 +460,6 @@
     };
   }
 
-  /**
-   * Single authoritative mic UI state resolver synced with actual audio track health.
-   * Produces clear live states: Ready / Speaking, Muted, Reconnecting, Blocked (and Listener).
-   */
   function resolveMicUiState(input) {
     const s = input && typeof input === 'object' ? input : {};
     const onMicSeat = Boolean(s.onMicSeat);
@@ -658,10 +611,6 @@
     };
   }
 
-  /**
-   * Tune Opus SDP for smooth, continuous voice without DTX choppiness,
-   * while enabling in-band FEC to conceal minor packet loss.
-   */
   function tuneOpusSdpForSmoothVoice(sdp, hq) {
     if (!sdp || typeof sdp !== 'string') return sdp;
     const m = sdp.match(/a=rtpmap:(\d+) opus\/48000\/2/i);
@@ -689,23 +638,20 @@
     return sdp.replace(m[0], `${m[0]}\r\na=fmtp:${pt} ${desiredParams.join(';')}`);
   }
 
-  /**
-   * Collect all active remote user UIDs in a room (both seated speakers/listeners and
-   * room members) so voice reaches every user in the room, not only unmuted mic seats.
-   */
   function collectVoicePeerUids(room, localUid, opts) {
     const o = opts && typeof opts === 'object' ? opts : {};
-    const meId = cleanStr(localUid || '', 120);
+    const meId = normalizeVoicePeerUid(localUid);
     if (!room || typeof room !== 'object') return [];
     const now = Number(o.nowMs || Date.now());
-    const staleMs = Number.isFinite(Number(o.staleMs)) ? Number(o.staleMs) : 180000;
-    const kicked = new Set(Array.isArray(room.kickedUids) ? room.kickedUids.map(String) : []);
+    const staleMs = Number.isFinite(Number(o.staleMs)) ? Number(o.staleMs) : 300000;
+    const kicked = new Set(Array.isArray(room.kickedUids) ? room.kickedUids.map(normalizeVoicePeerUid).filter(Boolean) : []);
     const out = new Set();
 
     const maybeAdd = (uidRaw, entry) => {
-      const id = cleanStr(uidRaw || (entry && entry.uid) || '', 120);
+      const id = normalizeVoicePeerUid(uidRaw || (entry && entry.uid) || '');
       if (!id || id === meId || kicked.has(id)) return;
       if (/^(bot_|seed_|demo_)/i.test(id)) return;
+      if (entry && entry.connected === false) return;
       const lastSeen = Number(entry && (entry.lastSeen || entry.joinedAt || 0));
       if (lastSeen > 0 && staleMs > 0 && (now - lastSeen) > staleMs) return;
       out.add(id);
@@ -724,9 +670,6 @@
     return [...out];
   }
 
-  /**
-   * Ensure all live audio tracks on a local MediaStream have track.enabled set explicitly.
-   */
   function ensureLocalAudioTracksEnabled(stream, enabled) {
     if (!stream || typeof stream.getAudioTracks !== 'function') {
       return { totalCount: 0, liveCount: 0, enabledCount: 0, ok: false };
@@ -751,9 +694,6 @@
     };
   }
 
-  /**
-   * Resolve clear, user-facing voice transmission & remote playback status text.
-   */
   function resolveVoiceTransportStatus(ctx) {
     const c = ctx && typeof ctx === 'object' ? ctx : {};
     const onMicSeat = Boolean(c.onMicSeat);
@@ -864,6 +804,7 @@
     MIC_STATES,
     RECOVERY_BACKOFF_MS,
     MAX_RECOVERY_ATTEMPTS,
+    normalizeVoicePeerUid,
     stopMediaStreamCleanly,
     registerActiveMicOwner,
     unregisterActiveMicOwner,
