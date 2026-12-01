@@ -25630,7 +25630,75 @@ body.st-viewer-lock{overflow:hidden !important}
 .pfs-glass-v2.is-light-theme .pfs-chat-author { color: #1d4ed8; }
 .pfs-glass-v2 .pfs-chat-empty { font-size: 11.5px; opacity: .66; padding: 6px 4px; }
 
-/* Mic Error Banner & Sleek Bottom Dock */
+/* Slim Voice Transmission Status Strip & Mic Error Banner */
+.pfs-glass-v2 .pfs-voice-strip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 4px 12px;
+  font-size: 11px;
+  font-weight: 700;
+  color: rgba(241, 245, 249, .86);
+  background: rgba(15, 23, 42, .26);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border-top: 1px solid rgba(255, 255, 255, .07);
+  flex-shrink: 0;
+}
+@media (min-width: 720px) {
+  #partyFsRoot .pfs-shell.pfs-glass-v2 .pfs-voice-strip {
+    max-width: 680px;
+    width: 100%;
+    margin-left: auto;
+    margin-right: auto;
+    border-left: 1px solid rgba(255, 255, 255, .08);
+    border-right: 1px solid rgba(255, 255, 255, .08);
+  }
+}
+.pfs-glass-v2.is-light-theme .pfs-voice-strip {
+  color: rgba(15, 23, 42, .84);
+  background: rgba(255, 255, 255, .52);
+  border-top-color: rgba(15, 23, 42, .08);
+}
+.pfs-glass-v2 .pfs-voice-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: rgba(148, 163, 184, .8);
+  flex-shrink: 0;
+}
+.pfs-glass-v2 .pfs-voice-strip.tone-live .pfs-voice-dot {
+  background: #34d399;
+  box-shadow: 0 0 8px rgba(52, 211, 153, .85);
+}
+.pfs-glass-v2 .pfs-voice-strip.tone-waiting .pfs-voice-dot {
+  background: #60a5fa;
+  box-shadow: 0 0 7px rgba(96, 165, 250, .75);
+}
+.pfs-glass-v2 .pfs-voice-strip.tone-warn .pfs-voice-dot {
+  background: #fbbf24;
+}
+.pfs-glass-v2 .pfs-voice-strip.tone-error .pfs-voice-dot {
+  background: #f87171;
+}
+.pfs-glass-v2 .pfs-voice-txt {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pfs-glass-v2 .pfs-voice-unlock-btn {
+  padding: 2px 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(251, 191, 36, .55);
+  background: rgba(245, 158, 11, .28);
+  color: inherit;
+  font-size: 10.5px;
+  font-weight: 800;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
 .pfs-glass-v2 .pfs-mic-err {
   display: flex;
   align-items: center;

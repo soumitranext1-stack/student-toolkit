@@ -270,3 +270,81 @@ test('resolveMicUiState exposes Ready, Speaking, Muted, Reconnecting, and Blocke
   assert.equal(blocked.showRetry, true);
   assert.equal(blocked.showDismiss, true);
 });
+
+test('collectVoicePeerUids includes listeners, muted seats, and speakers while excluding self, bots, and kicked users', () => {
+  const now = Date.now();
+  const room = {
+    seats: {
+      '0': { uid: 'u_me', muted: false, lastSeen: now },
+      '1': { uid: 'u_muted_mic', muted: true, lastSeen: now },
+      '4': { uid: 'u_seat_listener', muted: true, lastSeen: now }
+    },
+    members: {
+      u_me: { uid: 'u_me', lastSeen: now },
+      u_audience: { uid: 'u_audience', lastSeen: now },
+      u_kicked: { uid: 'u_kicked', lastSeen: now },
+      bot_1: { uid: 'bot_1', lastSeen: now },
+      u_stale: { uid: 'u_stale', lastSeen: now - 400000 }
+    },
+    kickedUids: ['u_kicked']
+  };
+  const peers = VoiceMicRules.collectVoicePeerUids(room, 'u_me', { nowMs: now, staleMs: 180000 });
+  assert.deepEqual(peers.sort(), ['u_audience', 'u_muted_mic', 'u_seat_listener']);
+});
+
+test('ensureLocalAudioTracksEnabled enforces track.enabled === true on live tracks', () => {
+  const t1 = { kind: 'audio', readyState: 'live', enabled: false };
+  const t2 = { kind: 'audio', readyState: 'ended', enabled: false };
+  const stream = { getAudioTracks: () => [t1, t2] };
+  const resOn = VoiceMicRules.ensureLocalAudioTracksEnabled(stream, true);
+  assert.equal(resOn.ok, true);
+  assert.equal(resOn.liveCount, 1);
+  assert.equal(resOn.enabledCount, 1);
+  assert.equal(t1.enabled, true);
+
+  const resOff = VoiceMicRules.ensureLocalAudioTracksEnabled(stream, false);
+  assert.equal(resOff.ok, true);
+  assert.equal(t1.enabled, false);
+});
+
+test('resolveVoiceTransportStatus distinguishes live transmitting, waiting for peers, muted, and autoplay unlock', () => {
+  const liveSending = VoiceMicRules.resolveVoiceTransportStatus({
+    onMicSeat: true,
+    desiredLive: true,
+    trackEnabled: true,
+    remoteMemberCount: 2,
+    connectedPeerCount: 2,
+    speaking: false
+  });
+  assert.equal(liveSending.code, 'transmitting');
+  assert.equal(liveSending.tone, 'live');
+  assert.match(liveSending.text, /Sending voice to 2 users/i);
+
+  const waiting = VoiceMicRules.resolveVoiceTransportStatus({
+    onMicSeat: true,
+    desiredLive: true,
+    trackEnabled: true,
+    remoteMemberCount: 0,
+    connectedPeerCount: 0
+  });
+  assert.equal(waiting.code, 'waiting_peers');
+  assert.match(waiting.text, /Waiting for another user/i);
+
+  const muted = VoiceMicRules.resolveVoiceTransportStatus({
+    onMicSeat: true,
+    desiredLive: false,
+    trackEnabled: false,
+    remoteMemberCount: 1
+  });
+  assert.equal(muted.code, 'muted');
+  assert.match(muted.text, /Mic Muted/i);
+
+  const unlock = VoiceMicRules.resolveVoiceTransportStatus({
+    onMicSeat: false,
+    desiredLive: false,
+    speakerOn: true,
+    autoplayBlockedCount: 1
+  });
+  assert.equal(unlock.code, 'unlock_audio');
+  assert.equal(unlock.showUnlockBtn, true);
+});

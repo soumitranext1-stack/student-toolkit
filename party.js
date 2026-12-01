@@ -1189,6 +1189,7 @@ function ensurePartyShellDom(root, rm) {
         <div id="pfsRulesSlot" class="pfs-rules-slot"></div>
         <div id="pfsChatFeed" class="pfs-chat-feed" data-testid="vr-chat-feed"></div>
       </div>
+      <div class="pfs-voice-strip tone-muted" data-voice-status-bar data-testid="vr-voice-status" aria-live="polite"></div>
       <div class="pfs-mic-err" data-mic-error-banner hidden></div>
       <footer id="pfsDockSlot" class="pfs-dock" data-testid="vr-bottom-dock"></footer>
       <div id="pfsReactDock" class="pfs-react-pop" hidden></div>
@@ -1355,6 +1356,13 @@ function bindPartyShellEvents(root) {
   if (partyShellDelegatesBound) return;
   partyShellDelegatesBound = true;
 
+  // Unlock suspended AudioContext & remote peer <audio> playback on any user tap inside the room
+  root.addEventListener('pointerdown', () => {
+    if (typeof PartyWebRtcMesh !== 'undefined' && typeof PartyWebRtcMesh.unlockRemoteVoicePlayback === 'function') {
+      PartyWebRtcMesh.unlockRemoteVoicePlayback();
+    }
+  }, { passive: true });
+
   root.addEventListener('submit', (e) => {
     if (e.target && e.target.id === 'pfsChatForm') {
       e.preventDefault();
@@ -1448,6 +1456,7 @@ function bindPartyShellEvents(root) {
         window.PartyRoomExtras.openPartyDailyTasksModal(rm);
       }
     } else if (act === 'toggle-mic') toggleMyMicInRoom(rm);
+    else if (act === 'unlock-voice') { if (typeof PartyWebRtcMesh !== 'undefined' && typeof PartyWebRtcMesh.unlockRemoteVoicePlayback === 'function') PartyWebRtcMesh.unlockRemoteVoicePlayback(); }
     else if (act === 'retry-mic') { if (typeof PartyWebRtcMesh !== 'undefined') PartyWebRtcMesh.retryMic(); }
     else if (act === 'dismiss-mic-error') { if (typeof PartyWebRtcMesh !== 'undefined') PartyWebRtcMesh.dismissMicError(); }
     else if (act === 'open-mic-device') openMicInputPickerModal();
@@ -1455,7 +1464,10 @@ function bindPartyShellEvents(root) {
       partySpeakerOn = !partySpeakerOn;
       if (typeof PartyAudioPlayer !== 'undefined') PartyAudioPlayer.syncSpeaker(partySpeakerOn);
       if (typeof PartyVideoSync !== 'undefined') PartyVideoSync.syncSpeaker(partySpeakerOn);
-      if (typeof PartyWebRtcMesh !== 'undefined') PartyWebRtcMesh.syncSpeaker(partySpeakerOn);
+      if (typeof PartyWebRtcMesh !== 'undefined') {
+        PartyWebRtcMesh.syncSpeaker(partySpeakerOn);
+        if (partySpeakerOn && typeof PartyWebRtcMesh.unlockRemoteVoicePlayback === 'function') PartyWebRtcMesh.unlockRemoteVoicePlayback();
+      }
       actEl.textContent = partySpeakerOn ? '🔊' : '🔇';
       actEl.classList.toggle('live', partySpeakerOn);
       actEl.classList.toggle('muted', !partySpeakerOn);

@@ -689,6 +689,177 @@
     return sdp.replace(m[0], `${m[0]}\r\na=fmtp:${pt} ${desiredParams.join(';')}`);
   }
 
+  /**
+   * Collect all active remote user UIDs in a room (both seated speakers/listeners and
+   * room members) so voice reaches every user in the room, not only unmuted mic seats.
+   */
+  function collectVoicePeerUids(room, localUid, opts) {
+    const o = opts && typeof opts === 'object' ? opts : {};
+    const meId = cleanStr(localUid || '', 120);
+    if (!room || typeof room !== 'object') return [];
+    const now = Number(o.nowMs || Date.now());
+    const staleMs = Number.isFinite(Number(o.staleMs)) ? Number(o.staleMs) : 180000;
+    const kicked = new Set(Array.isArray(room.kickedUids) ? room.kickedUids.map(String) : []);
+    const out = new Set();
+
+    const maybeAdd = (uidRaw, entry) => {
+      const id = cleanStr(uidRaw || (entry && entry.uid) || '', 120);
+      if (!id || id === meId || kicked.has(id)) return;
+      if (/^(bot_|seed_|demo_)/i.test(id)) return;
+      const lastSeen = Number(entry && (entry.lastSeen || entry.joinedAt || 0));
+      if (lastSeen > 0 && staleMs > 0 && (now - lastSeen) > staleMs) return;
+      out.add(id);
+    };
+
+    if (room.seats && typeof room.seats === 'object') {
+      Object.values(room.seats).forEach((s) => {
+        if (s && typeof s === 'object' && s.uid) maybeAdd(s.uid, s);
+      });
+    }
+    if (room.members && typeof room.members === 'object') {
+      Object.entries(room.members).forEach(([k, m]) => {
+        if (m && typeof m === 'object') maybeAdd(m.uid || k, m);
+      });
+    }
+    return [...out];
+  }
+
+  /**
+   * Ensure all live audio tracks on a local MediaStream have track.enabled set explicitly.
+   */
+  function ensureLocalAudioTracksEnabled(stream, enabled) {
+    if (!stream || typeof stream.getAudioTracks !== 'function') {
+      return { totalCount: 0, liveCount: 0, enabledCount: 0, ok: false };
+    }
+    const want = Boolean(enabled);
+    const tracks = stream.getAudioTracks() || [];
+    let liveCount = 0;
+    let enabledCount = 0;
+    tracks.forEach((t) => {
+      if (!t) return;
+      if (t.readyState !== 'ended') {
+        liveCount++;
+        try { t.enabled = want; } catch {}
+        if (t.enabled === true) enabledCount++;
+      }
+    });
+    return {
+      totalCount: tracks.length,
+      liveCount,
+      enabledCount,
+      ok: want ? (liveCount > 0 && enabledCount === liveCount) : (enabledCount === 0)
+    };
+  }
+
+  /**
+   * Resolve clear, user-facing voice transmission & remote playback status text.
+   */
+  function resolveVoiceTransportStatus(ctx) {
+    const c = ctx && typeof ctx === 'object' ? ctx : {};
+    const onMicSeat = Boolean(c.onMicSeat);
+    const desiredLive = Boolean(c.desiredLive);
+    const capturing = Boolean(c.capturing);
+    const recovering = Boolean(c.recovering);
+    const blocked = Boolean(c.blocked);
+    const speaking = Boolean(c.speaking);
+    const speakerOn = c.speakerOn !== false;
+    const trackEnabled = Boolean(c.trackEnabled);
+    const remoteMemberCount = Math.max(0, Number(c.remoteMemberCount || 0));
+    const connectedPeerCount = Math.max(0, Number(c.connectedPeerCount || 0));
+    const connectingPeerCount = Math.max(0, Number(c.connectingPeerCount || 0));
+    const remoteAudioCount = Math.max(0, Number(c.remoteAudioCount || 0));
+    const autoplayBlockedCount = Math.max(0, Number(c.autoplayBlockedCount || 0));
+
+    if (autoplayBlockedCount > 0 && speakerOn) {
+      return {
+        code: 'unlock_audio',
+        tone: 'warn',
+        text: 'Incoming voice ready · Tap to hear audio',
+        showUnlockBtn: true
+      };
+    }
+
+    if (blocked) {
+      return {
+        code: 'blocked',
+        tone: 'error',
+        text: cleanStr(c.blockedShortLabel || 'Mic blocked', 36) + ' · Tap Retry Mic',
+        showUnlockBtn: false
+      };
+    }
+
+    if (capturing || recovering) {
+      return {
+        code: 'connecting_mic',
+        tone: 'warn',
+        text: recovering ? 'Reconnecting microphone…' : 'Starting microphone…',
+        showUnlockBtn: false
+      };
+    }
+
+    if (desiredLive && trackEnabled) {
+      if (remoteMemberCount === 0) {
+        return {
+          code: 'waiting_peers',
+          tone: 'waiting',
+          text: speaking ? 'Mic Live · Speaking (waiting for others to join)' : 'Mic Live · Waiting for another user in room',
+          showUnlockBtn: false
+        };
+      }
+      if (connectedPeerCount > 0) {
+        const peerWord = connectedPeerCount === 1 ? '1 user' : `${connectedPeerCount} users`;
+        return {
+          code: 'transmitting',
+          tone: 'live',
+          text: speaking ? `Speaking · Sending voice to ${peerWord}` : `Mic Live · Sending voice to ${peerWord}`,
+          showUnlockBtn: false
+        };
+      }
+      const waitWord = (connectingPeerCount || remoteMemberCount) === 1 ? '1 user' : `${connectingPeerCount || remoteMemberCount} users`;
+      return {
+        code: 'connecting_peers',
+        tone: 'warn',
+        text: `Mic Live · Connecting voice to ${waitWord}…`,
+        showUnlockBtn: false
+      };
+    }
+
+    if (!speakerOn) {
+      return {
+        code: 'speaker_muted',
+        tone: 'muted',
+        text: onMicSeat ? 'Mic Muted · Room speaker off' : 'Listener · Room speaker off',
+        showUnlockBtn: false
+      };
+    }
+
+    if (remoteAudioCount > 0) {
+      const spkWord = remoteAudioCount === 1 ? '1 speaker' : `${remoteAudioCount} speakers`;
+      return {
+        code: 'listening',
+        tone: 'muted',
+        text: onMicSeat ? `Mic Muted · Hearing ${spkWord}` : `Listening · Hearing ${spkWord}`,
+        showUnlockBtn: false
+      };
+    }
+
+    if (!onMicSeat) {
+      return {
+        code: 'listener',
+        tone: 'muted',
+        text: remoteMemberCount > 0 ? 'Listening · Tap a Mic seat to talk' : 'Listening · Waiting for speakers',
+        showUnlockBtn: false
+      };
+    }
+
+    return {
+      code: 'muted',
+      tone: 'muted',
+      text: remoteMemberCount > 0 ? 'Mic Muted · Tap mic to talk' : 'Mic Muted · Waiting for others or tap mic',
+      showUnlockBtn: false
+    };
+  }
+
   return {
     MIC_STATES,
     RECOVERY_BACKOFF_MS,
@@ -704,6 +875,9 @@
     computeRecoveryDelayMs,
     computeSmoothedInputLevel,
     resolveMicUiState,
-    tuneOpusSdpForSmoothVoice
+    tuneOpusSdpForSmoothVoice,
+    collectVoicePeerUids,
+    ensureLocalAudioTracksEnabled,
+    resolveVoiceTransportStatus
   };
 });
