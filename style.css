@@ -25036,38 +25036,77 @@ body.st-viewer-lock{overflow:hidden !important}
 
 
 /* =====================================================================
-   CLEAN & TRANSPARENT VR UI POLISH (NON-DESTRUCTIVE APPEND)
+   ULTRA-CLEAN & TRANSPARENT VR ROOM UI OVERRIDE
    ===================================================================== */
+#partyFsRoot,
+#partyFsRoot .pfs-shell,
+#partyFsRoot .pfs-main-scroll {
+  background-color: transparent !important;
+}
+
 #partyFsRoot .pfs-top-v14,
 #partyFsRoot .pfs-subbar,
 #partyFsRoot .pfs-stage,
 #partyFsRoot .pfs-rules-board,
 #partyFsRoot .pfs-chat-feed,
 #partyFsRoot .pfs-mic-bar,
-#partyFsRoot .pfs-dock-v14 {
-  background: rgba(9, 14, 28, 0.24) !important;
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-  border-color: rgba(255, 255, 255, 0.11) !important;
+#partyFsRoot .pfs-dock-v14,
+#partyFsRoot .pfs-react-dock,
+#partyFsRoot .pfs-cinema-bar,
+#partyFsRoot .pfs-video-card {
+  background: rgba(8, 12, 24, 0.14) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border-color: rgba(255, 255, 255, 0.12) !important;
   box-shadow: none !important;
 }
 
 #partyFsRoot .pfs-seat {
-  background: rgba(15, 23, 42, 0.24) !important;
+  background: rgba(15, 23, 42, 0.14) !important;
   border-color: rgba(255, 255, 255, 0.12) !important;
+  padding: 5px 3px !important;
+  gap: 3px !important;
+  box-shadow: none !important;
 }
 
-#partyFsRoot .pfs-seat.empty .open-ring {
-  background: rgba(15, 23, 42, 0.18) !important;
-  border-color: rgba(255, 255, 255, 0.28) !important;
+#partyFsRoot .pfs-seat.empty .open-ring,
+#partyFsRoot .pfs-seat.empty .open-ring.pfs-frame-side-open {
+  background: rgba(255, 255, 255, 0.06) !important;
+  border-color: rgba(255, 255, 255, 0.32) !important;
 }
 
 #partyFsRoot .pfs-chat-pill {
-  background: rgba(15, 23, 42, 0.34) !important;
-  border-color: rgba(255, 255, 255, 0.09) !important;
+  background: rgba(8, 12, 24, 0.24) !important;
+  border-color: rgba(255, 255, 255, 0.1) !important;
 }
 
+#partyFsRoot .pfs-dock input,
 #partyFsRoot #pfsChatIn {
-  background: rgba(15, 23, 42, 0.36) !important;
-  border-color: rgba(255, 255, 255, 0.14) !important;
+  background: rgba(8, 12, 24, 0.28) !important;
+  border-color: rgba(255, 255, 255, 0.18) !important;
+}
+
+#partyFsRoot .pfs-hdr-btn,
+#partyFsRoot .pfs-count-btn,
+#partyFsRoot .pfs-music-pill,
+#partyFsRoot .pfs-mode-chip,
+#partyFsRoot .pfs-turn-chip,
+#partyFsRoot .pfs-pass-chip,
+#partyFsRoot .pfs-react-btn,
+#partyFsRoot .pfs-dock-ico,
+#partyFsRoot .pfs-mic-chip {
+  background: rgba(8, 12, 24, 0.26) !important;
+  border-color: rgba(255, 255, 255, 0.16) !important;
+  box-shadow: none !important;
+}
+
+#partyFsRoot .pfs-dock-ico.live,
+#partyFsRoot .pfs-mic-bar.state-live {
+  background: rgba(16, 185, 129, 0.24) !important;
+  border-color: rgba(52, 211, 153, 0.45) !important;
+}
+
+#partyFsRoot .pfs-dock-ico.gift {
+  background: rgba(245, 158, 11, 0.35) !important;
+  border-color: rgba(253, 224, 71, 0.55) !important;
 }
