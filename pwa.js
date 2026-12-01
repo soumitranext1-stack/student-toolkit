@@ -177,13 +177,13 @@
         );
         if (hasActiveMedia) return;
         try {
-          if (sessionStorage.getItem('sg_sw_reloaded_v74')) return;
-          sessionStorage.setItem('sg_sw_reloaded_v74', '1');
+          if (sessionStorage.getItem('sg_sw_reloaded_v75')) return;
+          sessionStorage.setItem('sg_sw_reloaded_v75', '1');
         } catch {}
         window.location.reload();
       });
       navigator.serviceWorker
-        .register('./sw.js?v=74', { scope: './', updateViaCache: 'none' })
+        .register('./sw.js?v=75', { scope: './', updateViaCache: 'none' })
         .then((reg) => {
           if (!reg) return;
           if (reg.waiting) {

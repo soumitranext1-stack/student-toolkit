@@ -165,9 +165,17 @@
     const durMax = metaDurSec > 0 ? Math.max(1, Math.round(metaDurSec)) : 100;
     const initDurText = metaDurSec > 0 ? fmtClock(metaDurSec) : (fallbackDurLabel || '0:00');
     const timeText = `0:00 / ${initDurText}`;
+    const pqr = global.PartyQueueRules || null;
+    const myUid = typeof uid !== 'undefined' ? uid : '';
+    const perms = pqr && typeof pqr.getTrackPermissions === 'function'
+      ? pqr.getTrackPermissions(rm, activeItem, myUid)
+      : { canPlay: true, canSkip: true, canSeek: true, isTrackOwner: false, isOwnerOrAdmin: true };
+    const adderNote = activeItem && activeItem.addedBy
+      ? ` · Added by ${activeItem.addedBy}${perms.isTrackOwner && !perms.isOwnerOrAdmin ? ' (You can seek)' : ''}`
+      : '';
     const statusTxt = hasErr
       ? 'Stream unavailable · Tap ⏭ or + Song'
-      : `${artist} · ${playing ? 'Playing' : 'Paused'} · Vol ${vol}%`;
+      : `${artist} · ${playing ? 'Playing' : 'Paused'} · Vol ${vol}%${adderNote}`;
     return `
       <div class="pfs-audio-bar active ${playing ? 'playing' : ''} ${hasErr ? 'has-err' : ''}" data-testid="vr-audio-stage-bar">
         <div class="pfs-audio-top">
@@ -179,15 +187,17 @@
             </div>
           </div>
           <div class="pfs-audio-acts">
-            <button type="button" class="pfs-aud-btn ${playing ? 'gold' : 'ok'}" data-pfs-act="audio-toggle" data-testid="vr-audio-toggle-btn" aria-label="${playing ? 'Pause music' : 'Play music'}">${playing ? '⏸' : '▶'}</button>
-            <button type="button" class="pfs-aud-btn" data-pfs-act="audio-next" data-testid="vr-audio-next-btn" aria-label="Next song" title="Next track">⏭</button>
+            <button type="button" class="pfs-aud-btn ${playing ? 'gold' : 'ok'}" data-pfs-act="audio-toggle" data-testid="vr-audio-toggle-btn" aria-label="${playing ? 'Pause music' : 'Play music'}" ${perms.canPlay ? '' : 'disabled title="Only Room Owner or Admin can play/pause"'}>${playing ? '⏸' : '▶'}</button>
+            <button type="button" class="pfs-aud-btn" data-pfs-act="audio-next" data-testid="vr-audio-next-btn" aria-label="Next song" title="${perms.canSkip ? 'Next track' : 'Only Room Owner or Admin can skip'}" ${perms.canSkip ? '' : 'disabled'}>⏭</button>
             <button type="button" class="pfs-aud-btn" data-pfs-act="open-volume" data-testid="vr-audio-vol-btn" aria-label="Room volume" title="Volume">🎚️</button>
             <button type="button" class="pfs-aud-btn queue" data-pfs-act="open-audio-queue" data-testid="vr-audio-queue-btn" aria-label="Open audio playlist queue" title="Playlist queue">☰${queue.length ? `<span>${queue.length}</span>` : ''}</button>
             <button type="button" class="pfs-aud-btn add" data-pfs-act="open-music" data-testid="vr-add-song-btn" aria-label="Add song">+ Song</button>
           </div>
         </div>
         <div class="pfs-audio-prog-row" data-testid="vr-audio-progress-row">
-          <input type="range" class="pfs-audio-scrub" data-audio-scrub data-testid="vr-audio-scrubber" min="0" max="${durMax}" value="0" step="1" aria-label="Song playback progress">
+          <button type="button" class="pfs-aud-seek-btn" data-pfs-act="audio-back10" data-testid="vr-audio-back10" aria-label="Seek back 10 seconds" ${perms.canSeek ? '' : 'disabled title="Only the song adder, Admin, or Owner can seek"'}>-10s</button>
+          <input type="range" class="pfs-audio-scrub" data-audio-scrub data-testid="vr-audio-scrubber" min="0" max="${durMax}" value="0" step="1" aria-label="Song playback progress" ${perms.canSeek ? '' : 'disabled'}>
+          <button type="button" class="pfs-aud-seek-btn" data-pfs-act="audio-fwd10" data-testid="vr-audio-fwd10" aria-label="Seek forward 10 seconds" ${perms.canSeek ? '' : 'disabled title="Only the song adder, Admin, or Owner can seek"'}>+10s</button>
           <span class="pfs-audio-time tabular-nums" data-audio-time data-testid="vr-audio-time">${esc(timeText)}</span>
         </div>
       </div>
@@ -564,7 +574,8 @@
               occ.muted = true;
               occ.speaking = false;
               if (typeof PartyWebRtcMesh.syncMicUiDom === 'function') PartyWebRtcMesh.syncMicUiDom(cur);
-              persistPartyRoom(cur);
+              if (typeof persistPartyMemberPatch === 'function') persistPartyMemberPatch(cur, { includeSeats: true });
+              else persistPartyRoom(cur);
               return;
             }
           } else {
@@ -580,7 +591,8 @@
           PartyWebRtcMesh.syncMicPeers(cur);
         }
         logRoomOperation(cur, occ.muted ? 'Muted Seat' : 'Unmuted Seat', `${occ.name} (Seat ${idx})`);
-        persistPartyRoom(cur);
+        if (typeof persistPartyMemberPatch === 'function') persistPartyMemberPatch(cur, { includeSeats: true });
+        else persistPartyRoom(cur);
         toast(occ.muted ? `🔇 ${occ.name} muted` : `🎙️ ${occ.name} unmuted`);
         m.close();
       } else if (actId === 'invite') {

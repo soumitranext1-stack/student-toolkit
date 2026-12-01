@@ -20,9 +20,11 @@ test('buildMediaSessionMetadata produces complete metadata with track artwork', 
   assert.equal(meta.title, 'Kesariya (Full Song)');
   assert.equal(meta.artist, 'Arijit Singh');
   assert.equal(meta.album, 'Party Room Playlist');
-  assert.equal(meta.artwork.length, 1);
+  assert.equal(meta.artwork.length, 3);
   assert.equal(meta.artwork[0].src, 'https://cdn.example.com/covers/kesariya.jpg');
   assert.equal(meta.artwork[0].type, 'image/jpeg');
+  assert.equal(meta.artwork[1].src, 'https://app.example.com/study-game/icon-192.png');
+  assert.equal(meta.artwork[2].src, 'https://app.example.com/study-game/icon-512.png');
 });
 
 test('buildMediaSessionMetadata falls back to resolved app icon artwork when track cover missing', () => {
@@ -510,6 +512,62 @@ test('ShowGamesRules anti-stutter video sync helpers prevent no-op seeks, local 
     curSec: 31, lastExpectedSec: 10, lastExpectedTs: 9000, nowMs: 10000, playing: true, playerState: 1
   }), true);
 });
+
+test('2-device audioSync passes remote commands through while preserving playback on member join/leave snapshots', () => {
+  const baseHref = 'https://app.example.com/study-game/';
+  const activeLocal = {
+    url: 'https://cdn.example.com/song.mp3',
+    logicalUrl: 'https://cdn.example.com/song.mp3',
+    trackId: 't1',
+    engine: 'html5',
+    hasActiveTrack: true,
+    wantPlaying: true,
+    isActuallyPlaying: true,
+    currentSec: 40,
+    lastLocalActionAt: 0,
+    lastVisibleReturnAt: 0,
+    lastAppliedAudioSyncSeq: 2
+  };
+
+  // Remote device seeks & increments audioSync.seq to 3 -> MUST pass through
+  const remoteSeek = BgAudioRules.shouldIgnoreRoomAudioSync(
+    activeLocal,
+    {
+      musicUrl: 'https://cdn.example.com/song.mp3',
+      musicPlaying: true,
+      audioSync: { url: 'https://cdn.example.com/song.mp3', playing: true, seekSec: 88, seq: 3, updatedBy: 'u_remote', updatedAt: 50000 }
+    },
+    { source: 'snapshot', localUid: 'u_me', isHidden: false, nowMs: 50000, baseHref }
+  );
+  assert.equal(remoteSeek.ignore, false);
+  assert.equal(remoteSeek.isRemoteSyncCommand, true);
+
+  // Stale member join/leave snapshot with lower audioSync.seq -> preserved safely
+  const safeA = BgAudioRules.resolveSafeAudioSyncState(
+    { musicUrl: 'https://cdn.example.com/song.mp3', musicPlaying: true, audioSync: { url: 'https://cdn.example.com/song.mp3', playing: true, seekSec: 50, seq: 4, updatedAt: 60000 } },
+    { musicUrl: 'https://cdn.example.com/song.mp3', musicPlaying: false, audioSync: { url: 'https://cdn.example.com/song.mp3', playing: false, seekSec: 0, seq: 2, updatedAt: 40000 } },
+    62000
+  );
+  assert.equal(safeA.usePrev, true);
+  assert.equal(safeA.audioSync.playing, true);
+
+  // Stale member join/leave snapshot on video room -> preserved safely
+  const safeV = ShowGamesRules.resolveSafeVideoSyncState(
+    { youtubeId: 'ULEQb_l-N08', videoSync: { kind: 'youtube', videoId: 'ULEQb_l-N08', playing: true, seekSec: 75, seq: 5, updatedAt: 60000 } },
+    { youtubeId: 'ULEQb_l-N08', videoSync: { kind: 'youtube', videoId: 'ULEQb_l-N08', playing: false, seekSec: 0, seq: 3, updatedAt: 40000 } },
+    62000
+  );
+  assert.equal(safeV.usePrev, true);
+  assert.equal(safeV.videoSync.playing, true);
+});
+
+test('ShowGamesRules.isHiddenMediaActionLog suppresses seek/scrub/guest media log spam while keeping real chat', () => {
+  assert.equal(ShowGamesRules.isHiddenMediaActionLog({ type: 'sys', text: '⏩ Host sought video to 1:20' }), true);
+  assert.equal(ShowGamesRules.isHiddenMediaActionLog({ type: 'sys', text: 'Guest jumped +10s on timeline' }), true);
+  assert.equal(ShowGamesRules.isHiddenMediaActionLog({ type: 'chat', text: 'Hey everyone, great song!' }), false);
+  assert.equal(ShowGamesRules.isHiddenMediaActionLog({ type: 'gift', text: '🎁 Alex sent a Rose!' }), false);
+});
+
 
 
 

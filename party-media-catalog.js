@@ -2585,6 +2585,7 @@
       isFallback: false,
       searchQuery: rawSearchQuery || cleanStr(`${title} ${artist} full song`),
       addedBy: cleanStr(raw.addedBy) || '',
+      addedByUid: cleanStr(raw.addedByUid || raw.ownerUid || ''),
       addedAt: Number(raw.addedAt || 0) || Date.now()
     };
   }
@@ -2663,13 +2664,16 @@
     const o = opts || {};
     const now = Number(o.nowMs || Date.now());
     const addedBy = cleanStr(o.addedBy) || 'Player';
+    const addedByUid = cleanStr(o.addedByUid || '');
     const playNow = Boolean(o.playNow);
+    const allowAutoStart = o.allowAutoStart !== false;
     const currentQueue = getRoomQueue(roomState);
     const currentMode = o.playMode || (roomState && roomState.mediaPlayMode === 'video' ? 'video' : 'audio');
 
     const norm = normalizeQueueItem({
       ...(trackInput || {}),
       addedBy,
+      addedByUid: addedByUid || cleanStr(trackInput && trackInput.addedByUid),
       addedAt: now
     }, currentQueue.length);
 
@@ -2690,6 +2694,8 @@
       nextQueue[existingIdx] = {
         ...nextQueue[existingIdx],
         ...norm,
+        addedBy: currentQueue[existingIdx].addedBy || norm.addedBy,
+        addedByUid: currentQueue[existingIdx].addedByUid || norm.addedByUid,
         id: currentQueue[existingIdx].id
       };
       itemIdx = existingIdx;
@@ -2708,7 +2714,7 @@
       (roomState.musicPlaying || (roomState.mode === 'video' && (roomState.youtubeId || roomState.videoSync?.videoId || roomState.videoSync?.videoUrl || roomState.videoSync?.searchQuery)))
     );
 
-    const shouldStartNow = playNow || !hasActivePlayback;
+    const shouldStartNow = playNow || (allowAutoStart && !hasActivePlayback);
     const activeIdx = shouldStartNow ? itemIdx : getRoomQueueIndex(roomState, nextQueue.length);
     const activeTrack = nextQueue[activeIdx] || nextQueue[itemIdx];
     const patch = shouldStartNow

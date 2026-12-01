@@ -1225,7 +1225,7 @@ const ShowGamesRules = (() => {
     const text = String(msg.text || '').trim();
     if (!text) return false;
     // Hide seek/scrub/play/pause system chatter from room chat feed (including legacy vs_* logs)
-    return /\b(?:skipped video to|jumped -?\d+s|skipped \+?\d+s|played video at|paused video at|seeked (?:video|audio) to)\b/i.test(text);
+    return /\b(?:skipped video to|jumped [+-]?\d+s|skipped [+-]?\d+s|played video at|paused video at|(?:seeked|sought) (?:video|audio) to)\b/i.test(text);
   }
 
   function formatVideoClock(sec) {
