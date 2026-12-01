@@ -527,7 +527,6 @@
 
       const cur = partyRooms.find(r => r && r.id === rm.id) || rm;
       if (actId === 'sit') {
-        // If admin sits on a locked seat, auto-unlock it cleanly
         if (Array.isArray(cur.lockedSeats) && cur.lockedSeats.includes(idx) && canModerateRoom(cur)) {
           cur.lockedSeats = cur.lockedSeats.filter(n => n !== idx);
         }
@@ -542,7 +541,6 @@
         const willLock = !set.has(idx);
         if (willLock) {
           set.add(idx);
-          // Clear occupant if closing seat
           if (cur.seats && cur.seats[String(idx)]) delete cur.seats[String(idx)];
         } else {
           set.delete(idx);
@@ -915,17 +913,112 @@
         const activeThemeId = typeof getEffectiveRoomTheme === 'function' ? getEffectiveRoomTheme(live) : (live.roomTheme || 'default');
         const activeThemeObj = themeList.find(t => t.id === activeThemeId) || themeList[0];
 
-        const bgList = (prr && Array.isArray(prr.ROOM_BACKGROUNDS))
+        const sevenDayWpDefs = [
+          {
+            id: 'anim_crimson_butterflies',
+            name: '🦋 Crimson Butterfly Glow',
+            desc: 'Floating crimson butterflies & soft petal glow · 7-day pass.',
+            coinPrice: 750,
+            durationDays: 7,
+            category: '7d Wallpaper',
+            minLevel: 1,
+            css: 'radial-gradient(ellipse at 50% 22%, rgba(251, 113, 133, .36), rgba(225, 29, 72, .22) 45%, transparent 72%), linear-gradient(170deg, #2a0916 0%, #3d1122 50%, #0d060b 100%)'
+          },
+          {
+            id: 'anim_gojo_void',
+            name: '🌌 Gojo Void Vortex',
+            desc: 'Infinite void aura ring & star sparks · 7-day pass.',
+            coinPrice: 850,
+            durationDays: 7,
+            category: '7d Wallpaper',
+            minLevel: 1,
+            css: 'radial-gradient(circle at 50% 34%, rgba(129, 140, 248, .38), rgba(30, 27, 75, .28) 46%, transparent 74%), linear-gradient(175deg, #1e1b4b 0%, #0f172a 52%, #050711 100%)'
+          },
+          {
+            id: 'anim_anime_blade_flame',
+            name: '⚔️ Anime Blade & Flame',
+            desc: 'Blazing flame core & ember sparks · 7-day pass.',
+            coinPrice: 1000,
+            durationDays: 7,
+            category: '7d Wallpaper',
+            minLevel: 1,
+            css: 'radial-gradient(circle at 50% 28%, rgba(245, 158, 11, .4), rgba(220, 38, 38, .24) 48%, transparent 74%), linear-gradient(175deg, #291108 0%, #171226 52%, #06070d 100%)'
+          }
+        ];
+
+        function readPassMap() {
+          let map = {};
+          try {
+            const raw = JSON.parse(localStorage.getItem('sg_vr_wallpaper_passes_v1') || '{}');
+            if (raw && typeof raw === 'object') map = { ...map, ...raw };
+          } catch {}
+          if (typeof me !== 'undefined' && me && me.wallpaperPassExpires && typeof me.wallpaperPassExpires === 'object') {
+            map = { ...map, ...me.wallpaperPassExpires };
+          }
+          return map;
+        }
+
+        function getPassExpiry(wpId) {
+          return Number(readPassMap()[wpId] || 0);
+        }
+
+        function isPassValid(wpId, nowTs) {
+          return getPassExpiry(wpId) > Number(nowTs || Date.now());
+        }
+
+        function fmtPassStatus(wpId, nowTs) {
+          const rem = Math.max(0, getPassExpiry(wpId) - Number(nowTs || Date.now()));
+          if (rem <= 0) return '7d pass · Buy';
+          const days = Math.floor(rem / (24 * 60 * 60 * 1000));
+          const hrs = Math.floor((rem % (24 * 60 * 60 * 1000)) / (60 * 60 * 1000));
+          if (days >= 1) return `${days}d ${hrs}h left`;
+          const mins = Math.max(1, Math.floor((rem % (60 * 60 * 1000)) / (60 * 1000)));
+          return `${hrs}h ${mins}m left`;
+        }
+
+        const nowPassTs = Date.now();
+        const baseBgList = (prr && Array.isArray(prr.ROOM_BACKGROUNDS))
           ? prr.ROOM_BACKGROUNDS
           : Object.values(PARTY_BG_META || {});
+        const bgList = [...sevenDayWpDefs, ...baseBgList];
         const activeBgId = live.background || 'club';
         const customGate = prr && typeof prr.canSelectRoomBackground === 'function'
           ? prr.canSelectRoomBackground(live, 'custom')
           : { allowed: true, minLevel: 5 };
+        const myCoinsNow = Number((typeof me !== 'undefined' && me && me.coins) || 0);
 
         body.innerHTML = `
           <div class="rlv-bg-view" data-testid="vr-backgrounds-tab">
             <div class="rlv-bg-head">
+              <div>
+                <b>7-Day Anime Wallpapers</b>
+                <small>750 🪙 · 850 🪙 · 1,000 🪙 · 7-day pass · Coins: <b data-testid="rlv-coins-bal">${myCoinsNow.toLocaleString()} 🪙</b></small>
+              </div>
+              <span class="rlv-active-pill" data-testid="rlv-active-bg-name">${esc((bgList.find(x => x.id === activeBgId) && bgList.find(x => x.id === activeBgId).name) || (PARTY_BG_META[activeBgId] && PARTY_BG_META[activeBgId].name) || activeBgId)}</span>
+            </div>
+
+            <div class="rlv-bg-grid" data-testid="rlv-7d-wp-grid">
+              ${sevenDayWpDefs.map(wp => {
+                const activePass = isPassValid(wp.id, nowPassTs);
+                const isSel = activeBgId === wp.id && activePass;
+                const badgeTxt = isSel ? 'Active · 7d' : (activePass ? fmtPassStatus(wp.id, nowPassTs) : `${wp.coinPrice.toLocaleString()} 🪙 · 7d`);
+                const btnTxt = activePass
+                  ? (isSel ? 'Equipped ✓' : 'Apply (7d Pass)')
+                  : `Buy 7d · ${wp.coinPrice.toLocaleString()} 🪙`;
+                return `<div class="rlv-bg-card ${isSel ? 'selected' : ''} ${activePass ? '' : 'locked'}" data-rlv-wp-card="${esc(wp.id)}" data-testid="rlv-wp-card-${esc(wp.id)}">
+                  <div class="rlv-bg-swatch" style="background:${wp.css}">
+                    <span class="rlv-bg-lv tabular-nums">${esc(badgeTxt)}</span>
+                  </div>
+                  <div class="rlv-bg-meta">
+                    <b>${esc(wp.name)}</b>
+                    <small>${esc(wp.desc)}</small>
+                    <button type="button" class="btn sm ${activePass ? (isSel ? 'ok' : 'ghost') : 'gold'} full" style="margin-top:6px" data-rlv-wp-action="${esc(wp.id)}" data-testid="rlv-wp-btn-${esc(wp.id)}">${esc(btnTxt)}</button>
+                  </div>
+                </div>`;
+              }).join('')}
+            </div>
+
+            <div class="rlv-bg-head" style="margin-top:4px">
               <div>
                 <b>Room Theme Style</b>
                 <small>Switch instantly between Default, Dark, Light &amp; Gradient</small>
@@ -953,11 +1046,11 @@
                 <b>Room Background</b>
                 <small>Instant zero-lag backdrop switch · ${amAdmin ? 'Tap any unlocked scene to apply' : 'Owner &amp; Admins can change scene'}</small>
               </div>
-              <span class="rlv-active-pill" data-testid="rlv-active-bg-name">${esc((PARTY_BG_META[activeBgId] && PARTY_BG_META[activeBgId].name) || activeBgId)}</span>
+              <span class="rlv-active-pill" data-testid="rlv-active-bg-name">${esc((bgList.find(x => x.id === activeBgId) && bgList.find(x => x.id === activeBgId).name) || (PARTY_BG_META[activeBgId] && PARTY_BG_META[activeBgId].name) || activeBgId)}</span>
             </div>
 
             <div class="rlv-bg-grid" data-testid="rlv-bg-grid">
-              ${bgList.map(bg => {
+              ${baseBgList.map(bg => {
                 const gate = prr && typeof prr.canSelectRoomBackground === 'function'
                   ? prr.canSelectRoomBackground(live, bg.id)
                   : { allowed: true, minLevel: bg.minLevel || 1 };
@@ -994,6 +1087,7 @@
             </div>
           </div>
         `;
+      }
       }
     }
 
@@ -1043,6 +1137,76 @@
           if (pill) pill.textContent = label;
           toast(`Theme: ${label}`);
         }
+        return;
+      }
+
+      const wpActionBtn = e.target.closest('[data-rlv-wp-action]');
+      if (wpActionBtn && wpActionBtn.dataset.rlvWpAction) {
+        const cur = getLive();
+        const wpId = wpActionBtn.dataset.rlvWpAction;
+        const wpDef = [
+          { id: 'anim_crimson_butterflies', name: '🦋 Crimson Butterfly Glow', coinPrice: 750, durationDays: 7 },
+          { id: 'anim_gojo_void', name: '🌌 Gojo Void Vortex', coinPrice: 850, durationDays: 7 },
+          { id: 'anim_anime_blade_flame', name: '⚔️ Anime Blade & Flame', coinPrice: 1000, durationDays: 7 }
+        ].find(w => w.id === wpId);
+        if (!wpDef) return;
+
+        const nowTs = Date.now();
+        let expMap = {};
+        try { expMap = { ...expMap, ...(JSON.parse(localStorage.getItem('sg_vr_wallpaper_passes_v1') || '{}') || {}) }; } catch {}
+        if (typeof me !== 'undefined' && me && me.wallpaperPassExpires && typeof me.wallpaperPassExpires === 'object') {
+          expMap = { ...expMap, ...me.wallpaperPassExpires };
+        }
+        const passValid = Number(expMap[wpId] || 0) > nowTs;
+
+        if (!passValid) {
+          const bal = Number((typeof me !== 'undefined' && me && me.coins) || 0);
+          if (bal < wpDef.coinPrice) {
+            toast(`Need ${wpDef.coinPrice.toLocaleString()} coins for 7-day ${wpDef.name}`);
+            return;
+          }
+          if (typeof addReward === 'function') {
+            addReward(-wpDef.coinPrice, 0, null, true, { silentSfx: true });
+          } else if (typeof me !== 'undefined' && me) {
+            me.coins = bal - wpDef.coinPrice;
+          }
+          const nextExp = nowTs + wpDef.durationDays * 24 * 60 * 60 * 1000;
+          expMap[wpId] = nextExp;
+          try { localStorage.setItem('sg_vr_wallpaper_passes_v1', JSON.stringify(expMap)); } catch {}
+          if (typeof me !== 'undefined' && me) {
+            me.wallpaperPassExpires = expMap;
+            me.unlockedVrBackgrounds = [...new Set([...(Array.isArray(me.unlockedVrBackgrounds) ? me.unlockedVrBackgrounds : []), wpId])];
+            if (typeof saveMe === 'function') saveMe();
+          }
+          if (typeof updateHud === 'function') updateHud();
+          toast(`✨ 7-day pass unlocked: ${wpDef.name} (-${wpDef.coinPrice.toLocaleString()} 🪙)`);
+        }
+
+        if (!assertRoomPerm(cur, 'edit_settings')) {
+          renderTab();
+          return;
+        }
+        cur.background = wpId;
+        cur.updatedAt = Date.now();
+        const rootEl = document.getElementById('partyFsRoot');
+        if (rootEl && activePartyRoomId === cur.id) {
+          const nextCss = typeof resolvePartyRoomBackdrop === 'function'
+            ? resolvePartyRoomBackdrop(cur, typeof getEffectiveRoomTheme === 'function' ? getEffectiveRoomTheme(cur) : 'default')
+            : '';
+          if (nextCss) {
+            rootEl.style.background = nextCss;
+            rootEl.dataset.lastBackdrop = nextCss;
+          }
+          rootEl.dataset.bgId = wpId;
+          const bgLayer = rootEl.querySelector('#pfsRoyalBgLayer');
+          if (bgLayer && typeof renderRoyalBackgroundSvg === 'function') {
+            bgLayer.innerHTML = renderRoyalBackgroundSvg(wpId);
+          }
+        }
+        if (cur.isOwnedRoom && typeof syncOwnedRoomProfileSnapshot === 'function') syncOwnedRoomProfileSnapshot(cur);
+        persistPartyRoom(cur, { silentRender: true });
+        toast(`Applied ${wpDef.name} (7-day pass active)`);
+        renderTab();
         return;
       }
 
@@ -1959,7 +2123,6 @@
       if (!roster.some(p => p.uid === uid)) {
         roster.unshift({ uid, name: (typeof me !== 'undefined' && me?.name) || 'You', avatar: (typeof me !== 'undefined' && me?.avatar) || 'av_b1' });
       }
-      // Ensure at least 4 contenders for an exciting room tournament even when testing solo
       const fillers = [
         { uid: 'wtw_g1', name: 'Riya', avatar: 'av_g2' },
         { uid: 'wtw_g2', name: 'Kabir', avatar: 'av_b2' },
@@ -2061,7 +2224,6 @@
         if (!created.ok) return toast(created.error);
         if (typeof addReward === 'function') addReward(-created.game.entry.cost, 0, null, true);
         activeGame = created.game;
-        // Run Round 1 right away for instant action
         const r1 = rules.advanceWtwRound(activeGame);
         if (r1.ok) activeGame = r1.game;
         if (activeGame.status === 'finished') awardWtwWinner(rm, activeGame);
