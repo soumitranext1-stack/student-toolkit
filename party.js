@@ -6042,9 +6042,19 @@ window.getEffectiveRoomTheme = getEffectiveRoomTheme;
 function resolvePartyRoomBackdrop(rm, themeOverride) {
   const rules = PRR();
   const themeId = themeOverride || getEffectiveRoomTheme(rm);
+  const lvInfo = rules && typeof rules.computeRoomLevel === 'function'
+    ? rules.computeRoomLevel(rm && rm.roomXp)
+    : { level: 1 };
+  const bgList = Object.values(PARTY_BG_META);
+  const unlockedBgs = bgList.filter(b => Number(b.minLevel || 1) <= Number(lvInfo.level || 1));
+  const fallbackBg = unlockedBgs.length ? unlockedBgs[unlockedBgs.length - 1] : PARTY_BG_META.club;
+  const chosenBg = (rm && rm.background && PARTY_BG_META[rm.background] && Number(PARTY_BG_META[rm.background].minLevel || 1) <= Number(lvInfo.level || 1))
+    ? PARTY_BG_META[rm.background]
+    : fallbackBg;
+  const effectiveRm = rm ? { ...rm, background: chosenBg.id } : rm;
   const baseCss = rules && typeof rules.resolveRoomBackdropCss === 'function'
-    ? rules.resolveRoomBackdropCss(rm, themeId)
-    : ((PARTY_BG_META[rm && rm.background] || PARTY_BG_META.club).css);
+    ? rules.resolveRoomBackdropCss(effectiveRm, themeId)
+    : chosenBg.css;
   const modeStages = window.PartyModeStages || null;
   if (rm && rm.background === 'custom' && rm.customBackgroundUrl) {
     return baseCss;
@@ -6298,14 +6308,22 @@ function renderFullScreenPartyRoom() {
     if (modeStages && typeof modeStages.renderActiveModeStage === 'function') {
       modeStages.renderActiveModeStage(rm, stage, renderSeatTile);
     } else {
-      stage.innerHTML = `
-        ${rm.ownerSideSeat
-          ? `<div class="pfs-owner-pair" data-testid="vr-owner-pair">${renderSeatTile(rm, 0)}${renderSeatTile(rm, 9)}</div>`
-          : `<div class="pfs-owner-solo">${renderSeatTile(rm, 0)}</div>`}
-        <div class="pfs-seats-4col">
-          ${[1, 2, 3, 4, 5, 6, 7, 8].map(i => renderSeatTile(rm, i)).join('')}
-        </div>
-      `;
+      if (rm.mode === 'video') {
+        stage.innerHTML = `
+          <div class="pfs-video-seats-2row" data-testid="vr-video-seats-2row">
+            ${[0, 1, 2, 3, 4, 5, 6, 7].map(i => renderSeatTile(rm, i)).join('')}
+          </div>
+        `;
+      } else {
+        stage.innerHTML = `
+          ${rm.ownerSideSeat
+            ? `<div class="pfs-owner-pair" data-testid="vr-owner-pair">${renderSeatTile(rm, 0)}${renderSeatTile(rm, 9)}</div>`
+            : `<div class="pfs-owner-solo">${renderSeatTile(rm, 0)}</div>`}
+          <div class="pfs-seats-4col">
+            ${[1, 2, 3, 4, 5, 6, 7, 8].map(i => renderSeatTile(rm, i)).join('')}
+          </div>
+        `;
+      }
     }
   }
 
