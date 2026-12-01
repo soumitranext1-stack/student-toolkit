@@ -901,8 +901,9 @@
     }
     if (isVideoBackground(bg)) {
       // Poster + readability veil: shown instantly, behind the looping video, and as the
-      // static fallback (reduced motion / data saver). Unowned video ids fall back to Club.
-      return isVideoBackgroundOwned(room, bg.id) ? bg.css : getRoomBackgroundById('club').css;
+      // static fallback (reduced motion / data saver). Ownership is only checked when SELECTING
+      // (canSelectRoomBackground), so every viewer sees the room's current video background.
+      return bg.css;
     }
     if (theme === 'light') {
       return bg.lightCss || 'radial-gradient(ellipse 88% 46% at 50% -4%, rgba(56, 189, 248, .28), transparent 60%), linear-gradient(172deg, #d8e9fc 0%, #e5effd 50%, #dce6f8 100%)';
