@@ -919,6 +919,7 @@
         const bgList = ((prr && Array.isArray(prr.ROOM_BACKGROUNDS))
           ? prr.ROOM_BACKGROUNDS
           : Object.values(PARTY_BG_META || {})).filter(b => !isVideoBgId(b.id));
+        hydrateOwnedBackgrounds(live);
         const vCatalog = prr && typeof prr.getVideoBackgroundCatalog === 'function' ? prr.getVideoBackgroundCatalog(live) : [];
         const canBuyVbg = Boolean(prr && typeof prr.isRoomOwner === 'function' && prr.isRoomOwner(live, uid));
         const myCoinsNow = Number((typeof me !== 'undefined' && me && me.coins) || 0);
@@ -2274,7 +2275,7 @@
     const prr = global.PartyRoomRules;
     const rm = getActiveVbgRoom();
     const bg = rm && prr && typeof prr.isVideoBackground === 'function'
-      && prr.isVideoBackground(rm.background) && prr.isVideoBackgroundOwned(rm, rm.background)
+      && prr.isVideoBackground(rm.background)
       ? prr.getRoomBackgroundById(rm.background)
       : null;
     const existing = document.querySelector('.pr-vbg-layer');
@@ -2354,6 +2355,46 @@
     syncRoomVideoBackdrop();
   }
 
+  /* Ownership is stored in 3 places (room doc, my profile, this device) so a purchase can't
+     be lost if the room/profile save drops an unknown field. They're merged on every read. */
+  const VBG_OWNED_LS_KEY = 'sg_party_owned_video_bgs_v1';
+
+  function loadMyOwnedVideoBgs() {
+    const prr = global.PartyRoomRules;
+    if (!prr || typeof prr.normalizeOwnedBackgrounds !== 'function') return [];
+    let local = [];
+    try { local = typeof ls !== 'undefined' ? ls.get(VBG_OWNED_LS_KEY, []) : []; } catch (_) {}
+    const prof = typeof me !== 'undefined' && me ? me.ownedRoomBackgrounds : [];
+    return prr.normalizeOwnedBackgrounds([...(Array.isArray(local) ? local : []), ...(Array.isArray(prof) ? prof : [])]);
+  }
+
+  function saveMyOwnedVideoBgs(list) {
+    const prr = global.PartyRoomRules;
+    if (!prr || typeof me === 'undefined' || !me) return;
+    const merged = prr.normalizeOwnedBackgrounds([...loadMyOwnedVideoBgs(), ...(list || [])]);
+    me.ownedRoomBackgrounds = merged;
+    try { if (typeof ls !== 'undefined') ls.set(VBG_OWNED_LS_KEY, merged); } catch (_) {}
+    if (typeof saveMe === 'function') saveMe();
+    try {
+      if (typeof patchUser === 'function' && typeof base === 'function' && typeof uid !== 'undefined') {
+        patchUser(uid, { ...base(), ownedRoomBackgrounds: merged });
+      }
+      if (typeof dbOp === 'function' && typeof F !== 'undefined' && typeof userRef === 'function' && typeof base === 'function' && typeof uid !== 'undefined') {
+        dbOp(() => F.setDoc(userRef(uid), { ...base(), ownedRoomBackgrounds: merged }, { merge: true }));
+      }
+    } catch (_) {}
+  }
+
+  /** Owner's room always reflects everything the owner has bought (room ∪ profile ∪ device). */
+  function hydrateOwnedBackgrounds(rm) {
+    const prr = global.PartyRoomRules;
+    if (!rm || !prr || typeof prr.isRoomOwner !== 'function' || typeof uid === 'undefined') return;
+    if (!prr.isRoomOwner(rm, uid)) return;
+    const merged = prr.normalizeOwnedBackgrounds([...(prr.normalizeOwnedBackgrounds(rm.ownedBackgrounds)), ...loadMyOwnedVideoBgs()]);
+    const cur = prr.normalizeOwnedBackgrounds(rm.ownedBackgrounds);
+    if (merged.length !== cur.length) rm.ownedBackgrounds = merged;
+  }
+
   function spendRoomCoins(cost) {
     if (typeof me === 'undefined' || !me) return false;
     const c = Math.max(0, Math.floor(Number(cost || 0)));
@@ -2374,6 +2415,7 @@
     if (typeof canModerateRoom === 'function' && !canModerateRoom(rm)) {
       return { ok: false, error: 'Only Room Owner or Admins can change the background' };
     }
+    hydrateOwnedBackgrounds(rm);
     const gate = prr.canSelectRoomBackground(rm, bgId);
     if (!gate.allowed) return { ok: false, error: gate.reason };
     const bg = prr.getRoomBackgroundById(bgId);
@@ -2398,6 +2440,7 @@
   function buyRoomVideoWallpaper(rm, bgId) {
     const prr = global.PartyRoomRules;
     if (!rm || !prr || typeof prr.purchaseVideoBackground !== 'function') return { ok: false, error: 'Room not ready' };
+    hydrateOwnedBackgrounds(rm);
     const myUid = typeof uid !== 'undefined' ? uid : '';
     const profile = { uid: myUid, coins: typeof me !== 'undefined' && me ? me.coins : 0 };
     const res = prr.purchaseVideoBackground(rm, profile, bgId, { actorUid: myUid });
@@ -2405,6 +2448,7 @@
     if (!res.alreadyOwned) {
       if (!spendRoomCoins(res.cost)) return { ok: false, error: `Need ${res.cost.toLocaleString()} coins` };
       rm.ownedBackgrounds = res.ownedBackgrounds;
+      saveMyOwnedVideoBgs(res.ownedBackgrounds);
       logRoomOperation(rm, 'Bought Wallpaper', `${res.bg.name} · ${res.cost} coins`);
       if (rm.isOwnedRoom && typeof syncOwnedRoomProfileSnapshot === 'function') syncOwnedRoomProfileSnapshot(rm);
       persistPartyRoom(rm);
