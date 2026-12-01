@@ -1,4 +1,15 @@
 "use strict";
+/* =====================================================================
+   PARTY / VR ROOM LIFECYCLE, HOST TRANSFER, YOUTUBE AD-SYNC,
+   LOBBY FILTERING, STRICT OWNER/ADMIN RBAC & ADVANCED ROOM PERKS RULES
+   · 100% pure functions (zero DOM / Firestore side effects)
+   · Shared by browser (window.PartyRoomRules) & Node unit tests
+   · Seat-ordered automatic host handoff when current owner leaves/drops
+   · Auto-leave + ghost-seat eviction + empty room auto-close (or idle for Owned)
+   · Strict seat deduplication (zero clone/duplicate seats on seat switch)
+   · Strict Owner & Admin (max 3) permissions for mode/settings/playlist/video
+   · 2,000-coin one-time Advanced / Owned Room unlock + 8 Advanced perks
+   ===================================================================== */
 (function (global) {
   const DEFAULT_STALE_MS = 28000;
   const BOT_UID_RE = /^(bot_|demo_|fake_)/i;
@@ -45,6 +56,15 @@
     if (k === 'dark' || k === 'light' || k === 'gradient' || k === 'default') return k;
     return 'default';
   }
+
+  /* ===== Live Video Wallpapers (looping, muted · bought with coins) ===== */
+  const ROOM_VIDEO_BASE_PATH = 'assets/room-bg/';
+  const VIDEO_BG_SCRIM = 'linear-gradient(180deg, rgba(7, 10, 20, .30) 0%, rgba(7, 10, 20, .18) 45%, rgba(7, 10, 20, .52) 100%)';
+  const ROOM_VIDEO_BACKGROUND_DEFS = [
+    { id: 'vid_gojo_infinity', file: 'gojo_infinity', name: 'Gojo Infinity', price: 750, accent: '#818cf8', desc: 'Live looping wallpaper · violet void & infinity glow.' },
+    { id: 'vid_crimson_butterfly', file: 'crimson_butterfly', name: 'Crimson Butterfly', price: 850, accent: '#f43f5e', desc: 'Live looping wallpaper · crimson butterfly eyes.' },
+    { id: 'vid_gojo_limitless', file: 'gojo_blindfold', name: 'Gojo Limitless', price: 999, accent: '#38bdf8', desc: 'Live looping wallpaper · limitless blindfold close-up.' }
+  ];
 
   const ROOM_BACKGROUNDS = [
     {
@@ -145,75 +165,23 @@
       desc: 'Deep emerald-jade lounge with crisp botanical highlights.',
       css: 'radial-gradient(ellipse 84% 44% at 50% 4%, rgba(52, 211, 153, .24), transparent 60%), linear-gradient(170deg, #11262c 0%, #16333a 52%, #102029 100%)',
       lightCss: 'radial-gradient(ellipse 84% 44% at 50% 4%, rgba(52, 211, 153, .3), transparent 60%), linear-gradient(170deg, #d6f5e8 0%, #e2f6ee 52%, #dcebf2 100%)'
-    }
-  ];
-
-  const SEVEN_DAY_ROOM_WALLPAPERS = [
-    {
-      id: 'anim_crimson_butterflies',
-      name: 'Crimson Butterfly Glow',
-      minLevel: 1,
-      coinPrice: 750,
-      durationDays: 7,
-      animated: true,
-      ownedUnlock: true,
-      category: '7d Pass',
-      accent: '#fb7185',
-      desc: 'Floating crimson butterflies & soft petal glow · 7-day pass.',
-      css: 'radial-gradient(ellipse at 50% 22%, rgba(251, 113, 133, .36), rgba(225, 29, 72, .22) 45%, transparent 72%), linear-gradient(170deg, #2a0916 0%, #3d1122 50%, #0d060b 100%)',
-      lightCss: 'radial-gradient(ellipse at 50% 22%, rgba(251, 113, 133, .34), transparent 65%), linear-gradient(170deg, #ffe4e6 0%, #fecdd3 52%, #fce7f3 100%)'
     },
-    {
-      id: 'anim_gojo_void',
-      name: 'Gojo Void Vortex',
+    ...ROOM_VIDEO_BACKGROUND_DEFS.map((v) => ({
+      id: v.id,
+      name: v.name,
+      type: 'video',
+      price: v.price,
       minLevel: 1,
-      coinPrice: 850,
-      durationDays: 7,
-      animated: true,
-      ownedUnlock: true,
-      category: '7d Pass',
-      accent: '#818cf8',
-      desc: 'Infinite void aura ring & star sparks · 7-day pass.',
-      css: 'radial-gradient(circle at 50% 34%, rgba(129, 140, 248, .38), rgba(30, 27, 75, .28) 46%, transparent 74%), linear-gradient(175deg, #1e1b4b 0%, #0f172a 52%, #050711 100%)',
-      lightCss: 'radial-gradient(circle at 50% 34%, rgba(129, 140, 248, .32), transparent 65%), linear-gradient(175deg, #e0e7ff 0%, #c7d2fe 52%, #dbeafe 100%)'
-    },
-    {
-      id: 'anim_anime_blade_flame',
-      name: 'Anime Blade & Flame',
-      minLevel: 1,
-      coinPrice: 1000,
-      durationDays: 7,
-      animated: true,
-      ownedUnlock: true,
-      category: '7d Pass',
-      accent: '#f59e0b',
-      desc: 'Blazing flame core & ember sparks · 7-day pass.',
-      css: 'radial-gradient(circle at 50% 28%, rgba(245, 158, 11, .4), rgba(220, 38, 38, .24) 48%, transparent 74%), linear-gradient(175deg, #291108 0%, #171226 52%, #06070d 100%)',
-      lightCss: 'radial-gradient(circle at 50% 28%, rgba(245, 158, 11, .34), transparent 65%), linear-gradient(175deg, #fef3c7 0%, #fde68a 52%, #fed7aa 100%)'
-    }
+      ownedUnlock: false,
+      category: 'Live Video',
+      accent: v.accent,
+      desc: v.desc,
+      videoSrc: ROOM_VIDEO_BASE_PATH + v.file + '.mp4',
+      poster: ROOM_VIDEO_BASE_PATH + v.file + '-poster.jpg',
+      css: `${VIDEO_BG_SCRIM}, url("${ROOM_VIDEO_BASE_PATH}${v.file}-poster.jpg") center / cover no-repeat`,
+      lightCss: `${VIDEO_BG_SCRIM}, url("${ROOM_VIDEO_BASE_PATH}${v.file}-poster.jpg") center / cover no-repeat`
+    }))
   ];
-
-  const ALL_ROOM_BACKGROUNDS = [...SEVEN_DAY_ROOM_WALLPAPERS, ...ROOM_BACKGROUNDS];
-
-  function getSevenDayPassRemainingMs(passMap, bgId, nowMs) {
-    const wp = SEVEN_DAY_ROOM_WALLPAPERS.find((w) => w.id === bgId);
-    if (!wp) return Infinity;
-    const map = passMap && typeof passMap === 'object' ? passMap : {};
-    return Math.max(0, Number(map[bgId] || 0) - Number(nowMs || Date.now()));
-  }
-
-  function isSevenDayPassActive(passMap, bgId, nowMs) {
-    const wp = SEVEN_DAY_ROOM_WALLPAPERS.find((w) => w.id === bgId);
-    if (!wp) return true;
-    return getSevenDayPassRemainingMs(passMap, bgId, nowMs) > 0;
-  }
-
-  function grantSevenDayPass(passMap, bgId, nowMs) {
-    const wp = SEVEN_DAY_ROOM_WALLPAPERS.find((w) => w.id === bgId) || { durationDays: 7 };
-    const days = Number(wp.durationDays || 7);
-    const map = passMap && typeof passMap === 'object' ? passMap : {};
-    return { ...map, [bgId]: Number(nowMs || Date.now()) + days * 24 * 60 * 60 * 1000 };
-  }
 
   const ROOM_LEVEL_PERKS_TABLE = [
     { level: 1, xpRequired: 0, maxAdmins: 1, perkTitle: 'Club Background & Rules Card', perkDetail: '1 Admin slot · Clean Room Rules card · Club theme', bgId: 'club', badge: 'Starter' },
@@ -248,6 +216,10 @@
     return String(100000 + (Math.abs(h) % 899999));
   }
 
+  /**
+   * Strictly guarantees zero clone / duplicate seats for the same uid.
+   * When a user switches seats, only their latest seat entry survives.
+   */
   function deduplicateSeats(seats) {
     if (!seats || typeof seats !== 'object') return {};
     const bestByUid = new Map();
@@ -283,6 +255,11 @@
     return false;
   }
 
+  /**
+   * Strict seat sanitizer that prevents the Room Owner from EVER occupying or
+   * cloning into guest seats (1..8, 9) and keeps Seat 0 reserved strictly for ownerUid.
+   * When opts.ownerSideSeat === false, any occupant on Seat 9 is cleanly removed.
+   */
   function sanitizeRoomSeats(seats, ownerUid, opts) {
     const clean = deduplicateSeats(seats);
     if (opts && typeof opts === 'object' && opts.ownerSideSeat === false && clean[String(OWNER_SIDE_SEAT_IDX)]) {
@@ -357,6 +334,7 @@
       return { allowed: true, reason: '' };
     }
 
+    // Guest seats 1..8 & Owner Side Seat 9: Room Owner stays strictly in dedicated Owner slot (Seat 0)
     if (amOwner) {
       return { allowed: false, reason: 'Room Owner stays in the dedicated Owner slot (Seat 0)' };
     }
@@ -439,6 +417,12 @@
     return true;
   }
 
+  /**
+   * Returns active room members strictly sorted by:
+   * 1) Lowest occupied seatIndex (0, 1, 2, 3, ..., 8)
+   * 2) Unseated listeners ordered by earliest joinedAt
+   * 3) Deterministic uid tie-breaker
+   */
   function getOrderedActiveMembers(room, nowMs, staleMs) {
     const now = Number(nowMs || Date.now());
     const limit = Number(staleMs || DEFAULT_STALE_MS);
@@ -456,6 +440,7 @@
       });
   }
 
+  /* ===== Strict Owner & Admin (Max 3) Permissions ===== */
   function isPermanentOwnedRoom(room) {
     return Boolean(room && (room.isOwnedRoom || room.isAdvanced));
   }
@@ -507,6 +492,10 @@
     return 'member';
   }
 
+  /**
+   * Resolves the Room Owner's display identity and live Online/Offline presence
+   * so Seat 0 and Room Info can ALWAYS show the Owner's logo/name (online or offline).
+   */
   function getRoomOwnerDisplayInfo(room, nowMs, staleMs) {
     const now = Number(nowMs || Date.now());
     const limit = Number(staleMs || DEFAULT_STALE_MS);
@@ -518,7 +507,9 @@
     const activeList = getOrderedActiveMembers(room, now, limit);
     const activeOwner = ownerUid ? activeList.find((m) => m && m.uid === ownerUid) : null;
     const seats = sanitizeRoomSeats(room.seats, ownerUid, { ownerSideSeat: Boolean(room.ownerSideSeat) });
-    const seatKey = ownerUid && seats['0'] && seats['0'].uid === ownerUid ? '0' : null;
+    const seatKey = ownerUid && seats['0'] && seats['0'].uid === ownerUid
+      ? '0'
+      : null;
     const ownerSeat = seatKey != null ? seats[seatKey] : null;
     const rawMember = ownerUid && room.members && room.members[ownerUid] ? room.members[ownerUid] : null;
 
@@ -561,6 +552,10 @@
     };
   }
 
+  /**
+   * Protects the active room mode (Normal, Acquaint, Auction, Video, Games) and mediaPlayMode
+   * against stale snapshots or reaction sync events overwriting a newer local mode change.
+   */
   function resolveSafeRoomMode(prevRoom, incomingRoom, nowMs) {
     const now = Number(nowMs || Date.now());
     const validModes = new Set(['normal', 'acquaint', 'auction', 'video', 'games']);
@@ -675,6 +670,7 @@
     return { ok: true, changed: true, admins: current.filter((a) => a !== target) };
   }
 
+  /* ===== 2,000-Coin One-Time Advanced / Owned Room Unlock ===== */
   function createDefaultOwnedRoomState(profile, opts) {
     const o = opts || {};
     const now = Number(o.nowMs || Date.now());
@@ -701,6 +697,7 @@
       mode: String(o.mode || 'normal'),
       cover: String(o.cover || 'cover_crown'),
       background: String(o.background || 'club'),
+      ownedBackgrounds: [],
       roomTheme: normalizeRoomTheme(o.roomTheme || 'default'),
       password: String(o.password || '').trim().slice(0, 20),
       admins: [],
@@ -757,6 +754,7 @@
     };
   }
 
+  /* ===== Advanced Room Perks Helpers ===== */
   function computeRoomLevel(xpRaw) {
     const xp = Math.max(0, Math.floor(Number(xpRaw || 0)));
     let level = 1;
@@ -774,7 +772,7 @@
 
   function getRoomBackgroundById(bgId) {
     const id = String(bgId || '').trim();
-    return ALL_ROOM_BACKGROUNDS.find((b) => b.id === id) || ROOM_BACKGROUNDS[0];
+    return ROOM_BACKGROUNDS.find((b) => b.id === id) || ROOM_BACKGROUNDS[0];
   }
 
   function sanitizeCustomBackgroundUrl(rawUrl) {
@@ -791,8 +789,87 @@
     return s ? s.slice(0, 280) : DEFAULT_ROOM_RULES;
   }
 
+  function isVideoBackground(bgOrId) {
+    const bg = bgOrId && typeof bgOrId === 'object' ? bgOrId : ROOM_BACKGROUNDS.find((b) => b.id === String(bgOrId || '').trim());
+    return Boolean(bg && bg.type === 'video' && bg.videoSrc);
+  }
+
+  /** Keeps only valid, unique video wallpaper ids a room has bought. */
+  function normalizeOwnedBackgrounds(list) {
+    if (!Array.isArray(list)) return [];
+    return [...new Set(list.map((x) => String(x || '').trim()))].filter((id) => isVideoBackground(id));
+  }
+
+  function isVideoBackgroundOwned(room, bgId) {
+    return normalizeOwnedBackgrounds(room && room.ownedBackgrounds).includes(String(bgId || '').trim());
+  }
+
+  /** Shop list for the Backgrounds tab: price, owned flag, video + poster URLs. */
+  function getVideoBackgroundCatalog(room) {
+    return ROOM_BACKGROUNDS.filter((b) => isVideoBackground(b)).map((b) => ({
+      id: b.id,
+      name: b.name,
+      price: b.price,
+      desc: b.desc,
+      accent: b.accent,
+      videoSrc: b.videoSrc,
+      poster: b.poster,
+      owned: isVideoBackgroundOwned(room, b.id)
+    }));
+  }
+
+  /**
+   * Pure purchase check — the caller deducts `cost` from the buyer's coins and
+   * saves `ownedBackgrounds` on the room. Room Owner only; buying twice is free (no double charge).
+   */
+  function purchaseVideoBackground(room, profile, bgId, opts) {
+    const o = opts || {};
+    const bg = ROOM_BACKGROUNDS.find((b) => b.id === String(bgId || '').trim());
+    if (!bg || !isVideoBackground(bg)) return { ok: false, error: 'This wallpaper is not for sale' };
+    const actorUid = String(o.actorUid || (profile && profile.uid) || '').trim();
+    const perm = canPerformRoomAction(room, actorUid, 'edit_owned_room');
+    if (!perm.allowed) return { ok: false, error: 'Only the Room Owner can buy room wallpapers' };
+
+    const curCoins = Math.max(0, Math.trunc(Number(profile && profile.coins || 0)));
+    const owned = normalizeOwnedBackgrounds(room && room.ownedBackgrounds);
+    if (owned.includes(bg.id)) {
+      return { ok: true, alreadyOwned: true, cost: 0, remainingCoins: curCoins, ownedBackgrounds: owned, bg };
+    }
+    if (curCoins < bg.price) {
+      const missing = bg.price - curCoins;
+      return {
+        ok: false,
+        cost: bg.price,
+        remainingCoins: curCoins,
+        missingCoins: missing,
+        error: `Need ${bg.price.toLocaleString()} coins to unlock ${bg.name} (you need ${missing.toLocaleString()} more)`
+      };
+    }
+    return {
+      ok: true,
+      alreadyOwned: false,
+      cost: bg.price,
+      remainingCoins: curCoins - bg.price,
+      ownedBackgrounds: [...owned, bg.id],
+      bg
+    };
+  }
+
   function canSelectRoomBackground(room, bgId) {
     const bg = getRoomBackgroundById(bgId);
+    if (isVideoBackground(bg)) {
+      if (isVideoBackgroundOwned(room, bg.id)) {
+        return { allowed: true, reason: '', minLevel: bg.minLevel, unlockedByOwned: false, needsPurchase: false, price: bg.price };
+      }
+      return {
+        allowed: false,
+        reason: `Buy ${bg.name} for ${bg.price} coins to use it`,
+        minLevel: bg.minLevel,
+        unlockedByOwned: false,
+        needsPurchase: true,
+        price: bg.price
+      };
+    }
     const lv = computeRoomLevel(room && room.roomXp);
     const isOwned = isPermanentOwnedRoom(room);
     if (isOwned && bg.ownedUnlock) {
@@ -821,6 +898,11 @@
           : 'linear-gradient(180deg, rgba(11, 16, 30, .64) 0%, rgba(15, 23, 42, .56) 48%, rgba(10, 14, 26, .78) 100%)';
         return `${scrim}, url("${safeUrl}") center / cover no-repeat`;
       }
+    }
+    if (isVideoBackground(bg)) {
+      // Poster + readability veil: shown instantly, behind the looping video, and as the
+      // static fallback (reduced motion / data saver). Unowned video ids fall back to Club.
+      return isVideoBackgroundOwned(room, bg.id) ? bg.css : getRoomBackgroundById('club').css;
     }
     if (theme === 'light') {
       return bg.lightCss || 'radial-gradient(ellipse 88% 46% at 50% -4%, rgba(56, 189, 248, .28), transparent 60%), linear-gradient(172deg, #d8e9fc 0%, #e5effd 50%, #dce6f8 100%)';
@@ -908,6 +990,7 @@
     return { ok: false, error: 'Unknown mic order action', micOrder: cur };
   }
 
+  /* ===== Lobby Filtering & Sorting ===== */
   function matchesLobbyCategory(room, category) {
     const cat = String(category || 'All').trim();
     if (!cat || cat === 'All') return true;
@@ -921,6 +1004,12 @@
     return tag === cat.toLowerCase();
   }
 
+  /**
+   * Filters rooms for the public Room Lobby:
+   * - Excludes closed, idle, expired, and 0-active-member empty rooms
+   * - Filters by category tab (All, Friends, Music, Video, Game, Chats)
+   * - Sorts active Rec Card / Boosted rooms first, then Owned Rooms, then live member count
+   */
   function filterLobbyRooms(rooms, category, nowMs) {
     const now = Number(nowMs || Date.now());
     const list = Array.isArray(rooms) ? rooms : [];
@@ -947,6 +1036,15 @@
       });
   }
 
+  /**
+   * Pure room lifecycle reconciler:
+   * - Evicts leavingUid and any timed-out / disconnected ghost seats
+   * - Strictly deduplicates seats so zero duplicate/clone seats ever exist
+   * - Transfers hostUid/hostName to the next lowest-seat active player if current owner left/offline
+   * - Promotes the new owner to Seat 0 (Owner Stage) if Seat 0 is vacant
+   * - Auto-closes temporary rooms (`status = 'closed'`) when zero active players remain
+   * - Transitions permanent Owned Rooms to `status = 'idle'` when empty (hidden from live lobby, permanent on owner's profile)
+   */
   function reconcileRoomLifecycle(room, opts) {
     if (!room || typeof room !== 'object') {
       return { changed: false, closed: true, idle: false, hostTransferred: false, newHost: null, removedUids: [], room: null };
@@ -1021,6 +1119,7 @@
     const rawSeatBefore = deduplicateSeats(nextSeats);
     const cleanedSeats = sanitizeRoomSeats(rawSeatBefore, effectiveOwnerForSeats, { ownerSideSeat: Boolean(room.ownerSideSeat) });
 
+    // Detect if owner seat lock, duplicate owner seat, or disabled side seat repair occurred
     if (!room.ownerSideSeat && rawSeatBefore[String(OWNER_SIDE_SEAT_IDX)]) {
       repairedOwnerLock = true;
     }
@@ -1032,6 +1131,7 @@
       }
     }
 
+    // Re-sync every member's seatIdx strictly from sanitized seats so nobody has stale/duplicate seatIdx
     Object.keys(nextMembers).forEach((u) => {
       nextMembers[u].seatIdx = null;
     });
@@ -1065,6 +1165,7 @@
       nextRoom.activeHostName = permOwnerName;
     }
 
+    // Empty room -> clear temporary playlist; Owned Rooms go idle (stay on owner profile), Temporary Rooms auto-close
     if (activeOrdered.length === 0 && !isSeedRoom) {
       nextRoom.status = isOwnedRoom ? 'idle' : 'closed';
       if (!isOwnedRoom) {
@@ -1117,6 +1218,8 @@
     let hostTransferred = false;
     let newHost = null;
 
+    // Permanent Owned Rooms NEVER transfer Owner tag/seat to Admins or other members,
+    // even when the permanent owner goes offline. Only temporary Free Normal Rooms transfer host.
     if (!isOwnedRoom) {
       const prevHostUid = String(room.activeHostUid || room.hostUid || '').trim();
       const prevHostName = String(room.activeHostName || room.hostName || '').trim();
@@ -1132,6 +1235,7 @@
         nextRoom.activeHostName = candidate.name;
         nextRoom.admins = nextRoom.admins.filter((a) => a !== candidate.uid);
 
+        // Promote new host into Seat 0 (Owner Stage & Mic #1) if Seat 0 is empty
         if (!nextRoom.seats['0']) {
           const oldSeatKey = Object.keys(nextRoom.seats).find((k) => nextRoom.seats[k] && nextRoom.seats[k].uid === candidate.uid);
           const existingOcc = oldSeatKey != null ? nextRoom.seats[oldSeatKey] : null;
@@ -1178,6 +1282,9 @@
     };
   }
 
+  /**
+   * Pure YouTube Ad / Buffering / Drift detector for Watch-Together VR rooms.
+   */
   function detectYouTubeAdOrBuffer(params) {
     const p = params || {};
     const playerState = Number(p.playerState);
@@ -1195,15 +1302,42 @@
     const pinnedByAd = Boolean(seekFailedRecently && playerState === 1 && targetSec > 15 && localDur > 0 && localDur <= 65 && Math.abs(driftSec) > 6);
 
     if (videoIdMismatch || shortAdDuration || pinnedByAd) {
-      return { status: 'ad', inAd: true, isBuffering: false, needsSnapAfterAd: true, driftSec };
+      return {
+        status: 'ad',
+        inAd: true,
+        isBuffering: false,
+        needsSnapAfterAd: true,
+        driftSec
+      };
     }
+
     if (playerState === 3) {
-      return { status: 'buffering', inAd: false, isBuffering: true, needsSnapAfterAd: false, driftSec };
+      return {
+        status: 'buffering',
+        inAd: false,
+        isBuffering: true,
+        needsSnapAfterAd: false,
+        driftSec
+      };
     }
+
     if (Math.abs(driftSec) > 2.2) {
-      return { status: 'behind', inAd: false, isBuffering: false, needsSnapAfterAd: false, driftSec };
+      return {
+        status: 'behind',
+        inAd: false,
+        isBuffering: false,
+        needsSnapAfterAd: false,
+        driftSec
+      };
     }
-    return { status: 'synced', inAd: false, isBuffering: false, needsSnapAfterAd: false, driftSec };
+
+    return {
+      status: 'synced',
+      inAd: false,
+      isBuffering: false,
+      needsSnapAfterAd: false,
+      driftSec
+    };
   }
 
   function summarizeViewerSyncIssues(viewerStates, myUid, nowMs, staleMs) {
@@ -1261,6 +1395,7 @@
     return Boolean(p.activePartyRoomId || p.minimizedPartyRoomId);
   }
 
+  /* ===== Crystal-Clear Voice Audio, Smooth Ducking, VAD & Per-User Seat Identity ===== */
   function buildVoiceAudioConstraints(opts) {
     const o = opts || {};
     const hq = Boolean(o.hqAudio);
@@ -1301,10 +1436,12 @@
     if (base <= 0) return 0;
     const vs = voiceState && typeof voiceState === 'object' ? voiceState : {};
     if (vs.anyVoiceSpeaking || vs.localSpeaking || vs.remoteSpeaking) {
+      // Smoothly duck background music/video so human speech stays crystal-clear without harshness
       const ducked = base * 0.4;
       return Math.max(0.06, Math.min(base, Math.round(ducked * 1000) / 1000));
     }
     if (vs.localMicLive || Number(vs.activeMicCount || 0) > 0) {
+      // Slightly tame music/video while live mic is open to minimize feedback/bleed
       const tamed = base * 0.72;
       return Math.max(0.08, Math.min(base, Math.round(tamed * 1000) / 1000));
     }
@@ -1346,7 +1483,13 @@
 
     const hasCp = Boolean(cpBond || u.hasCp || cpPartnerName);
     const hasBestie = Boolean(bestieBond || extraBestie || u.hasBestie || bestiePartnerName);
-    return { hasCp, cpPartnerName, hasBestie, bestiePartnerName, bestieLabel };
+    return {
+      hasCp,
+      cpPartnerName,
+      hasBestie,
+      bestiePartnerName,
+      bestieLabel
+    };
   }
 
   function extractUserProfileBadges(userObj, opts) {
@@ -1363,30 +1506,46 @@
       badges.push(item);
     };
 
+    // Prioritize CP & Bestie relationship tags so they always show clearly in Party Room
     const rel = extractUserRelationshipSummary(u);
     if (rel.hasCp) {
-      pushBadge('cp', 'CP', 'cp', rel.cpPartnerName ? `Couple Partner with ${rel.cpPartnerName}` : 'Couple Partner (CP)');
+      pushBadge(
+        'cp',
+        '💞 CP',
+        'cp',
+        rel.cpPartnerName ? `Couple Partner with ${rel.cpPartnerName}` : 'Couple Partner (CP)'
+      );
     }
     if (rel.hasBestie) {
-      pushBadge('bestie', 'Bestie', 'bestie', rel.bestiePartnerName ? `Bestie with ${rel.bestiePartnerName}` : 'Bestie');
+      pushBadge(
+        'bestie',
+        '💖 Bestie',
+        'bestie',
+        rel.bestiePartnerName ? `Bestie with ${rel.bestiePartnerName}` : 'Bestie'
+      );
     }
+
     if (o.rankBadge && o.rankBadge.badge) {
       pushBadge('lb_rank', o.rankBadge.badge, 'rank');
     } else if (Number(u.topRank || 0) >= 1 && Number(u.topRank || 0) <= 3) {
       const rk = Number(u.topRank);
-      pushBadge('lb_rank', rk === 1 ? '#1' : (rk === 2 ? '#2' : '#3'), 'rank');
+      pushBadge('lb_rank', rk === 1 ? '👑 #1' : (rk === 2 ? '🥈 #2' : '🥉 #3'), 'rank');
     }
+
     const vipTier = Number(u.vipTier || u.vipLevel || (u.isVip ? 1 : 0) || 0);
     if (vipTier > 0 || u.vip === true) {
       pushBadge('vip', vipTier > 1 ? `VIP${vipTier}` : 'VIP', 'vip');
     }
+
     if (u.isDev || u.role === 'dev') {
       pushBadge('dev', 'DEV', 'dev');
     }
+
     const clanTag = String(u.clanTag || (u.clan && u.clan.tag) || '').trim().slice(0, 6);
     if (clanTag) {
       pushBadge('clan', `[${clanTag}]`, 'clan');
     }
+
     const maxBadges = 2;
     const rawTags = Array.isArray(u.tags) ? u.tags : [];
     for (let i = 0; i < rawTags.length && badges.length < maxBadges; i++) {
@@ -1397,13 +1556,20 @@
       if (rel.hasBestie && /^(bestie|bff)$/i.test(tg)) continue;
       pushBadge('tag_' + tg.toLowerCase(), tg.slice(0, 12), 'tag');
     }
+
     const lvl = Math.max(0, Math.floor(Number(u.lvl || u.level || 0)));
     if (badges.length === 0 && lvl >= 5) {
       pushBadge('lvl', `LV.${lvl}`, 'lvl');
     }
+
     return badges.slice(0, maxBadges);
   }
 
+  /**
+   * Resolves each seated player's / member's OWN profile appearance (frame, avatar, badges)
+   * by preferring live user profile records (self or known users directory) over stale seat snapshots,
+   * while NEVER pasting a uniform fallback frame onto everyone or stripping the owner's own frame.
+   */
   function resolveSeatProfileAppearance(seatOrMember, opts) {
     const o = opts || {};
     const entry = seatOrMember && typeof seatOrMember === 'object' ? seatOrMember : {};
@@ -1419,10 +1585,26 @@
       liveProfile = o.usersList.find((u) => u && String(u.uid || '') === targetUid) || null;
     }
 
-    const merged = { ...entry, ...(liveProfile || {}) };
-    const name = String((liveProfile && liveProfile.name) || entry.name || o.fallbackName || 'Player').trim() || 'Player';
-    const avatar = String((liveProfile && liveProfile.avatar) || entry.avatar || o.fallbackAvatar || 'av_b1').trim() || 'av_b1';
+    const merged = {
+      ...entry,
+      ...(liveProfile || {})
+    };
 
+    const name = String(
+      (liveProfile && liveProfile.name) ||
+      entry.name ||
+      o.fallbackName ||
+      'Player'
+    ).trim() || 'Player';
+
+    const avatar = String(
+      (liveProfile && liveProfile.avatar) ||
+      entry.avatar ||
+      o.fallbackAvatar ||
+      'av_b1'
+    ).trim() || 'av_b1';
+
+    // Prefer user's live profile frame first (even if explicitly 'none'), then seat/member snapshot
     let rawFrame = 'none';
     if (liveProfile && Object.prototype.hasOwnProperty.call(liveProfile, 'frame') && liveProfile.frame != null && String(liveProfile.frame).trim() !== '') {
       rawFrame = liveProfile.frame;
@@ -1443,7 +1625,13 @@
       frame,
       hasCustomFrame,
       badges,
-      userForAvatar: { ...merged, uid: targetUid, name, avatar, frame }
+      userForAvatar: {
+        ...merged,
+        uid: targetUid,
+        name,
+        avatar,
+        frame
+      }
     };
   }
 
@@ -1457,11 +1645,6 @@
     DEFAULT_ROOM_RULES,
     ROOM_THEMES,
     ROOM_BACKGROUNDS,
-    SEVEN_DAY_ROOM_WALLPAPERS,
-    ALL_ROOM_BACKGROUNDS,
-    getSevenDayPassRemainingMs,
-    isSevenDayPassActive,
-    grantSevenDayPass,
     ROOM_LEVEL_PERKS_TABLE,
     ADVANCED_ROOM_PERKS,
     normalizeRoomTheme,
@@ -1492,6 +1675,12 @@
     sanitizeCustomBackgroundUrl,
     normalizeRoomRulesText,
     canSelectRoomBackground,
+    ROOM_VIDEO_BASE_PATH,
+    isVideoBackground,
+    isVideoBackgroundOwned,
+    normalizeOwnedBackgrounds,
+    getVideoBackgroundCatalog,
+    purchaseVideoBackground,
     resolveRoomBackdropCss,
     getRoomLevelSummary,
     toggleRoomFollower,
