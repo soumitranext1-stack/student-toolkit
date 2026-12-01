@@ -20,115 +20,7 @@ const PARTY_BG_META = (() => {
   const baseList = (typeof window !== 'undefined' && window.PartyRoomRules && Array.isArray(window.PartyRoomRules.ROOM_BACKGROUNDS))
     ? window.PartyRoomRules.ROOM_BACKGROUNDS
     : [];
-  const royalList = [
-    {
-      id: 'club',
-      name: 'Royal Lion Lounge',
-      minLevel: 1,
-      coinPrice: 0,
-      animated: true,
-      artType: 'royal_lion',
-      ownedUnlock: true,
-      category: 'Royal',
-      accent: '#fbbf24',
-      css: 'radial-gradient(ellipse 85% 45% at 50% 8%, rgba(251, 191, 36, .28), transparent 62%), linear-gradient(170deg, #1b0f2e 0%, #2b1320 50%, #0b0914 100%)'
-    },
-    {
-      id: 'diamonden_party',
-      name: 'Golden Phoenix Palace',
-      minLevel: 2,
-      coinPrice: 0,
-      animated: true,
-      artType: 'phoenix_palace',
-      ownedUnlock: true,
-      category: 'Royal',
-      accent: '#f97316',
-      css: 'radial-gradient(ellipse 85% 45% at 50% 6%, rgba(249, 115, 22, .3), transparent 60%), linear-gradient(170deg, #270c18 0%, #3b1414 48%, #0e0712 100%)'
-    },
-    {
-      id: 'stars_world',
-      name: 'Celestial Dragon Realm',
-      minLevel: 3,
-      coinPrice: 0,
-      animated: true,
-      artType: 'celestial_dragon',
-      ownedUnlock: true,
-      category: 'Royal',
-      accent: '#38bdf8',
-      css: 'radial-gradient(ellipse 90% 48% at 50% 6%, rgba(56, 189, 248, .28), transparent 62%), linear-gradient(172deg, #07132b 0%, #16103b 52%, #060916 100%)'
-    },
-    {
-      id: 'future_city',
-      name: 'Neon Cyber Throne',
-      minLevel: 4,
-      coinPrice: 0,
-      animated: true,
-      artType: 'cyber_throne',
-      ownedUnlock: true,
-      category: 'Royal',
-      accent: '#22d3ee',
-      css: 'radial-gradient(ellipse 85% 45% at 50% 8%, rgba(34, 211, 238, .26), transparent 60%), linear-gradient(172deg, #071929 0%, #121538 52%, #050914 100%)'
-    },
-    {
-      id: 'custom',
-      name: 'Custom Royal Wallpaper',
-      minLevel: 5,
-      coinPrice: 0,
-      animated: true,
-      artType: 'custom_royal',
-      ownedUnlock: true,
-      category: 'Custom',
-      accent: '#facc15',
-      css: 'radial-gradient(ellipse 85% 45% at 50% 8%, rgba(250, 204, 21, .24), transparent 60%), linear-gradient(172deg, #141026 0%, #1f1636 52%, #090812 100%)'
-    },
-    {
-      id: 'stage',
-      name: 'Imperial Court',
-      minLevel: 1,
-      coinPrice: 0,
-      animated: true,
-      artType: 'imperial_court',
-      ownedUnlock: true,
-      category: 'Royal',
-      accent: '#f59e0b',
-      css: 'radial-gradient(ellipse 85% 42% at 50% 4%, rgba(245, 158, 11, .28), transparent 58%), linear-gradient(172deg, #241214 0%, #381818 52%, #0d080c 100%)'
-    },
-    {
-      id: 'grid',
-      name: 'Lotus Sanctuary',
-      minLevel: 1,
-      coinPrice: 0,
-      animated: true,
-      artType: 'lotus_sanctuary',
-      ownedUnlock: true,
-      category: 'Royal',
-      accent: '#e879f9',
-      css: 'radial-gradient(ellipse 85% 42% at 50% 4%, rgba(232, 121, 249, .24), transparent 58%), linear-gradient(172deg, #1c0d2e 0%, #2a1242 52%, #0a0714 100%)'
-    },
-    {
-      id: 'neon',
-      name: 'Moonlit Wolf Sanctuary',
-      minLevel: 2,
-      coinPrice: 0,
-      animated: true,
-      artType: 'moon_wolf',
-      ownedUnlock: true,
-      category: 'Royal',
-      accent: '#818cf8',
-      css: 'radial-gradient(ellipse 85% 42% at 50% 4%, rgba(129, 140, 248, .26), transparent 58%), linear-gradient(172deg, #0b132b 0%, #161d42 52%, #060914 100%)'
-    },
-    {
-      id: 'royal',
-      name: 'Velvet Sovereign Hall',
-      minLevel: 1,
-      coinPrice: 0,
-      animated: true,
-      artType: 'sovereign_hall',
-      ownedUnlock: true,
-      category: 'Royal',
-      accent: '#fb7185',
-      css: 'radial-gradient(ellipse 85% 42% at 50% 6%, rgba(251, 113, 133, .25), transparent 58%), linear-gradient(172deg, #2b0d1e 0%, #3d1228 52%, #0d0710 100%)'
-    },
+  const shopWallpapers = [
     {
       id: 'anim_solar_eclipse',
       name: '✦ Solar Crown Eclipse',
@@ -136,11 +28,10 @@ const PARTY_BG_META = (() => {
       coinPrice: 500,
       animated: true,
       specialShop: true,
-      artType: 'solar_eclipse',
       ownedUnlock: false,
-      category: 'Animated Shop',
+      category: 'Coin Shop',
       accent: '#facc15',
-      css: 'radial-gradient(circle at 50% 24%, rgba(250, 204, 21, .38), rgba(234, 88, 12, .18) 42%, transparent 70%), linear-gradient(170deg, #290e06 0%, #3d150a 48%, #0d0708 100%)'
+      css: 'radial-gradient(circle at 50% 24%, rgba(250, 204, 21, .38), rgba(234, 88, 12, .2) 44%, transparent 72%), linear-gradient(170deg, #290e06 0%, #3d150a 48%, #0d0708 100%)'
     },
     {
       id: 'anim_aurora_peacock',
@@ -149,11 +40,10 @@ const PARTY_BG_META = (() => {
       coinPrice: 900,
       animated: true,
       specialShop: true,
-      artType: 'aurora_peacock',
       ownedUnlock: false,
-      category: 'Animated Shop',
+      category: 'Coin Shop',
       accent: '#2dd4bf',
-      css: 'radial-gradient(circle at 50% 22%, rgba(45, 212, 191, .34), rgba(99, 102, 241, .22) 45%, transparent 72%), linear-gradient(170deg, #07222b 0%, #111c42 50%, #060a14 100%)'
+      css: 'radial-gradient(circle at 50% 22%, rgba(45, 212, 191, .34), rgba(99, 102, 241, .24) 46%, transparent 72%), linear-gradient(170deg, #07222b 0%, #111c42 50%, #060a14 100%)'
     },
     {
       id: 'anim_emperor_dragon',
@@ -162,9 +52,8 @@ const PARTY_BG_META = (() => {
       coinPrice: 1500,
       animated: true,
       specialShop: true,
-      artType: 'emperor_dragon',
       ownedUnlock: false,
-      category: 'Animated Shop',
+      category: 'Coin Shop',
       accent: '#fbbf24',
       css: 'radial-gradient(circle at 50% 22%, rgba(251, 191, 36, .42), rgba(220, 38, 38, .22) 46%, transparent 72%), linear-gradient(170deg, #2b0a12 0%, #3d1609 50%, #09060c 100%)'
     }
@@ -172,10 +61,10 @@ const PARTY_BG_META = (() => {
 
   const map = {};
   baseList.forEach((b) => {
-    if (b && b.id) map[b.id] = { ...b };
+    if (b && b.id) map[b.id] = { ...b, coinPrice: Number(b.coinPrice || 0) };
   });
-  royalList.forEach((rb) => {
-    map[rb.id] = { ...(map[rb.id] || {}), ...rb };
+  shopWallpapers.forEach((sw) => {
+    map[sw.id] = { ...(map[sw.id] || {}), ...sw };
   });
   return map;
 })();
@@ -212,98 +101,8 @@ function saveOwnedRoyalBackgroundId(bgId) {
 
 function renderRoyalBackgroundSvg(bgId) {
   const meta = PARTY_BG_META[bgId] || PARTY_BG_META.club;
-  const art = meta.artType || 'royal_lion';
   const accent = meta.accent || '#fbbf24';
-
-  const emblemByArt = {
-    royal_lion: `
-      <circle cx="200" cy="340" r="135" fill="url(#rGlow)" opacity="0.55"/>
-      <path d="M110 265 Q135 170 200 165 Q265 170 290 265 Q305 330 270 375 L130 375 Q95 330 110 265 Z" fill="#b45309" opacity="0.32" stroke="#fbbf24" stroke-width="2.5"/>
-      <path d="M168 175 L182 142 L200 162 L218 142 L232 175 Z" fill="#fbbf24" stroke="#fef08a" stroke-width="2"/>
-      <circle cx="200" cy="272" r="68" fill="#451a03" fill-opacity="0.55" stroke="#fde047" stroke-width="2"/>
-      <circle cx="177" cy="264" r="7" fill="#fef08a"/><circle cx="223" cy="264" r="7" fill="#fef08a"/>
-      <path d="M188 292 L200 304 L212 292 Z" fill="#f59e0b"/>
-      <path d="M174 316 Q200 332 226 316" fill="none" stroke="#fde047" stroke-width="3" stroke-linecap="round"/>
-    `,
-    phoenix_palace: `
-      <circle cx="200" cy="320" r="145" fill="url(#rGlow)" opacity="0.6"/>
-      <path d="M200 140 C255 185 315 225 335 310 C290 295 260 305 245 345 L200 315 L155 345 C140 305 110 295 65 310 C85 225 145 185 200 140 Z" fill="#ea580c" fill-opacity="0.28" stroke="#fb923c" stroke-width="2.5"/>
-      <polygon points="200,126 218,162 200,152 182,162" fill="#fde047"/>
-      <path d="M120 420 L280 420 L260 355 L140 355 Z" fill="#7c2d12" fill-opacity="0.45" stroke="#fbbf24" stroke-width="2"/>
-    `,
-    celestial_dragon: `
-      <circle cx="200" cy="310" r="145" fill="url(#rGlow)" opacity="0.55"/>
-      <path d="M95 360 C75 265 135 170 215 165 C280 162 315 215 285 265 C255 310 175 295 165 245 C158 212 190 190 215 208" fill="none" stroke="#38bdf8" stroke-width="5" stroke-linecap="round" opacity="0.65"/>
-      <circle cx="215" cy="208" r="12" fill="#e0f2fe" stroke="#38bdf8" stroke-width="2.5"/>
-      <path d="M196 196 L184 166 M234 196 L246 166" stroke="#fde047" stroke-width="3" stroke-linecap="round"/>
-    `,
-    cyber_throne: `
-      <circle cx="200" cy="330" r="140" fill="url(#rGlow)" opacity="0.55"/>
-      <polygon points="200,145 295,215 270,365 130,365 105,215" fill="#0891b2" fill-opacity="0.22" stroke="#22d3ee" stroke-width="2.5"/>
-      <polygon points="200,180 260,225 242,335 158,335 140,225" fill="none" stroke="#a5f3fc" stroke-width="1.6"/>
-      <line x1="130" y1="365" x2="270" y2="365" stroke="#fde047" stroke-width="4"/>
-    `,
-    imperial_court: `
-      <circle cx="200" cy="320" r="140" fill="url(#rGlow)" opacity="0.52"/>
-      <path d="M115 390 L115 235 L200 155 L285 235 L285 390 Z" fill="#991b1b" fill-opacity="0.26" stroke="#fbbf24" stroke-width="2.5"/>
-      <path d="M160 390 L160 285 Q200 245 240 285 L240 390" fill="none" stroke="#fde047" stroke-width="2.5"/>
-      <circle cx="200" cy="142" r="11" fill="#fde047"/>
-    `,
-    lotus_sanctuary: `
-      <circle cx="200" cy="330" r="140" fill="url(#rGlow)" opacity="0.55"/>
-      <path d="M200 200 Q255 255 230 330 Q200 300 200 200 Z" fill="#e879f9" fill-opacity="0.32" stroke="#f5d0fe" stroke-width="2"/>
-      <path d="M200 200 Q145 255 170 330 Q200 300 200 200 Z" fill="#c084fc" fill-opacity="0.32" stroke="#f5d0fe" stroke-width="2"/>
-      <path d="M200 225 Q295 275 275 340 Q225 335 200 225 Z" fill="#a855f7" fill-opacity="0.25" stroke="#e879f9" stroke-width="1.8"/>
-      <path d="M200 225 Q105 275 125 340 Q175 335 200 225 Z" fill="#a855f7" fill-opacity="0.25" stroke="#e879f9" stroke-width="1.8"/>
-    `,
-    moon_wolf: `
-      <circle cx="200" cy="230" r="78" fill="#fef08a" fill-opacity="0.22" stroke="#fde047" stroke-width="2"/>
-      <path d="M115 410 Q155 295 215 275 L245 235 L258 268 L285 262 L272 295 Q295 345 280 410 Z" fill="#312e81" fill-opacity="0.48" stroke="#a5b4fc" stroke-width="2.4"/>
-    `,
-    sovereign_hall: `
-      <circle cx="200" cy="320" r="138" fill="url(#rGlow)" opacity="0.52"/>
-      <path d="M125 175 L155 225 L200 165 L245 225 L275 175 L260 355 L140 355 Z" fill="#be185d" fill-opacity="0.26" stroke="#fb7185" stroke-width="2.4"/>
-      <circle cx="200" cy="265" r="24" fill="none" stroke="#fde047" stroke-width="2.5"/>
-    `,
-    solar_eclipse: `
-      <circle cx="200" cy="250" r="88" fill="none" stroke="#fde047" stroke-width="5" stroke-dasharray="14 8"/>
-      <circle cx="200" cy="250" r="56" fill="#1c0905" stroke="#f97316" stroke-width="4"/>
-      <circle cx="200" cy="250" r="96" fill="url(#rGlow)" opacity="0.65"/>
-    `,
-    aurora_peacock: `
-      <circle cx="200" cy="300" r="142" fill="url(#rGlow)" opacity="0.6"/>
-      <path d="M200 340 Q95 250 115 165 Q165 190 200 250 Q235 190 285 165 Q305 250 200 340 Z" fill="#0d9488" fill-opacity="0.32" stroke="#2dd4bf" stroke-width="2.4"/>
-      <circle cx="200" cy="225" r="16" fill="#38bdf8" stroke="#fde047" stroke-width="2.5"/>
-    `,
-    emperor_dragon: `
-      <circle cx="200" cy="295" r="148" fill="url(#rGlow)" opacity="0.68"/>
-      <path d="M85 375 C65 245 135 145 225 148 C295 150 325 215 290 268 C258 315 175 298 168 242 C162 205 195 182 222 202" fill="none" stroke="#fbbf24" stroke-width="6" stroke-linecap="round"/>
-      <polygon points="222,188 232,164 242,188" fill="#fef08a"/>
-    `,
-    custom_royal: `
-      <circle cx="200" cy="300" r="138" fill="url(#rGlow)" opacity="0.5"/>
-      <polygon points="200,150 285,245 200,340 115,245" fill="none" stroke="#facc15" stroke-width="2.5"/>
-    `
-  };
-
-  const bodyArt = emblemByArt[art] || emblemByArt.royal_lion;
-  return `
-    <svg class="pfs-bg-art royal-art-${esc(art)}" viewBox="0 0 400 720" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-      <defs>
-        <radialGradient id="rGlow" cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stop-color="${esc(accent)}" stop-opacity="0.55"/>
-          <stop offset="100%" stop-color="${esc(accent)}" stop-opacity="0"/>
-        </radialGradient>
-      </defs>
-      <circle cx="200" cy="300" r="185" fill="none" stroke="${esc(accent)}" stroke-opacity="0.22" stroke-width="1.5" stroke-dasharray="6 8"/>
-      <circle cx="200" cy="300" r="154" fill="none" stroke="#fef08a" stroke-opacity="0.18" stroke-width="1.2"/>
-      ${bodyArt}
-      <circle cx="72" cy="145" r="3" fill="#fef08a" opacity="0.7"/>
-      <circle cx="328" cy="185" r="4" fill="#38bdf8" opacity="0.65"/>
-      <circle cx="88" cy="480" r="3.5" fill="#f472b6" opacity="0.65"/>
-      <circle cx="315" cy="510" r="3" fill="#fde047" opacity="0.7"/>
-    </svg>
-  `;
+  return `<div class="vr-bg-ambient" style="--vr-bg-accent:${esc(accent)}"></div>`;
 }
 window.renderRoyalBackgroundSvg = renderRoyalBackgroundSvg;
 
@@ -316,13 +115,26 @@ function openVrBackgroundShopModal(rm) {
   const roomLv = Number(lvInfo.level || 1);
   const ownedSet = getOwnedRoyalBackgroundIds();
   const allBgs = Object.values(PARTY_BG_META);
+  const curCover = rm.cover || 'cover_tensura';
 
-  const m = modal('👑 VR Wallpaper & Royal Shop', `
+  const m = modal('🎨 Room Backgrounds, DP & Coin Shop', `
     <div class="vr-bg-shop" data-testid="vr-bg-shop-modal">
       <div class="vr-bg-shop-top">
         <span>Room Level: <b>Lv.${roomLv}</b></span>
-        <span>Wallet: <b id="vrBgShopCoins">${Number((typeof me !== 'undefined' && me && me.coins) || 0).toLocaleString()} 🪙</b></span>
+        <span>Coins: <b id="vrBgShopCoins">${Number((typeof me !== 'undefined' && me && me.coins) || 0).toLocaleString()} 🪙</b></span>
       </div>
+
+      <div class="vr-bg-sec-label">Room DP &amp; Cover</div>
+      <div class="vr-dp-strip">
+        ${Object.entries(PARTY_COVERS).map(([cid, cv]) => `
+          <button type="button" class="vr-dp-chip ${cid === curCover ? 'on' : ''}" data-set-vr-dp="${esc(cid)}">
+            <span class="vr-dp-chip-ico" style="background:${cv.bg}">${cv.glyph}</span>
+            <span>${esc(cv.name)}</span>
+          </button>
+        `).join('')}
+      </div>
+
+      <div class="vr-bg-sec-label" style="margin-top:4px">Room Backgrounds &amp; Animated Coin Wallpapers</div>
       <div class="vr-bg-shop-grid">
         ${allBgs.map(bg => {
           const price = Number(bg.coinPrice || 0);
@@ -330,21 +142,20 @@ function openVrBackgroundShopModal(rm) {
           const isBought = price <= 0 || ownedSet.has(bg.id);
           const lvLocked = roomLv < reqLv;
           const isSelected = (rm.background || 'club') === bg.id;
-          const badgeTxt = price > 0 && !isBought
+          const statusTxt = price > 0 && !isBought
             ? `${price.toLocaleString()} 🪙`
-            : (lvLocked ? `Lv.${reqLv}+` : (isSelected ? 'Active ✓' : 'Free / Owned'));
+            : (lvLocked ? `Lv.${reqLv}+` : (isSelected ? 'Active ✓' : 'Owned'));
 
           return `
-            <div class="vr-bg-tile ${isSelected ? 'selected' : ''} ${lvLocked && !isBought ? 'locked' : ''}" style="background:${bg.css}">
-              <div class="vr-bg-tile-mini">${renderRoyalBackgroundSvg(bg.id)}</div>
+            <div class="vr-bg-tile ${isSelected ? 'selected' : ''}" style="background:${bg.css}">
               <div class="vr-bg-tile-meta">
                 <b>${esc(bg.name)}</b>
-                <span class="vr-bg-price-tag">${esc(badgeTxt)}</span>
+                <span class="vr-bg-price-tag">${esc(statusTxt)}</span>
               </div>
               <div class="vr-bg-tile-acts">
                 ${price > 0 && !isBought
                   ? `<button type="button" class="btn sm gold full" data-buy-vrbg="${esc(bg.id)}" data-testid="buy-vrbg-${esc(bg.id)}">Buy ${price.toLocaleString()} 🪙</button>`
-                  : `<button type="button" class="btn sm ${isSelected ? 'ok' : 'ghost'} full" data-use-vrbg="${esc(bg.id)}" data-testid="use-vrbg-${esc(bg.id)}" ${lvLocked ? 'disabled' : ''}>${isSelected ? 'Equipped ✓' : 'Apply Wallpaper'}</button>`
+                  : `<button type="button" class="btn sm ${isSelected ? 'ok' : 'ghost'} full" data-use-vrbg="${esc(bg.id)}" data-testid="use-vrbg-${esc(bg.id)}" ${lvLocked ? 'disabled' : ''}>${isSelected ? 'Equipped ✓' : 'Apply'}</button>`
                 }
               </div>
             </div>
@@ -355,6 +166,20 @@ function openVrBackgroundShopModal(rm) {
   `, 'vr-bg-shop-sheet');
 
   m.addEventListener('click', (e) => {
+    const dpBtn = e.target.closest('[data-set-vr-dp]');
+    if (dpBtn && dpBtn.dataset.setVrDp) {
+      const live = partyRooms.find(r => r && r.id === rm.id) || rm;
+      if (!assertRoomPerm(live, 'edit_settings')) return;
+      live.cover = dpBtn.dataset.setVrDp;
+      live.updatedAt = Date.now();
+      if (live.isOwnedRoom && typeof syncOwnedRoomProfileSnapshot === 'function') syncOwnedRoomProfileSnapshot(live);
+      persistPartyRoom(live);
+      toast('✓ Room DP updated');
+      m.close();
+      openVrBackgroundShopModal(live);
+      return;
+    }
+
     const buyBtn = e.target.closest('[data-buy-vrbg]');
     if (buyBtn && buyBtn.dataset.buyVrbg) {
       const bgId = buyBtn.dataset.buyVrbg;
@@ -403,7 +228,7 @@ function openVrBackgroundShopModal(rm) {
         syncOwnedRoomProfileSnapshot(live);
       }
       persistPartyRoom(live);
-      toast(`🎨 Wallpaper applied: ${(PARTY_BG_META[bgId] && PARTY_BG_META[bgId].name) || bgId}`);
+      toast(`🎨 Background applied: ${(PARTY_BG_META[bgId] && PARTY_BG_META[bgId].name) || bgId}`);
       m.close();
     }
   });
@@ -8982,16 +8807,17 @@ function openPartyAdvancedPanel(rm, initialTab) {
           </div>
           <div class="crm-two-col" style="margin-top:8px">
             <div>
-              <label for="advpEditCover">Room Cover</label>
+              <label for="advpEditCover">Room DP</label>
               <select id="advpEditCover" ${amAdmin ? '' : 'disabled'}>
                 ${Object.entries(PARTY_COVERS).map(([cid, cv]) => `<option value="${cid}" ${live.cover === cid ? 'selected' : ''}>${cv.glyph} ${cv.name}</option>`).join('')}
               </select>
             </div>
             <div>
-              <label for="advpEditBg">Background Theme</label>
+              <label for="advpEditBg">Background &amp; Wallpaper</label>
               <select id="advpEditBg" ${amAdmin ? '' : 'disabled'}>
                 ${Object.values(PARTY_BG_META).map(b => `<option value="${b.id}" ${live.background === b.id ? 'selected' : ''}>${b.name}</option>`).join('')}
               </select>
+              <button type="button" class="btn sm gold full" id="advpOpenBgShopBtn" style="margin-top:6px">👑 Coin Wallpaper Shop</button>
             </div>
           </div>
           <label for="advpEditPass" style="margin-top:8px">Room Password (Optional · Leave empty for Open Room)</label>
@@ -9215,6 +9041,12 @@ function openPartyAdvancedPanel(rm, initialTab) {
       return;
     }
 
+    if (e.target.closest('#advpOpenBgShopBtn')) {
+      m.close();
+      openVrBackgroundShopModal(live);
+      return;
+    }
+
     if (e.target.closest('#advpSaveEditBtn')) {
       if (!assertRoomPerm(live, 'edit_settings')) return;
       const nextTitle = ($('#advpEditTitle', m)?.value || '').trim().slice(0, 36);
@@ -9327,52 +9159,7 @@ function bindPartyRootDelegation(root) {
     } else if (act === 'minimize') {
       minimizePartyRoom();
     } else if (act === 'open-room-info') {
-      if (canModerateRoom(rm)) {
-        const coverKeys = Object.keys(PARTY_COVERS);
-        const curCov = rm.cover || 'cover_tensura';
-        const dm = modal('🖼️ Room Profile & DP', `
-          <div class="vr-dp-picker">
-            <div class="vr-dp-cur">
-              <span class="vr-dp-big" style="background:${(PARTY_COVERS[curCov] || PARTY_COVERS.cover_tensura).bg}">${(PARTY_COVERS[curCov] || PARTY_COVERS.cover_tensura).glyph}</span>
-              <div>
-                <b>${esc(rm.title)}</b>
-                <small>Tap any DP badge below to change Room DP</small>
-              </div>
-            </div>
-            <div class="vr-dp-grid">
-              ${coverKeys.map(ck => {
-                const cv = PARTY_COVERS[ck];
-                return `<button type="button" class="vr-dp-btn ${ck === curCov ? 'on' : ''}" data-pick-room-dp="${esc(ck)}" style="background:${cv.bg}">
-                  <span>${cv.glyph}</span>
-                  <small>${esc(cv.name)}</small>
-                </button>`;
-              }).join('')}
-            </div>
-            <div class="row" style="gap:8px;margin-top:12px">
-              <button type="button" class="btn gold" style="flex:1" id="vrOpenBgShopFromDp">👑 Wallpaper &amp; Shop</button>
-              <button type="button" class="btn ghost" style="flex:1" id="vrOpenInfoFromDp">Room Info</button>
-            </div>
-          </div>
-        `);
-        dm.querySelectorAll('[data-pick-room-dp]').forEach(b => {
-          b.onclick = () => {
-            rm.cover = b.dataset.pickRoomDp;
-            rm.updatedAt = Date.now();
-            if (rm.isOwnedRoom && typeof syncOwnedRoomProfileSnapshot === 'function') syncOwnedRoomProfileSnapshot(rm);
-            persistPartyRoom(rm);
-            toast('✓ Room DP updated');
-            dm.close();
-          };
-        });
-        if ($('#vrOpenBgShopFromDp', dm)) {
-          $('#vrOpenBgShopFromDp', dm).onclick = () => { dm.close(); openVrBackgroundShopModal(rm); };
-        }
-        if ($('#vrOpenInfoFromDp', dm)) {
-          $('#vrOpenInfoFromDp', dm).onclick = () => { dm.close(); if (extras) extras.openPartyRoomInfoModal(rm, 'overview'); };
-        }
-      } else if (extras) {
-        extras.openPartyRoomInfoModal(rm, 'overview');
-      }
+      if (extras) extras.openPartyRoomInfoModal(rm, 'overview');
     } else if (act === 'open-room-level') {
       if (extras) extras.openPartyRoomInfoModal(rm, 'perks');
     } else if (act === 'open-room-bg') {
