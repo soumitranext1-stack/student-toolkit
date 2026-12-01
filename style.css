@@ -25356,8 +25356,10 @@ body.st-viewer-lock{overflow:hidden !important}
   max-height: 32dvh;
 }
 
+
+
 /* =====================================================================
-   ROYAL WALLPAPERS, NANO-STYLE EMBLEM ART & VR BACKGROUND COIN SHOP
+   ROOM BACKGROUNDS, DP & COIN WALLPAPER SHOP
    ===================================================================== */
 #pfsRoyalBgLayer {
   position: absolute;
@@ -25367,18 +25369,17 @@ body.st-viewer-lock{overflow:hidden !important}
   overflow: hidden;
 }
 
-#partyFsRoot .pfs-bg-art {
+.vr-bg-ambient {
   position: absolute;
   inset: 0;
-  width: 100%;
-  height: 100%;
-  opacity: 0.72;
-  animation: royalBgFloat 8s ease-in-out infinite;
+  background: radial-gradient(circle at 50% 18%, var(--vr-bg-accent, rgba(251, 191, 36, .22)), transparent 65%);
+  opacity: 0.55;
+  animation: vrAmbientPulse 7s ease-in-out infinite;
 }
 
-@keyframes royalBgFloat {
-  0%, 100% { transform: scale(1) translateY(0); }
-  50% { transform: scale(1.03) translateY(-6px); }
+@keyframes vrAmbientPulse {
+  0%, 100% { opacity: 0.42; transform: scale(1); }
+  50% { opacity: 0.72; transform: scale(1.03); }
 }
 
 .vr-bg-shop {
@@ -25398,23 +25399,73 @@ body.st-viewer-lock{overflow:hidden !important}
   font-size: 12.5px;
 }
 
+.vr-bg-sec-label {
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--mu);
+}
+
+.vr-dp-strip {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.vr-dp-chip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: 10px;
+  background: var(--card2);
+  border: 1px solid var(--bd);
+  color: var(--tx);
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  min-width: 0;
+}
+
+.vr-dp-chip.on {
+  border-color: var(--gold);
+  box-shadow: 0 0 0 1.5px rgba(255, 211, 107, 0.4);
+}
+
+.vr-dp-chip-ico {
+  width: 22px;
+  height: 22px;
+  border-radius: 7px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  color: #fff;
+  flex-shrink: 0;
+}
+
+.vr-dp-chip span:last-child {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .vr-bg-shop-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 9px;
+  gap: 8px;
 }
 
 .vr-bg-tile {
-  position: relative;
-  border-radius: 14px;
+  border-radius: 13px;
   padding: 9px;
-  border: 1.5px solid rgba(255, 255, 255, 0.22);
-  overflow: hidden;
+  border: 1.5px solid rgba(255, 255, 255, 0.2);
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  gap: 8px;
-  min-height: 138px;
+  gap: 7px;
+  min-height: 98px;
   color: #fff;
 }
 
@@ -25423,25 +25474,10 @@ body.st-viewer-lock{overflow:hidden !important}
   box-shadow: 0 0 0 2px rgba(253, 224, 71, 0.35);
 }
 
-.vr-bg-tile-mini {
-  position: relative;
-  height: 54px;
-  border-radius: 10px;
-  overflow: hidden;
-  border: 1px solid rgba(255, 255, 255, 0.16);
-}
-
-.vr-bg-tile-mini .pfs-bg-art {
-  opacity: 0.95;
-  animation: none;
-}
-
 .vr-bg-tile-meta {
-  position: relative;
-  z-index: 2;
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 2px;
 }
 
 .vr-bg-tile-meta b {
@@ -25456,72 +25492,4 @@ body.st-viewer-lock{overflow:hidden !important}
   font-weight: 800;
   color: #fde047;
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85);
-}
-
-.vr-bg-tile-acts {
-  position: relative;
-  z-index: 2;
-}
-
-.vr-dp-picker {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.vr-dp-cur {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 10px;
-  border-radius: 12px;
-  background: var(--card2);
-  border: 1px solid var(--bd);
-}
-
-.vr-dp-big {
-  width: 48px;
-  height: 48px;
-  border-radius: 50%;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 22px;
-  color: #fff;
-  border: 2px solid #fde047;
-  flex-shrink: 0;
-}
-
-.vr-dp-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-}
-
-.vr-dp-btn {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 3px;
-  padding: 10px 6px;
-  border-radius: 12px;
-  border: 1.5px solid rgba(255, 255, 255, 0.25);
-  color: #fff;
-  cursor: pointer;
-}
-
-.vr-dp-btn.on {
-  border-color: #fde047;
-  box-shadow: 0 0 0 2px rgba(253, 224, 71, 0.45);
-}
-
-.vr-dp-btn span {
-  font-size: 20px;
-}
-
-.vr-dp-btn small {
-  font-size: 10px;
-  font-weight: 800;
-  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.7);
 }
