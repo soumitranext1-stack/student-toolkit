@@ -25036,17 +25036,24 @@ body.st-viewer-lock{overflow:hidden !important}
 
 
 /* =====================================================================
-   ULTRA-CLEAN & TRANSPARENT VR ROOM UI OVERRIDE
+   VR ROOM CLEAN, TRANSPARENT & COMPACT UI (STEP 1)
+   - Transparent room & stage with zero backdrop blur
+   - 8 seats with small DP-sized circular ring + '+' icon, zero extra text/badges
+   - Occupied seats show ONLY the user's name below (no OWNER/Online/CP/TOP/Mic/Seat# text)
+   - Video mode: compact 2-row seat layout so YouTube stage gets generous space
+   - Minimal top bar: ONLY 3-dot menu button + DP tap trigger (extra top/subbar buttons hidden)
+   - Mic reconnecting/wave noise hidden; extra mic controls tucked into menu
+   - Only #pfsChatFeed scrolls internally while upper stage/header/dock stay fixed
    ===================================================================== */
+
 #partyFsRoot,
 #partyFsRoot .pfs-shell,
-#partyFsRoot .pfs-main-scroll {
-  background-color: transparent !important;
-}
-
+#partyFsRoot .pfs-shell.pfs-v14,
+#partyFsRoot .pfs-main-scroll,
+#partyFsRoot .pfs-stage,
+#partyFsRoot .pfs-seat,
 #partyFsRoot .pfs-top-v14,
 #partyFsRoot .pfs-subbar,
-#partyFsRoot .pfs-stage,
 #partyFsRoot .pfs-rules-board,
 #partyFsRoot .pfs-chat-feed,
 #partyFsRoot .pfs-mic-bar,
@@ -25054,59 +25061,227 @@ body.st-viewer-lock{overflow:hidden !important}
 #partyFsRoot .pfs-react-dock,
 #partyFsRoot .pfs-cinema-bar,
 #partyFsRoot .pfs-video-card {
-  background: rgba(8, 12, 24, 0.14) !important;
+  background: transparent !important;
+  background-color: transparent !important;
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
-  border-color: rgba(255, 255, 255, 0.12) !important;
   box-shadow: none !important;
+}
+
+#partyFsRoot .pfs-bg-art {
+  opacity: 0.35;
+}
+
+/* Keep upper shell locked while ONLY chat feed scrolls */
+#partyFsRoot .pfs-shell.pfs-v14 {
+  height: 100dvh;
+  max-height: 100dvh;
+  overflow: hidden;
+  gap: 6px;
+}
+
+#partyFsRoot .pfs-main-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+#partyFsRoot .pfs-chat-feed {
+  flex: 1 1 auto;
+  min-height: 92px;
+  max-height: none;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  padding: 6px 8px;
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  border-radius: 12px;
+}
+
+/* Minimal Top Bar: keep ONLY 3-dot menu & DP button; hide extra clutter buttons */
+#partyFsRoot .pfs-top-v14 {
+  border: none !important;
+  padding: 4px 6px;
+}
+
+#partyFsRoot .pfs-hdr-left > .pfs-hdr-btn,
+#partyFsRoot .pfs-hdr-meta,
+#partyFsRoot .pfs-hdr-right > :not([data-pfs-act="open-room-menu"]) {
+  display: none !important;
+}
+
+#partyFsRoot .pfs-room-avatar {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 255, 255, 0.55);
+  background: rgba(255, 255, 255, 0.08) !important;
+}
+
+#partyFsRoot [data-pfs-act="open-room-menu"] {
+  display: inline-flex !important;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.32) !important;
+  background: rgba(255, 255, 255, 0.08) !important;
+  color: #fff;
+}
+
+/* Hide extra subbar, rules board, reaction strip, mic bar & extra dock buttons */
+#partyFsRoot .pfs-subbar,
+#partyFsRoot .pfs-rules-board,
+#partyFsRoot .pfs-react-dock,
+#partyFsRoot .pfs-mic-bar,
+#partyFsRoot .pfs-fx-layer,
+#partyFsRoot .pfs-rx-ticker,
+#partyFsRoot .pfs-micpass-bar,
+#partyFsRoot .pfs-voice-waves,
+#partyFsRoot .pfs-mic-dot,
+#partyFsRoot .pfs-owner-presence-dot,
+#partyFsRoot .pfs-quick-leave {
+  display: none !important;
+}
+
+/* Hide extra dock buttons except chat input & send/essential controls */
+#partyFsRoot .pfs-dock-v14 {
+  border: none !important;
+  padding: 4px 6px;
+  gap: 6px;
+}
+
+#partyFsRoot .pfs-dock-v14 > button:not(.pfs-dock-send):not([data-pfs-act="open-gifts"]) {
+  display: none !important;
+}
+
+/* 8 Seats: compact circular DP-sized rings with '+' icon, transparent & clean */
+#partyFsRoot .pfs-stage {
+  border: none !important;
+  padding: 4px 2px;
+  flex-shrink: 0;
+}
+
+#partyFsRoot .pfs-owner-solo,
+#partyFsRoot .pfs-owner-pair,
+#partyFsRoot .pfs-owner-duo {
+  margin-bottom: 6px;
+}
+
+#partyFsRoot .pfs-seats-4col,
+#partyFsRoot .pfs-seats-6col {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  gap: 6px 4px;
+  margin-top: 0;
 }
 
 #partyFsRoot .pfs-seat {
-  background: rgba(15, 23, 42, 0.14) !important;
-  border-color: rgba(255, 255, 255, 0.12) !important;
-  padding: 5px 3px !important;
+  border: none !important;
+  padding: 3px 2px !important;
   gap: 3px !important;
-  box-shadow: none !important;
+  align-items: center;
 }
 
+#partyFsRoot .pfs-seat-ring,
 #partyFsRoot .pfs-seat.empty .open-ring,
-#partyFsRoot .pfs-seat.empty .open-ring.pfs-frame-side-open {
-  background: rgba(255, 255, 255, 0.06) !important;
-  border-color: rgba(255, 255, 255, 0.32) !important;
+#partyFsRoot .pfs-seat.empty .open-ring.pfs-frame-side-open,
+#partyFsRoot .pfs-seat.locked .locked-ring {
+  width: 42px !important;
+  height: 42px !important;
+  min-width: 42px;
+  min-height: 42px;
+  border-radius: 50% !important;
+  border: 1.5px dashed rgba(255, 255, 255, 0.52) !important;
+  background: transparent !important;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 18px;
+  font-weight: 600;
+  color: #fff;
 }
 
-#partyFsRoot .pfs-chat-pill {
-  background: rgba(8, 12, 24, 0.24) !important;
-  border-color: rgba(255, 255, 255, 0.1) !important;
+#partyFsRoot .pfs-seat.occupied .pfs-seat-ring {
+  border-style: solid !important;
+  border-color: rgba(255, 255, 255, 0.45) !important;
 }
 
-#partyFsRoot .pfs-dock input,
-#partyFsRoot #pfsChatIn {
-  background: rgba(8, 12, 24, 0.28) !important;
-  border-color: rgba(255, 255, 255, 0.18) !important;
+#partyFsRoot .pfs-seat-ring .av-wrap,
+#partyFsRoot .pfs-seat-ring .av,
+#partyFsRoot .pfs-seat-ring .av-photo,
+#partyFsRoot .pfs-seat-ring .av-svg {
+  width: 100% !important;
+  height: 100% !important;
+  border-radius: 50% !important;
 }
 
-#partyFsRoot .pfs-hdr-btn,
-#partyFsRoot .pfs-count-btn,
-#partyFsRoot .pfs-music-pill,
-#partyFsRoot .pfs-mode-chip,
-#partyFsRoot .pfs-turn-chip,
-#partyFsRoot .pfs-pass-chip,
-#partyFsRoot .pfs-react-btn,
-#partyFsRoot .pfs-dock-ico,
-#partyFsRoot .pfs-mic-chip {
-  background: rgba(8, 12, 24, 0.26) !important;
-  border-color: rgba(255, 255, 255, 0.16) !important;
-  box-shadow: none !important;
+/* Strictly hide all extra text/badges/frames on seats; show ONLY name when seated */
+#partyFsRoot .pfs-seat-meta,
+#partyFsRoot .pfs-seat-role,
+#partyFsRoot .pfs-podium-tag,
+#partyFsRoot .pfs-ornate-frame,
+#partyFsRoot .pfs-seat-rx,
+#partyFsRoot .pfs-charm-mini,
+#partyFsRoot .pfs-owner-tag,
+#partyFsRoot .pfs-owner-status,
+#partyFsRoot .pfs-role-chip,
+#partyFsRoot .pfs-seat .tags,
+#partyFsRoot .pfs-seat .p-tag,
+#partyFsRoot .pfs-seat .tg {
+  display: none !important;
 }
 
-#partyFsRoot .pfs-dock-ico.live,
-#partyFsRoot .pfs-mic-bar.state-live {
-  background: rgba(16, 185, 129, 0.24) !important;
-  border-color: rgba(52, 211, 153, 0.45) !important;
+#partyFsRoot .pfs-seat.empty .pfs-seat-name {
+  display: none !important;
 }
 
-#partyFsRoot .pfs-dock-ico.gift {
-  background: rgba(245, 158, 11, 0.35) !important;
-  border-color: rgba(253, 224, 71, 0.55) !important;
+#partyFsRoot .pfs-seat.occupied .pfs-seat-name,
+#partyFsRoot .pfs-seat:not(.empty) .pfs-seat-name {
+  display: block !important;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #fff;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.75);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Video Mode: compact 2-line seat layout so YouTube stage gets plenty of space */
+#partyFsRoot.pfs-mode-video .pfs-owner-solo,
+#partyFsRoot.pfs-mode-video .pfs-owner-pair,
+#partyFsRoot.pfs-mode-video .pfs-owner-duo {
+  margin-bottom: 4px;
+}
+
+#partyFsRoot.pfs-mode-video .pfs-seats-4col,
+#partyFsRoot.pfs-mode-video .pfs-seats-6col {
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  gap: 3px 4px;
+}
+
+#partyFsRoot.pfs-mode-video .pfs-seat-ring,
+#partyFsRoot.pfs-mode-video .pfs-seat.empty .open-ring,
+#partyFsRoot.pfs-mode-video .pfs-seat.empty .open-ring.pfs-frame-side-open {
+  width: 32px !important;
+  height: 32px !important;
+  min-width: 32px;
+  min-height: 32px;
+  font-size: 15px;
+}
+
+#partyFsRoot.pfs-mode-video .pfs-seat-name {
+  font-size: 9.5px;
+}
+
+#partyFsRoot.pfs-mode-video .pfs-video-stage-wrap {
+  max-width: 100%;
+}
+
+#partyFsRoot.pfs-mode-video .pfs-yt-frame {
+  max-height: 34dvh;
 }
