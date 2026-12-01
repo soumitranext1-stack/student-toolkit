@@ -1,6 +1,6 @@
 "use strict";
 /* =====================================================================
-   PARTY ROOM EXTRAS — UI CONTROLLERS & MODALS (v44)
+   PARTY ROOM EXTRAS — UI CONTROLLERS & MODALS (v45)
    · Room Mode & Room Function Drawer (with Mode Switch Confirmation)
    · Dedicated In-Room Audio Stage Bar (+ Add song, Queue, Volume)
    · Seat Tap Action Sheet (Sit, Close Seat, Mute, Invite, Cancel)
@@ -16,6 +16,10 @@
     return global.PartyRoomExtrasRules || null;
   }
 
+  function PMSR() {
+    return global.PartyModeStagesRules || null;
+  }
+
   function fmtMmSs(totalSec) {
     const s = Math.max(0, Math.floor(Number(totalSec || 0)));
     const m = Math.floor(s / 60);
@@ -28,6 +32,44 @@
     if (d < 60) return 'Just now';
     if (d < 3600) return `${Math.floor(d / 60)}m ago`;
     return `${Math.floor(d / 3600)}h ago`;
+  }
+
+  function getCustomBgUrlValue(rm) {
+    if (!rm || typeof rm !== 'object') return '';
+    const pmsr = PMSR();
+    const raw = rm.customBackgroundUrl || rm.customBgUrl || '';
+    if (pmsr && typeof pmsr.sanitizeCustomBackgroundUrl === 'function') {
+      return pmsr.sanitizeCustomBackgroundUrl(raw);
+    }
+    return String(raw || '').trim();
+  }
+
+  function setCustomBgUrlValue(rm, urlVal) {
+    if (!rm || typeof rm !== 'object') return '';
+    const pmsr = PMSR();
+    const clean = pmsr && typeof pmsr.sanitizeCustomBackgroundUrl === 'function'
+      ? pmsr.sanitizeCustomBackgroundUrl(urlVal)
+      : String(urlVal || '').trim();
+    rm.customBackgroundUrl = clean;
+    rm.customBgUrl = clean;
+    return clean;
+  }
+
+  function applyCustomBgSafely(live, rawUrl) {
+    const clean = setCustomBgUrlValue(live, rawUrl);
+    if (!clean) {
+      toast('Valid HTTPS image URL ya upload ki gayi image chahiye');
+      return false;
+    }
+    live.background = 'custom';
+    if (typeof applyRoomBackgroundInPlace === 'function') {
+      applyRoomBackgroundInPlace(live, 'custom', clean);
+    }
+    if (live.isOwnedRoom && typeof syncOwnedRoomProfileSnapshot === 'function') {
+      syncOwnedRoomProfileSnapshot(live);
+    }
+    persistPartyRoom(live);
+    return true;
   }
 
   /* ===== Daily Task Local State & Stay Timer ===== */
@@ -122,8 +164,6 @@
   /* ===== 1. Dedicated In-Room Audio Stage Bar ===== */
   function renderRoomAudioStageBar(rm) {
     if (!rm) return '';
-    // In Video Mode (empty or playing video), the Video Card owns the single Add Song / Media controls.
-    // Only show the audio mini-bar in Video Mode if the user explicitly switched to Audio playback mode.
     if (rm.mode === 'video' && rm.mediaPlayMode !== 'audio') return '';
 
     const queue = typeof getRoomPlaylist === 'function' ? getRoomPlaylist(rm) : (Array.isArray(rm.queue) ? rm.queue : []);
@@ -231,7 +271,7 @@
       const prevMode = rm.mode || 'normal';
       const prevName = PARTY_MODES_META[prevMode]?.name || prevMode;
       const actor = (typeof me !== 'undefined' && me && me.name) || 'Admin';
-      const modeRules = window.PartyModeStagesRules || null;
+      const modeRules = PMSR();
       const plan = modeRules ? modeRules.buildModeSwitchCleanupPlan(prevMode, targetModeId, actor) : null;
 
       if (window.PartyModeStages && typeof window.PartyModeStages.onModeWillChange === 'function') {
@@ -290,8 +330,9 @@
     `);
 
     function applyVol(v) {
+      const cur = partyRooms.find(r => r && r.id === rm.id) || rm;
       const clamped = Math.max(0, Math.min(100, Math.round(Number(v))));
-      rm.volume = clamped;
+      cur.volume = clamped;
       const lbl = $('#rvolVal', vm);
       const rng = $('#rvolRange', vm);
       if (lbl) lbl.textContent = `${clamped}%`;
@@ -302,7 +343,7 @@
       if (typeof PartyVideoSync !== 'undefined' && typeof PartyVideoSync.setVolume === 'function') {
         PartyVideoSync.setVolume(clamped);
       }
-      persistPartyRoom(rm);
+      persistPartyRoom(cur, { silentRender: true });
     }
 
     const rng = $('#rvolRange', vm);
@@ -483,7 +524,7 @@
       ? (ownerInfo && !ownerInfo.online ? 'Room Owner · Offline' : 'Owner Stage · Mic #1')
       : (idx === 9
         ? '⭐ Owner Side Seat · Co-Host Mic'
-        : (idx === 1 && rm.partnerSeat ? '💞 Partner Seat · Mic #2' : (idx < 4 ? `Seat ${idx} · Mic #${idx + 1}` : `Seat ${idx} · Listener`)));
+        : (idx === 1 && rm.partnerSeat ? '💞 Partner Seat · Mic #2' : (idx <= 8 ? `Seat ${idx} · Mic #${idx + 1}` : `Seat ${idx}`)));
 
     const headProfileUid = (s && s.uid) || (resolvedHead && resolvedHead.uid) || '';
     const emptySeatTitle = idx === 9 ? 'Owner Side Seat' : `Seat ${idx}`;
@@ -531,7 +572,6 @@
 
       const cur = partyRooms.find(r => r && r.id === rm.id) || rm;
       if (actId === 'sit') {
-        // If admin sits on a locked seat, auto-unlock it cleanly
         if (Array.isArray(cur.lockedSeats) && cur.lockedSeats.includes(idx) && canModerateRoom(cur)) {
           cur.lockedSeats = cur.lockedSeats.filter(n => n !== idx);
         }
@@ -546,7 +586,6 @@
         const willLock = !set.has(idx);
         if (willLock) {
           set.add(idx);
-          // Clear occupant if closing seat
           if (cur.seats && cur.seats[String(idx)]) delete cur.seats[String(idx)];
         } else {
           set.delete(idx);
@@ -585,7 +624,7 @@
         occ.muted = nextMuted;
         const canSpeakHere = typeof isMicSeatIndex === 'function'
           ? isMicSeatIndex(idx, cur)
-          : ((idx >= 0 && idx < 4) || (idx === 9 && Boolean(cur.ownerSideSeat)));
+          : ((idx >= 0 && idx <= 8) || (idx === 9 && Boolean(cur.ownerSideSeat)));
         occ.speaking = !nextMuted && canSpeakHere;
         if (occ.uid === uid && !nextMuted && typeof PartyWebRtcMesh !== 'undefined' && typeof PartyWebRtcMesh.syncMicPeers === 'function') {
           PartyWebRtcMesh.syncMicPeers(cur);
@@ -936,9 +975,11 @@
           ? prr.ROOM_BACKGROUNDS
           : Object.values(PARTY_BG_META || {});
         const activeBgId = live.background || 'club';
-        const customGate = prr && typeof prr.canSelectRoomBackground === 'function'
-          ? prr.canSelectRoomBackground(live, 'custom')
-          : { allowed: true, minLevel: 5 };
+        const customUrl = getCustomBgUrlValue(live);
+        const pmsr = PMSR();
+        const customAllowed = pmsr && typeof pmsr.canUseCustomBackground === 'function'
+          ? pmsr.canUseCustomBackground(live)
+          : (prr && typeof prr.canSelectRoomBackground === 'function' ? prr.canSelectRoomBackground(live, 'custom').allowed : (lvSum.level >= 5 || live.isOwnedRoom));
 
         body.innerHTML = `
           <div class="rlv-bg-view" data-testid="vr-backgrounds-tab">
@@ -975,16 +1016,19 @@
 
             <div class="rlv-bg-grid" data-testid="rlv-bg-grid">
               ${bgList.map(bg => {
-                const gate = prr && typeof prr.canSelectRoomBackground === 'function'
-                  ? prr.canSelectRoomBackground(live, bg.id)
-                  : { allowed: true, minLevel: bg.minLevel || 1 };
+                const isCustomCard = bg.id === 'custom';
+                const allowed = isCustomCard
+                  ? customAllowed
+                  : (prr && typeof prr.canSelectRoomBackground === 'function'
+                      ? prr.canSelectRoomBackground(live, bg.id).allowed
+                      : (lvSum.level >= (bg.minLevel || 1) || live.isOwnedRoom));
                 const isSel = activeBgId === bg.id;
-                const previewBg = bg.id === 'custom' && live.customBackgroundUrl
-                  ? `linear-gradient(180deg, rgba(7,11,20,.5), rgba(7,10,18,.78)), url("${esc(live.customBackgroundUrl)}") center / cover no-repeat`
+                const previewBg = isCustomCard && customUrl
+                  ? `linear-gradient(180deg, rgba(7,11,20,.5), rgba(7,10,18,.78)), url("${esc(customUrl)}") center / cover no-repeat`
                   : (activeThemeId === 'light' && bg.lightCss ? bg.lightCss : bg.css);
-                return `<button type="button" class="rlv-bg-card ${isSel ? 'selected' : ''} ${gate.allowed ? '' : 'locked'}" data-rlv-bg="${esc(bg.id)}" data-testid="rlv-bg-${esc(bg.id)}" ${!amAdmin ? 'disabled' : ''}>
+                return `<button type="button" class="rlv-bg-card ${isSel ? 'selected' : ''} ${allowed ? '' : 'locked'}" data-rlv-bg="${esc(bg.id)}" data-testid="rlv-bg-${esc(bg.id)}" ${!amAdmin ? 'disabled' : ''}>
                   <div class="rlv-bg-swatch" style="background:${previewBg}">
-                    <span class="rlv-bg-lv tabular-nums">${gate.allowed ? (isSel ? 'Active' : `Lv.${bg.minLevel || 1}`) : `🔒 Lv.${bg.minLevel || 1}`}</span>
+                    <span class="rlv-bg-lv tabular-nums">${allowed ? (isSel ? 'Active' : `Lv.${bg.minLevel || 1}`) : `🔒 Lv.${bg.minLevel || 5}`}</span>
                   </div>
                   <div class="rlv-bg-meta">
                     <b>${esc(bg.name)}</b>
@@ -997,16 +1041,16 @@
             <div class="rlv-custom-box" data-testid="rlv-custom-bg-box">
               <div class="rlv-custom-head">
                 <b>Custom background</b>
-                <small class="tabular-nums">${customGate.allowed ? 'Unlocked' : `Unlocks at Lv.${customGate.minLevel} or Owned Room`}</small>
+                <small class="tabular-nums">${customAllowed ? (customUrl ? 'Saved & Active' : 'Unlocked (Lv.5+)') : 'Unlocks at Lv.5 or Owned Room'}</small>
               </div>
               <div class="rlv-custom-row">
-                <input id="rlvCustomUrlIn" type="url" placeholder="Paste https:// image URL..." value="${esc(live.customBackgroundUrl || '')}" ${amAdmin && customGate.allowed ? '' : 'disabled'} data-testid="rlv-custom-url-input">
-                <button type="button" class="btn sm gold" id="rlvApplyCustomBtn" ${amAdmin && customGate.allowed ? '' : 'disabled'} data-testid="rlv-apply-custom-btn">Apply</button>
+                <input id="rlvCustomUrlIn" type="url" placeholder="Paste https:// image URL..." value="${esc(customUrl)}" ${amAdmin && customAllowed ? '' : 'disabled'} data-testid="rlv-custom-url-input">
+                <button type="button" class="btn sm gold" id="rlvApplyCustomBtn" ${amAdmin && customAllowed ? '' : 'disabled'} data-testid="rlv-apply-custom-btn">Apply</button>
               </div>
               <div class="rlv-custom-upload">
-                <label class="btn sm ghost ${amAdmin && customGate.allowed ? '' : 'disabled'}" for="rlvCustomFileIn">Upload Image</label>
-                <input id="rlvCustomFileIn" type="file" accept="image/*" hidden ${amAdmin && customGate.allowed ? '' : 'disabled'}>
-                <small>Auto-compressed locally for zero-lag loading</small>
+                <label class="btn sm ghost ${amAdmin && customAllowed ? '' : 'disabled'}" for="rlvCustomFileIn">Upload Image</label>
+                <input id="rlvCustomFileIn" type="file" accept="image/*" hidden ${amAdmin && customAllowed ? '' : 'disabled'}>
+                ${customUrl && amAdmin ? '<button type="button" class="btn sm ghost" id="rlvClearCustomBtn">Reset</button>' : '<small>Auto-compressed &amp; saved in room</small>'}
               </div>
             </div>
           </div>
@@ -1069,15 +1113,15 @@
         const bgId = bgBtn.dataset.rlvBg;
         if (bgId === 'custom') {
           const urlIn = $('#rlvCustomUrlIn', m);
-          const customVal = (urlIn && urlIn.value.trim()) || cur.customBackgroundUrl || '';
-          const res = typeof applyRoomBackgroundInPlace === 'function'
-            ? applyRoomBackgroundInPlace(cur, 'custom', customVal)
-            : { ok: false };
-          if (res && res.ok) {
-            $$('[data-rlv-bg]', m).forEach(b => b.classList.toggle('selected', b.dataset.rlvBg === 'custom'));
-            const pill = $('[data-testid="rlv-active-bg-name"]', m);
-            if (pill) pill.textContent = 'Custom background';
+          const customVal = (urlIn && urlIn.value.trim()) || getCustomBgUrlValue(cur);
+          if (!customVal) {
+            if (urlIn) urlIn.focus();
+            toast('Pehle custom image upload karein ya URL daalein');
+            return;
+          }
+          if (applyCustomBgSafely(cur, customVal)) {
             toast('Custom background applied');
+            renderTab();
           }
           return;
         }
@@ -1104,13 +1148,26 @@
       if (e.target.closest('#rlvApplyCustomBtn')) {
         const cur = getLive();
         const urlVal = ($('#rlvCustomUrlIn', m)?.value || '').trim();
-        const res = typeof applyRoomBackgroundInPlace === 'function'
-          ? applyRoomBackgroundInPlace(cur, 'custom', urlVal)
-          : { ok: false };
-        if (res && res.ok) {
+        if (applyCustomBgSafely(cur, urlVal)) {
           toast('Custom background applied');
           renderTab();
         }
+        return;
+      }
+
+      if (e.target.closest('#rlvClearCustomBtn')) {
+        const cur = getLive();
+        setCustomBgUrlValue(cur, '');
+        cur.background = 'club';
+        if (typeof applyRoomBackgroundInPlace === 'function') {
+          applyRoomBackgroundInPlace(cur, 'club', '');
+        }
+        if (cur.isOwnedRoom && typeof syncOwnedRoomProfileSnapshot === 'function') {
+          syncOwnedRoomProfileSnapshot(cur);
+        }
+        persistPartyRoom(cur);
+        toast('Custom background reset');
+        renderTab();
         return;
       }
 
@@ -1164,15 +1221,14 @@
       const cur = getLive();
       try {
         const dataUrl = await compressCustomBgImageFile(fileIn.files[0]);
-        const res = typeof applyRoomBackgroundInPlace === 'function'
-          ? applyRoomBackgroundInPlace(cur, 'custom', dataUrl)
-          : { ok: false };
-        if (res && res.ok) {
-          toast('Custom background uploaded');
+        if (applyCustomBgSafely(cur, dataUrl)) {
+          toast('Custom background uploaded & saved');
           renderTab();
         }
       } catch (err) {
         toast((err && err.message) || 'Could not load image');
+      } finally {
+        fileIn.value = '';
       }
     });
 
@@ -1395,6 +1451,7 @@
       const cur = partyRooms.find(r => r && r.id === rm.id) || rm;
       const prevBg = cur.background;
       const prevMode = cur.mode;
+      const existingCustomUrl = getCustomBgUrlValue(cur);
       cur.roomTheme = pickedTheme || cur.roomTheme || 'default';
       if (typeof applyRoomThemeInPlace === 'function') {
         applyRoomThemeInPlace(cur, cur.roomTheme, { persistRoom: false });
@@ -1412,8 +1469,11 @@
       cur.announcement = ($('#rsetAnnounce', m)?.value || '').trim().slice(0, 160) || cur.announcement;
       cur.cover = $('#rsetCover', m)?.value || cur.cover;
       const pickedBg = $('#rsetBg', m)?.value || cur.background;
+      if (pickedBg === 'custom' && existingCustomUrl) {
+        setCustomBgUrlValue(cur, existingCustomUrl);
+      }
       if (pickedBg !== prevBg && typeof applyRoomBackgroundInPlace === 'function') {
-        const bgRes = applyRoomBackgroundInPlace(cur, pickedBg);
+        const bgRes = applyRoomBackgroundInPlace(cur, pickedBg, pickedBg === 'custom' ? existingCustomUrl : undefined);
         if (!bgRes || !bgRes.ok) cur.background = prevBg;
       } else {
         cur.background = pickedBg;
@@ -1980,7 +2040,6 @@
       if (!roster.some(p => p.uid === uid)) {
         roster.unshift({ uid, name: (typeof me !== 'undefined' && me?.name) || 'You', avatar: (typeof me !== 'undefined' && me?.avatar) || 'av_b1' });
       }
-      // Ensure at least 4 contenders for an exciting room tournament even when testing solo
       const fillers = [
         { uid: 'wtw_g1', name: 'Riya', avatar: 'av_g2' },
         { uid: 'wtw_g2', name: 'Kabir', avatar: 'av_b2' },
@@ -2082,7 +2141,6 @@
         if (!created.ok) return toast(created.error);
         if (typeof addReward === 'function') addReward(-created.game.entry.cost, 0, null, true);
         activeGame = created.game;
-        // Run Round 1 right away for instant action
         const r1 = rules.advanceWtwRound(activeGame);
         if (r1.ok) activeGame = r1.game;
         if (activeGame.status === 'finished') awardWtwWinner(rm, activeGame);
