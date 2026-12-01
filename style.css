@@ -25035,18 +25035,23 @@ body.st-viewer-lock{overflow:hidden !important}
 
 
 
+
 /* =====================================================================
-   VR ROOM CLEAN, TRANSPARENT & COMPACT UI (STEP 1)
-   - Transparent room & stage with zero backdrop blur
-   - 8 seats with small DP-sized circular ring + '+' icon, zero extra text/badges
-   - Occupied seats show ONLY the user's name below (no OWNER/Online/CP/TOP/Mic/Seat# text)
-   - Video mode: compact 2-row seat layout so YouTube stage gets generous space
-   - Minimal top bar: ONLY 3-dot menu button + DP tap trigger (extra top/subbar buttons hidden)
-   - Mic reconnecting/wave noise hidden; extra mic controls tucked into menu
-   - Only #pfsChatFeed scrolls internally while upper stage/header/dock stay fixed
+   VR ROOM CLEAN, TRANSPARENT & COMPACT UI (FIXED OVERLAY + NO CP/TOP + DOCK BTNS)
    ===================================================================== */
 
-#partyFsRoot,
+/* Keep #partyFsRoot opaque over underlying Home/Arena page so Home never bleeds through,
+   while keeping room background art & inner panels transparent/clean */
+#partyFsRoot {
+  background: var(--bg) !important;
+  background-color: var(--bg) !important;
+}
+
+#partyFsRoot .pfs-bg-art {
+  opacity: 1 !important;
+  z-index: 0;
+}
+
 #partyFsRoot .pfs-shell,
 #partyFsRoot .pfs-shell.pfs-v14,
 #partyFsRoot .pfs-main-scroll,
@@ -25066,10 +25071,6 @@ body.st-viewer-lock{overflow:hidden !important}
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
   box-shadow: none !important;
-}
-
-#partyFsRoot .pfs-bg-art {
-  opacity: 0.35;
 }
 
 /* Keep upper shell locked while ONLY chat feed scrolls */
@@ -25131,7 +25132,7 @@ body.st-viewer-lock{overflow:hidden !important}
   color: #fff;
 }
 
-/* Hide extra subbar, rules board, reaction strip, mic bar & extra dock buttons */
+/* Hide extra subbar, rules board, reaction strip, mic bar & extra noise */
 #partyFsRoot .pfs-subbar,
 #partyFsRoot .pfs-rules-board,
 #partyFsRoot .pfs-react-dock,
@@ -25146,15 +25147,36 @@ body.st-viewer-lock{overflow:hidden !important}
   display: none !important;
 }
 
-/* Hide extra dock buttons except chat input & send/essential controls */
+/* Hide CP, [TOP], Bestie, and user badge tags inside VR room */
+#partyFsRoot .pfs-user-badges,
+#partyFsRoot .pfs-ubadge,
+#partyFsRoot .pfs-chat-rel-tag,
+#partyFsRoot .lb-badge,
+#partyFsRoot .p-tag,
+#partyFsRoot .tg {
+  display: none !important;
+}
+
+/* Bottom dock: keep chat input, send, emoji, gift, and chest/box buttons */
 #partyFsRoot .pfs-dock-v14 {
   border: none !important;
   padding: 4px 6px;
-  gap: 6px;
+  gap: 5px;
 }
 
-#partyFsRoot .pfs-dock-v14 > button:not(.pfs-dock-send):not([data-pfs-act="open-gifts"]) {
+#partyFsRoot .pfs-dock-v14 > button:not(.pfs-dock-send):not([data-pfs-act="toggle-emoji-dock"]):not([data-pfs-act="open-gift"]):not([data-pfs-act="open-daily-tasks"]) {
   display: none !important;
+}
+
+#partyFsRoot .pfs-dock-v14 .pfs-dock-ico {
+  display: inline-flex !important;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.24) !important;
+  background: rgba(15, 23, 42, 0.28) !important;
+  color: #fff;
+  font-size: 15px;
 }
 
 /* 8 Seats: compact circular DP-sized rings with '+' icon, transparent & clean */
