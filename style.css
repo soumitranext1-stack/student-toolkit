@@ -25493,3 +25493,133 @@ body.st-viewer-lock{overflow:hidden !important}
   color: #fde047;
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85);
 }
+
+.vr-crimson-butterflies-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.vr-bfly {
+  position: absolute;
+  color: #fda4af;
+  text-shadow: 0 0 12px rgba(244, 63, 94, 0.85);
+  animation: vrBflyDrift 6.5s ease-in-out infinite;
+  opacity: 0.72;
+}
+
+.vr-bfly.b1 { top: 14%; left: 16%; font-size: 20px; animation-delay: 0s; }
+.vr-bfly.b2 { top: 28%; right: 18%; font-size: 16px; animation-delay: 1.4s; }
+.vr-bfly.b3 { top: 58%; left: 22%; font-size: 18px; animation-delay: 2.6s; }
+.vr-bfly.b4 { top: 20%; left: 58%; font-size: 12px; color: #fecdd3; animation-delay: 0.8s; }
+.vr-bfly.b5 { top: 66%; right: 24%; font-size: 13px; color: #fecdd3; animation-delay: 2.1s; }
+
+@keyframes vrBflyDrift {
+  0%, 100% { transform: translate3d(0, 0, 0) rotate(-6deg); opacity: 0.55; }
+  50% { transform: translate3d(8px, -12px, 0) rotate(8deg); opacity: 0.9; }
+}
+
+/* ===== 7-Day Anime Room Wallpapers & Shop Cards ===== */
+.vr-bg-ambient {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(circle at 50% 24%, var(--vr-bg-accent, rgba(251, 191, 36, 0.25)), transparent 70%);
+  opacity: 0.75;
+}
+
+.vr-crimson-butterflies-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.vr-bfly {
+  position: absolute;
+  color: #fda4af;
+  text-shadow: 0 0 12px rgba(244, 63, 94, 0.85);
+  animation: vrBflyDrift 6.5s ease-in-out infinite;
+  opacity: 0.72;
+}
+
+.vr-bfly.b1 { top: 14%; left: 16%; font-size: 20px; animation-delay: 0s; }
+.vr-bfly.b2 { top: 28%; right: 18%; font-size: 16px; animation-delay: 1.4s; }
+.vr-bfly.b3 { top: 58%; left: 22%; font-size: 18px; animation-delay: 2.6s; }
+.vr-bfly.b4 { top: 20%; left: 58%; font-size: 12px; color: #fecdd3; animation-delay: 0.8s; }
+.vr-bfly.b5 { top: 66%; right: 24%; font-size: 13px; color: #fecdd3; animation-delay: 2.1s; }
+
+@keyframes vrBflyDrift {
+  0%, 100% { transform: translate3d(0, 0, 0) rotate(-6deg); opacity: 0.55; }
+  50% { transform: translate3d(8px, -12px, 0) rotate(8deg); opacity: 0.9; }
+}
+
+.vr-gojo-void-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.vr-void-ring {
+  width: 240px;
+  height: 240px;
+  border-radius: 50%;
+  border: 2px solid rgba(165, 180, 252, 0.36);
+  box-shadow: 0 0 36px rgba(99, 102, 241, 0.32), inset 0 0 28px rgba(56, 189, 248, 0.22);
+  animation: vrVoidSpin 11s linear infinite;
+}
+
+.vr-void-spark {
+  position: absolute;
+  color: #c7d2fe;
+  text-shadow: 0 0 12px rgba(129, 140, 248, 0.9);
+  animation: vrVoidPulse 3.6s ease-in-out infinite;
+}
+
+.vr-void-spark.s1 { top: 18%; left: 20%; font-size: 15px; animation-delay: 0s; }
+.vr-void-spark.s2 { top: 26%; right: 20%; font-size: 13px; animation-delay: 0.9s; }
+.vr-void-spark.s3 { bottom: 24%; left: 24%; font-size: 14px; animation-delay: 1.8s; }
+.vr-void-spark.s4 { bottom: 30%; right: 22%; font-size: 12px; animation-delay: 2.7s; }
+
+@keyframes vrVoidSpin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes vrVoidPulse {
+  0%, 100% { transform: scale(0.85); opacity: 0.45; }
+  50% { transform: scale(1.2); opacity: 0.95; }
+}
+
+.vr-blade-flame-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.vr-flame-aura {
+  width: 220px;
+  height: 220px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(251, 191, 36, 0.24), rgba(239, 68, 68, 0.14) 55%, transparent 75%);
+  animation: vrVoidPulse 3.2s ease-in-out infinite;
+}
+
+.vr-flame-ember {
+  position: absolute;
+  text-shadow: 0 0 12px rgba(251, 146, 60, 0.85);
+  animation: vrVoidPulse 3.4s ease-in-out infinite;
+}
+
+.vr-flame-ember.e1 { top: 16%; left: 22%; font-size: 16px; animation-delay: 0s; }
+.vr-flame-ember.e2 { top: 24%; right: 18%; font-size: 15px; animation-delay: 0.8s; }
+.vr-flame-ember.e3 { bottom: 22%; left: 20%; font-size: 16px; animation-delay: 1.6s; }
+.vr-flame-ember.e4 { bottom: 28%; right: 22%; font-size: 14px; color: #fde68a; animation-delay: 2.4s; }
