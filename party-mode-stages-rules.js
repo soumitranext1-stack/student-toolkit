@@ -8,6 +8,7 @@
   'use strict';
 
   const VALID_MODES = ['normal', 'acquaint', 'auction', 'video', 'games'];
+  const CUSTOM_BG_MIN_LEVEL = 5;
 
   const ACQUAINT_ACTIONS = [
     { id: 'interact', label: 'Interact', icon: '💬', desc: 'Ice-breaker prompt for seated guests' },
@@ -49,6 +50,50 @@
     { id: 'junior', label: 'Junior', fee: 50, badge: '50 🪙' },
     { id: 'medium', label: 'Medium', fee: 200, badge: '200 🪙' }
   ];
+
+  function sanitizeCustomBackgroundUrl(rawUrl) {
+    const s = String(rawUrl == null ? '' : rawUrl).trim();
+    if (!s || s.length > 350000) return '';
+    if (/[\r\n"<>()\\]/.test(s)) return '';
+    if (/^https?:\/\/[^\s]+$/i.test(s)) return s;
+    if (/^data:image\/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(s)) return s;
+    return '';
+  }
+
+  function resolveRoomLevelNumber(room) {
+    const prr = root.PartyRoomRules;
+    if (prr && typeof prr.computeRoomLevel === 'function') {
+      const info = prr.computeRoomLevel(room && room.roomXp);
+      if (info && Number.isFinite(Number(info.level))) return Number(info.level);
+    }
+    const directLv = Number(room && (room.level || room.roomLevel || 0));
+    if (directLv > 0) return directLv;
+    const xp = Math.max(0, Number((room && room.roomXp) || 0));
+    return xp >= 760 ? 5 : 1;
+  }
+
+  function canUseCustomBackground(room) {
+    if (!room || typeof room !== 'object') return false;
+    if (room.isOwnedRoom || room.isAdvanced) return true;
+    return resolveRoomLevelNumber(room) >= CUSTOM_BG_MIN_LEVEL;
+  }
+
+  function preserveCustomBackgroundState(prevRoom, nextRoom) {
+    const prev = prevRoom && typeof prevRoom === 'object' ? prevRoom : {};
+    const next = nextRoom && typeof nextRoom === 'object' ? nextRoom : {};
+    const rawUrl = sanitizeCustomBackgroundUrl(
+      next.customBackgroundUrl || next.customBgUrl || prev.customBackgroundUrl || prev.customBgUrl || ''
+    );
+    const merged = { ...next };
+    if (rawUrl) {
+      merged.customBackgroundUrl = rawUrl;
+      merged.customBgUrl = rawUrl;
+      if (merged.background === 'custom' || prev.background === 'custom') {
+        merged.background = 'custom';
+      }
+    }
+    return merged;
+  }
 
   function sanitizeMode(mode) {
     const m = String(mode || 'normal').trim().toLowerCase();
@@ -366,6 +411,7 @@
 
   return {
     VALID_MODES,
+    CUSTOM_BG_MIN_LEVEL,
     ACQUAINT_ACTIONS,
     ACQUAINT_PROMPTS,
     AUCTION_MODES,
@@ -373,6 +419,10 @@
     AUCTION_RELATION_TAGS,
     ROOM_GAMES_CATALOG,
     ROOM_GAME_TIERS,
+    sanitizeCustomBackgroundUrl,
+    resolveRoomLevelNumber,
+    canUseCustomBackground,
+    preserveCustomBackgroundState,
     sanitizeMode,
     buildModeSwitchCleanupPlan,
     applyGuestMicStandUp,
