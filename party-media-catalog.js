@@ -37,10 +37,8 @@
   const MAX_RECENT_ITEMS = 25;
   const MAX_QUEUE_ITEMS = 40;
   const SEARCH_CACHE_TTL_MS = 180000;
-  const DIRECT_AUDIO_CACHE_TTL_MS = 25 * 60 * 1000;
   const searchCache = new Map();
   const audioSearchCache = new Map();
-  const directAudioStreamCache = new Map();
 
   const ITUNES_SEARCH_BASE = 'https://itunes.apple.com/search';
   const AUDIUS_API_BASE = 'https://api.audius.co';
@@ -179,7 +177,7 @@
       videoId: ytId,
       thumbnail: ytId ? buildYouTubeThumb(ytId) : '',
       kind: 'audio',
-      source: ytId ? 'yt_audio' : 'catalog',
+      source: safeDirect ? 'direct_audio' : (ytId ? 'yt_audio' : 'catalog'),
       isFullSong: true,
       isPreview: false,
       isFallback: false,
@@ -189,29 +187,30 @@
 
   /**
    * Starter Trending / Popular Hindi (20) & Bangla (15) Songs Catalog
-   * All populated `youtubeId` values are oEmbed-verified working videos.
-   * Even if `url` is blank `''`, the player safely falls back without crashing.
+   * Flagship songs include verified direct HTML5 <audio> MP3/Audius streams so Android Chrome
+   * background playback & screen-off Media Session controls stay alive without hidden video iframes.
+   * All populated `youtubeId` values remain intact for Watch-Together Video Mode & graceful fallback.
    */
   const RAW_SONGS_SPEC = [
     // ===== HINDI (20) =====
-    { id: 'hi_tu_chahiye', title: 'Tu Chahiye', artist: 'Atif Aslam', language: 'Hindi', duration: '4:32', accent: '#f59e0b', youtubeId: 'zuvla6ABKbs', synthNotes: [261.63, 329.63, 392.0, 523.25] },
-    { id: 'hi_main_rahoon', title: 'Main Rahoon Ya Na Rahoon', artist: 'Armaan Malik', language: 'Hindi', duration: '5:09', accent: '#6366f1', youtubeId: 'Dp6lbdoprZ0', synthNotes: [220.0, 261.63, 329.63, 440.0] },
+    { id: 'hi_tu_chahiye', title: 'Tu Chahiye', artist: 'Atif Aslam', language: 'Hindi', duration: '3:50', accent: '#f59e0b', youtubeId: 'zuvla6ABKbs', url: "https://archive.org/download/tu-chahiye-full-video-song-atif-aslam-pritam-bajrangi-bhaijaan-salman-khan-kareena-kapoor_202604/'Tu%20Chahiye'%20FULL%20VIDEO%20Song%20-%20Atif%20Aslam%20Pritam%20%20Bajrangi%20Bhaijaan%20%20Salman%20Khan%2C%20Kareena%20Kapoor.mp3", synthNotes: [261.63, 329.63, 392.0, 523.25] },
+    { id: 'hi_main_rahoon', title: 'Main Rahoon Ya Na Rahoon', artist: 'Armaan Malik', language: 'Hindi', duration: '5:09', accent: '#6366f1', youtubeId: 'Dp6lbdoprZ0', url: 'https://archive.org/download/main-rahoon-ya-na-rahoon-pendu-jatt.-com.-se/Main%20Rahoon%20Ya%20Na%20Rahoon%20(PenduJatt.Com.Se).mp3', synthNotes: [220.0, 261.63, 329.63, 440.0] },
     { id: 'hi_ishq_mubarak', title: 'Ishq Mubarak', artist: 'Arijit Singh', language: 'Hindi', duration: '4:56', accent: '#ec4899', youtubeId: 'V1oczq_8L0E', synthNotes: [246.94, 311.13, 369.99, 493.88] },
     { id: 'hi_thodi_der', title: 'Thodi Der', artist: 'Farhan Saeed & Shreya Ghoshal', language: 'Hindi', duration: '4:56', accent: '#a855f7', youtubeId: 'FGTv9-oQhIg', synthNotes: [293.66, 369.99, 440.0, 587.33] },
     { id: 'hi_be_intehaan', title: 'Be Intehaan', artist: 'Atif Aslam & Sunidhi Chauhan', language: 'Hindi', duration: '4:50', accent: '#ef4444', youtubeId: 'r_3K9vZ4oZE', synthNotes: [261.63, 311.13, 392.0, 466.16] },
     { id: 'hi_zaroorat', title: 'Zaroorat', artist: 'Mustafa Zahid', language: 'Hindi', duration: '6:08', accent: '#64748b', youtubeId: 'VMEXKJbsUmE', synthNotes: [220.0, 246.94, 329.63, 392.0] },
     { id: 'hi_mann_mera', title: 'Mann Mera', artist: 'Gajendra Verma', language: 'Hindi', duration: '3:18', accent: '#f97316', youtubeId: 'SlHnlxDt2TQ', synthNotes: [246.94, 293.66, 369.99, 440.0] },
-    { id: 'hi_tum_hi_ho', title: 'Tum Hi Ho', artist: 'Arijit Singh', language: 'Hindi', duration: '4:22', accent: '#e11d48', youtubeId: 'Umqb9KENgmk', synthNotes: [293.66, 349.23, 440.0, 523.25] },
+    { id: 'hi_tum_hi_ho', title: 'Tum Hi Ho', artist: 'Arijit Singh', language: 'Hindi', duration: '4:22', accent: '#e11d48', youtubeId: 'Umqb9KENgmk', url: 'https://api.audius.co/v1/tracks/LjKGo/stream', synthNotes: [293.66, 349.23, 440.0, 523.25] },
     { id: 'hi_raabta', title: 'Raabta', artist: 'Arijit Singh', language: 'Hindi', duration: '4:03', accent: '#8b5cf6', youtubeId: 'zAU_rsoS5ok', synthNotes: [261.63, 293.66, 392.0, 440.0] },
-    { id: 'hi_khairiyat', title: 'Khairiyat', artist: 'Arijit Singh', language: 'Hindi', duration: '4:40', accent: '#38bdf8', youtubeId: 'hoNb6HuNmU0', synthNotes: [220.0, 261.63, 329.63, 392.0] },
-    { id: 'hi_kesariya', title: 'Kesariya', artist: 'Arijit Singh', language: 'Hindi', duration: '4:28', accent: '#f59e0b', youtubeId: 'BddP6PYo2gs', synthNotes: [261.63, 329.63, 392.0, 440.0] },
+    { id: 'hi_khairiyat', title: 'Khairiyat', artist: 'Arijit Singh', language: 'Hindi', duration: '4:31', accent: '#38bdf8', youtubeId: 'hoNb6HuNmU0', url: 'https://archive.org/download/khairiyat-bonus-track-chhichhore/Khairiyat%20(Bonus%20Track)%20-%20Chhichhore%20320%20Kbps.mp3', synthNotes: [220.0, 261.63, 329.63, 392.0] },
+    { id: 'hi_kesariya', title: 'Kesariya', artist: 'Arijit Singh', language: 'Hindi', duration: '4:43', accent: '#f59e0b', youtubeId: 'BddP6PYo2gs', url: 'https://api.audius.co/v1/tracks/NvXwOB4/stream', synthNotes: [261.63, 329.63, 392.0, 440.0] },
     { id: 'hi_hawayein', title: 'Hawayein', artist: 'Arijit Singh', language: 'Hindi', duration: '4:50', accent: '#0ea5e9', youtubeId: 'cYOB941gyXI', synthNotes: [246.94, 329.63, 392.0, 493.88] },
-    { id: 'hi_apna_bana_le', title: 'Apna Bana Le', artist: 'Arijit Singh', language: 'Hindi', duration: '4:21', accent: '#f472b6', youtubeId: 'ElZfdU54Cp8', synthNotes: [220.0, 277.18, 329.63, 440.0] },
+    { id: 'hi_apna_bana_le', title: 'Apna Bana Le', artist: 'Arijit Singh', language: 'Hindi', duration: '3:55', accent: '#f472b6', youtubeId: 'ElZfdU54Cp8', url: 'https://archive.org/download/apna-bana-le-pendu-jatt.-com.-se/Apna%20Bana%20Le%20(PenduJatt.Com.Se).mp3', synthNotes: [220.0, 277.18, 329.63, 440.0] },
     { id: 'hi_tujh_mein_rab', title: 'Tujh Mein Rab Dikhta Hai', artist: 'Roop Kumar Rathod', language: 'Hindi', duration: '4:41', accent: '#eab308', youtubeId: 'qoq8B8ThgEM', synthNotes: [261.63, 329.63, 392.0, 523.25] },
     { id: 'hi_janam_janam', title: 'Janam Janam', artist: 'Arijit Singh & Antara Mitra', language: 'Hindi', duration: '3:57', accent: '#db2777', youtubeId: '50usvriCMak', synthNotes: [293.66, 349.23, 440.0, 587.33] },
     { id: 'hi_ilahi', title: 'Ilahi', artist: 'Arijit Singh', language: 'Hindi', duration: '3:48', accent: '#10b981', youtubeId: 'fdubeMFwuGs', synthNotes: [261.63, 329.63, 440.0, 523.25] },
     { id: 'hi_kaun_tujhe', title: 'Kaun Tujhe', artist: 'Palak Muchhal', language: 'Hindi', duration: '4:01', accent: '#fb7185', youtubeId: 'atVof3pjT-I', synthNotes: [246.94, 293.66, 369.99, 493.88] },
-    { id: 'hi_dil_diyan_gallan', title: 'Dil Diyan Gallan', artist: 'Atif Aslam', language: 'Hindi', duration: '4:20', accent: '#f43f5e', youtubeId: 'SAcpESN_Fk4', synthNotes: [261.63, 329.63, 392.0, 493.88] },
+    { id: 'hi_dil_diyan_gallan', title: 'Dil Diyan Gallan', artist: 'Atif Aslam', language: 'Hindi', duration: '4:19', accent: '#f43f5e', youtubeId: 'SAcpESN_Fk4', url: 'https://archive.org/download/LyricalDilDiyanGallanSongWithLyricsTigerZindaHaiSalmanKhanKatri/Lyrical__Dil_Diyan_Gallan_Song_with_Lyrics___Tiger_Zinda_Hai__Salman_Khan%2C_Katri.mp3', synthNotes: [261.63, 329.63, 392.0, 493.88] },
     { id: 'hi_pachtaoge', title: 'Pachtaoge', artist: 'Arijit Singh', language: 'Hindi', duration: '3:46', accent: '#7c3aed', youtubeId: 'PVxc5mIHVuQ', synthNotes: [220.0, 261.63, 311.13, 392.0] },
     { id: 'hi_hass_hass', title: 'Hass Hass', artist: 'Diljit Dosanjh & Sia', language: 'Hindi', duration: '2:34', accent: '#14b8a6', youtubeId: 'jADTdg-o8i0', synthNotes: [293.66, 369.99, 440.0, 587.33] },
 
@@ -1996,180 +1995,160 @@
     };
   }
 
-  /**
-   * Ranks extracted audio-only stream candidates for persistent HTML5 <audio> playback
-   * across Android Chrome, iOS Safari, and Desktop browsers (preferring M4A/AAC, MP3, then WebM/Opus).
-   */
-  function pickBestHtml5AudioStream(rawStreams) {
-    const list = Array.isArray(rawStreams) ? rawStreams : [];
-    const seen = new Set();
-    const scored = [];
-    for (let i = 0; i < list.length; i++) {
-      const it = list[i];
-      if (!it || typeof it !== 'object') continue;
-      const url = cleanStr(it.url);
-      if (!isValidHttpUrl(url) || seen.has(url)) continue;
-      const mime = cleanStr(it.mimeType || it.type || '').toLowerCase();
-      if (mime && !mime.includes('audio') && !/\.m4a|\.mp3|\.ogg|\.opus|\.webm/i.test(url)) continue;
-      seen.add(url);
-      const bitrate = Number(it.bitrate || it.audioBitrate || 0) || 0;
-      let score = 10;
-      if (mime.includes('audio/mp4') || mime.includes('mp4a') || mime.includes('m4a')) score += 100;
-      else if (mime.includes('audio/mpeg') || mime.includes('mp3')) score += 95;
-      else if (mime.includes('audio/webm') || mime.includes('opus')) score += 75;
-      else if (mime.includes('audio/ogg')) score += 65;
-      else if (mime.includes('audio/')) score += 50;
-      // Sweet spot bitrate (96kbps-192kbps) gives fast start and stable background buffering
-      if (bitrate >= 96000 && bitrate <= 192000) score += 20;
-      else if (bitrate >= 64000 && bitrate < 96000) score += 14;
-      else if (bitrate > 192000) score += 12;
-      else if (bitrate > 0) score += 6;
-      if (it.videoOnly === false) score += 5;
-      scored.push({
-        url,
-        mimeType: mime || 'audio/mp4',
-        bitrate,
-        source: cleanStr(it.source || 'direct'),
-        score
-      });
+  const directAudioStreamCache = new Map();
+
+  function scoreDirectCandidateFallback(target, candidate) {
+    if (global && global.BgAudioRules && typeof global.BgAudioRules.scoreDirectAudioCandidate === 'function') {
+      return global.BgAudioRules.scoreDirectAudioCandidate(target, candidate);
     }
-    scored.sort((a, b) => b.score - a.score);
-    return scored.map(({ url, mimeType, bitrate, source }) => ({ url, mimeType, bitrate, source }));
+    const url = cleanStr(candidate && candidate.url);
+    if (!isValidHttpUrl(url) || isFakeDemoAudioUrl(url) || isPreview30sAudioUrl(url)) return -1;
+    const dur = Number((candidate && candidate.durationSec) || 0);
+    if (dur > 0 && (dur < 60 || dur > 780)) return -1;
+    const tok = (s) => cleanStr(s).toLowerCase().replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter((w) => w.length >= 2);
+    const tToks = tok(target && target.title);
+    if (!tToks.length) return -1;
+    const cSet = new Set(tok(`${(candidate && candidate.title) || ''} ${(candidate && candidate.artist) || ''} ${(candidate && candidate.fileName) || ''}`));
+    let hits = 0;
+    tToks.forEach((w) => { if (cSet.has(w)) hits++; });
+    if (hits / tToks.length < 0.75) return -1;
+    return Math.round((hits / tToks.length) * 100);
   }
 
-  function evictDirectHtml5AudioStream(videoId) {
-    const vid = cleanStr(videoId);
-    if (vid) directAudioStreamCache.delete(vid);
+  function parseArchiveLengthToSec(rawLen) {
+    const s = cleanStr(rawLen);
+    if (!s) return 0;
+    if (s.includes(':')) return parseDurationLabelToSec(s);
+    const n = Number(s);
+    return Number.isFinite(n) && n > 0 ? Math.round(n) : 0;
   }
 
   /**
-   * Resolves a YouTube videoId into direct HTML5 <audio>-playable audio-only stream URL(s)
-   * using public Piped (/streams/<id>) and Invidious (/api/v1/videos/<id>) endpoints raced in parallel.
-   * This allows songs to play cleanly on the persistent <audio id="bgAudioPlayer"> element even when
-   * the screen is locked or the user switches apps (instead of a suspended hidden video iframe).
+   * Resolves a song into a real, direct HTTPS HTML5 <audio> stream (Audius or Internet Archive MP3/M4A/OGG)
+   * so mobile Chrome keeps playing cleanly with screen off or when switching to another app (no hidden video iframe).
    */
-  async function resolveDirectHtml5AudioStream(videoId, opts) {
-    const vid = extractYtAudioId(videoId) || extractYouTubeIdFromPath(videoId);
-    if (!isValidYouTubeId(vid)) {
-      return { ok: false, videoId: '', url: '', candidates: [], durationSec: 0, error: 'Invalid video ID' };
+  async function resolveDirectHtml5AudioStream(track, opts) {
+    const t = track && typeof track === 'object' ? track : {};
+    const o = opts && typeof opts === 'object' ? opts : {};
+    const title = cleanStr(t.title);
+    const artist = cleanStr(t.artist || t.singer || t.channel);
+    if (!title) return { ok: false, url: '', source: 'none' };
+
+    const cacheKey = `${title.toLowerCase()}::${artist.toLowerCase()}`;
+    const useCache = o.bypassCache !== true && !o.fetchImpl;
+    if (useCache && directAudioStreamCache.has(cacheKey)) {
+      const cached = directAudioStreamCache.get(cacheKey);
+      if (Date.now() - cached.ts < 15 * 60 * 1000) return cached.result;
+      directAudioStreamCache.delete(cacheKey);
     }
-    const o = opts || {};
-    const timeoutMs = Math.max(1200, Math.min(8000, Number(o.timeoutMs) || 3200));
+
     const fetchFn = o.fetchImpl || null;
-    const useCache = o.bypassCache !== true && !fetchFn;
+    const timeoutMs = Math.max(1200, Number(o.timeoutMs) || 3500);
+    const candidates = [];
 
-    if (useCache && directAudioStreamCache.has(vid)) {
-      const cached = directAudioStreamCache.get(vid);
-      if (Date.now() - cached.ts < DIRECT_AUDIO_CACHE_TTL_MS && cached.result && cached.result.url) {
-        return cached.result;
-      }
-      directAudioStreamCache.delete(vid);
+    // 1) Check starter catalog for an already-verified direct HTML5 stream matching this track
+    const directCatalogHit = SONGS_CATALOG.find((s) =>
+      s && isValidHttpUrl(s.url) && !/youtube\.com|youtu\.be/i.test(s.url) &&
+      s.title.toLowerCase() === title.toLowerCase()
+    );
+    if (directCatalogHit && !o.skipCatalogShortcut) {
+      const hitRes = {
+        ok: true,
+        url: directCatalogHit.url,
+        duration: directCatalogHit.duration || '',
+        durationSec: Number(directCatalogHit.durationSec || 0),
+        thumbnail: directCatalogHit.thumbnail || '',
+        source: 'direct_audio'
+      };
+      if (useCache) directAudioStreamCache.set(cacheKey, { ts: Date.now(), result: hitRes });
+      return hitRes;
     }
 
-    const pipedList = Array.isArray(o.pipedInstances) ? o.pipedInstances : PIPED_SEARCH_INSTANCES;
-    const invidiousList = Array.isArray(o.invidiousInstances) ? o.invidiousInstances : INVIDIOUS_SEARCH_INSTANCES;
-
-    const tryPiped = async (baseRaw) => {
-      const base = cleanStr(baseRaw).replace(/\/+$/, '');
-      if (!base) throw new Error('empty_base');
-      const json = await fetchJsonWithTimeout(`${base}/streams/${encodeURIComponent(vid)}`, timeoutMs, fetchFn);
-      const rawAudio = json && Array.isArray(json.audioStreams) ? json.audioStreams : [];
-      const candidates = pickBestHtml5AudioStream(
-        rawAudio.map((s) => ({
-          url: s && s.url,
-          mimeType: s && (s.mimeType || s.format),
-          bitrate: s && s.bitrate,
-          videoOnly: s && s.videoOnly,
-          source: 'piped'
-        }))
-      );
-      if (!candidates.length) throw new Error('no_piped_audio_streams');
-      const durSec = Number(json && json.duration);
-      return {
-        ok: true,
-        videoId: vid,
-        url: candidates[0].url,
-        mimeType: candidates[0].mimeType,
-        candidates,
-        durationSec: Number.isFinite(durSec) && durSec > 0 ? Math.floor(durSec) : 0,
-        source: 'piped',
-        instance: base
-      };
-    };
-
-    const tryInvidious = async (baseRaw) => {
-      const base = cleanStr(baseRaw).replace(/\/+$/, '');
-      if (!base) throw new Error('empty_base');
-      const json = await fetchJsonWithTimeout(`${base}/api/v1/videos/${encodeURIComponent(vid)}`, timeoutMs, fetchFn);
-      const adaptive = json && Array.isArray(json.adaptiveFormats) ? json.adaptiveFormats : [];
-      const audioOnly = adaptive.filter((f) => f && cleanStr(f.type).toLowerCase().startsWith('audio/'));
-      const candidates = pickBestHtml5AudioStream(
-        audioOnly.map((f) => ({
-          url: f && f.url,
-          mimeType: f && f.type,
-          bitrate: Number(f && f.bitrate) || 0,
-          videoOnly: false,
-          source: 'invidious'
-        }))
-      );
-      if (!candidates.length) throw new Error('no_invidious_audio_streams');
-      const durSec = Number(json && json.lengthSeconds);
-      return {
-        ok: true,
-        videoId: vid,
-        url: candidates[0].url,
-        mimeType: candidates[0].mimeType,
-        candidates,
-        durationSec: Number.isFinite(durSec) && durSec > 0 ? Math.floor(durSec) : 0,
-        source: 'invidious',
-        instance: base
-      };
-    };
-
-    const raceFirstSuccess = (tasks) => new Promise((resolve) => {
-      if (!tasks.length) { resolve(null); return; }
-      let settled = false;
-      let remaining = tasks.length;
-      tasks.forEach((p) => {
-        Promise.resolve(p).then((res) => {
-          if (!settled && res && res.ok && res.url) {
-            settled = true;
-            resolve(res);
-          } else {
-            remaining -= 1;
-            if (!settled && remaining <= 0) resolve(null);
+    // 2) Query Audius (fast full-length MP3 stream redirect) + Internet Archive audio in parallel
+    const audiusTask = (async () => {
+      try {
+        const q = encodeURIComponent(title);
+        const json = await fetchJsonWithTimeout(`${AUDIUS_API_BASE}/v1/tracks/search?query=${q}&limit=6`, timeoutMs, fetchFn);
+        const parsed = parseAudiusSearchResponse(json, 6);
+        parsed.forEach((item) => {
+          const score = scoreDirectCandidateFallback({ title, artist }, {
+            url: item.url,
+            title: item.title,
+            artist: item.artist,
+            durationSec: item.durationSec
+          });
+          if (score >= 70) {
+            candidates.push({
+              score,
+              url: item.url,
+              duration: item.duration,
+              durationSec: item.durationSec,
+              thumbnail: item.thumbnail,
+              source: 'audius'
+            });
           }
-        }).catch(() => {
-          remaining -= 1;
-          if (!settled && remaining <= 0) resolve(null);
         });
-      });
-    });
+      } catch {}
+    })();
 
-    // Wave 1: Race primary Piped + Invidious endpoints in parallel for lowest latency
-    const wave1 = [
-      ...pipedList.slice(0, 2).map((b) => tryPiped(b)),
-      ...invidiousList.slice(0, 2).map((b) => tryInvidious(b))
-    ];
-    let resolved = await raceFirstSuccess(wave1);
+    const archiveTask = (async () => {
+      try {
+        const cleanTitleQ = title.replace(/["()\\]/g, ' ').trim();
+        if (!cleanTitleQ) return;
+        const aq = encodeURIComponent(`title:("${cleanTitleQ}") AND mediatype:audio`);
+        const searchUrl = `https://archive.org/advancedsearch.php?q=${aq}&fl[]=identifier,title,creator&rows=4&output=json`;
+        const searchJson = await fetchJsonWithTimeout(searchUrl, timeoutMs, fetchFn);
+        const docs = (searchJson && searchJson.response && Array.isArray(searchJson.response.docs)) ? searchJson.response.docs : [];
+        for (let i = 0; i < Math.min(3, docs.length); i++) {
+          const doc = docs[i];
+          const ident = cleanStr(doc && doc.identifier);
+          if (!ident) continue;
+          try {
+            const meta = await fetchJsonWithTimeout(`https://archive.org/metadata/${encodeURIComponent(ident)}/files`, timeoutMs, fetchFn);
+            const files = meta && Array.isArray(meta.result) ? meta.result : [];
+            const audioFile = files.find((f) => f && /\.(mp3|m4a|ogg)$/i.test(cleanStr(f.name)) && Number(f.size || 0) > 400000);
+            if (!audioFile) continue;
+            const fileName = cleanStr(audioFile.name);
+            const durSec = parseArchiveLengthToSec(audioFile.length);
+            const url = `https://archive.org/download/${encodeURIComponent(ident)}/${encodeURIComponent(fileName)}`;
+            const score = scoreDirectCandidateFallback({ title, artist }, {
+              url,
+              title: cleanStr(doc.title) || fileName,
+              artist: cleanStr(doc.creator),
+              fileName,
+              durationSec: durSec
+            });
+            if (score >= 70) {
+              candidates.push({
+                score: score + 5,
+                url,
+                duration: durSec > 0 ? formatDurationSec(durSec) : '',
+                durationSec: durSec,
+                thumbnail: '',
+                source: 'archive_audio'
+              });
+            }
+          } catch {}
+        }
+      } catch {}
+    })();
 
-    // Wave 2: Secondary endpoints if Wave 1 failed
-    if (!resolved) {
-      const wave2 = [
-        ...pipedList.slice(2).map((b) => tryPiped(b)),
-        ...invidiousList.slice(2).map((b) => tryInvidious(b))
-      ];
-      if (wave2.length) {
-        resolved = await raceFirstSuccess(wave2);
-      }
-    }
+    await Promise.all([audiusTask, archiveTask]);
+    candidates.sort((a, b) => b.score - a.score);
+    const best = candidates[0] || null;
+    const result = best
+      ? {
+          ok: true,
+          url: best.url,
+          duration: best.duration || '',
+          durationSec: best.durationSec || 0,
+          thumbnail: best.thumbnail || '',
+          source: best.source || 'direct_audio'
+        }
+      : { ok: false, url: '', source: 'none' };
 
-    if (resolved && resolved.ok && resolved.url) {
-      if (useCache) directAudioStreamCache.set(vid, { ts: Date.now(), result: resolved });
-      return resolved;
-    }
-
-    return { ok: false, videoId: vid, url: '', candidates: [], durationSec: 0, error: 'Direct HTML5 audio stream unavailable' };
+    if (useCache) directAudioStreamCache.set(cacheKey, { ts: Date.now(), result });
+    return result;
   }
 
   /**
@@ -2585,7 +2564,6 @@
       isFallback: false,
       searchQuery: rawSearchQuery || cleanStr(`${title} ${artist} full song`),
       addedBy: cleanStr(raw.addedBy) || '',
-      addedByUid: cleanStr(raw.addedByUid || raw.ownerUid || ''),
       addedAt: Number(raw.addedAt || 0) || Date.now()
     };
   }
@@ -2664,16 +2642,13 @@
     const o = opts || {};
     const now = Number(o.nowMs || Date.now());
     const addedBy = cleanStr(o.addedBy) || 'Player';
-    const addedByUid = cleanStr(o.addedByUid || '');
     const playNow = Boolean(o.playNow);
-    const allowAutoStart = o.allowAutoStart !== false;
     const currentQueue = getRoomQueue(roomState);
     const currentMode = o.playMode || (roomState && roomState.mediaPlayMode === 'video' ? 'video' : 'audio');
 
     const norm = normalizeQueueItem({
       ...(trackInput || {}),
       addedBy,
-      addedByUid: addedByUid || cleanStr(trackInput && trackInput.addedByUid),
       addedAt: now
     }, currentQueue.length);
 
@@ -2694,8 +2669,6 @@
       nextQueue[existingIdx] = {
         ...nextQueue[existingIdx],
         ...norm,
-        addedBy: currentQueue[existingIdx].addedBy || norm.addedBy,
-        addedByUid: currentQueue[existingIdx].addedByUid || norm.addedByUid,
         id: currentQueue[existingIdx].id
       };
       itemIdx = existingIdx;
@@ -2714,7 +2687,7 @@
       (roomState.musicPlaying || (roomState.mode === 'video' && (roomState.youtubeId || roomState.videoSync?.videoId || roomState.videoSync?.videoUrl || roomState.videoSync?.searchQuery)))
     );
 
-    const shouldStartNow = playNow || (allowAutoStart && !hasActivePlayback);
+    const shouldStartNow = playNow || !hasActivePlayback;
     const activeIdx = shouldStartNow ? itemIdx : getRoomQueueIndex(roomState, nextQueue.length);
     const activeTrack = nextQueue[activeIdx] || nextQueue[itemIdx];
     const patch = shouldStartNow
@@ -3125,9 +3098,7 @@
     findYouTubePresetById,
     resolveSongStream,
     resolveFullLengthSongUrl,
-    pickBestHtml5AudioStream,
     resolveDirectHtml5AudioStream,
-    evictDirectHtml5AudioStream,
     getLanguageCounts,
     parsePipedSearchResponse,
     parsePipedAudioSearchResponse,
