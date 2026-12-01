@@ -192,10 +192,6 @@
     return String(100000 + (Math.abs(h) % 899999));
   }
 
-  /**
-   * Strictly guarantees zero clone / duplicate seats for the same uid.
-   * When a user switches seats, only their latest seat entry survives.
-   */
   function deduplicateSeats(seats) {
     if (!seats || typeof seats !== 'object') return {};
     const bestByUid = new Map();
@@ -224,18 +220,13 @@
   function isMicEligibleSeat(seatIdx, room) {
     const idx = Number(seatIdx);
     if (!Number.isFinite(idx)) return false;
-    if (idx >= 0 && idx < 4) return true;
+    if (idx >= 0 && idx <= 8) return true;
     if (idx === OWNER_SIDE_SEAT_IDX) {
       return !room || Boolean(room.ownerSideSeat);
     }
     return false;
   }
 
-  /**
-   * Strict seat sanitizer that prevents the Room Owner from EVER occupying or
-   * cloning into guest seats (1..8, 9) and keeps Seat 0 reserved strictly for ownerUid.
-   * When opts.ownerSideSeat === false, any occupant on Seat 9 is cleanly removed.
-   */
   function sanitizeRoomSeats(seats, ownerUid, opts) {
     const clean = deduplicateSeats(seats);
     if (opts && typeof opts === 'object' && opts.ownerSideSeat === false && clean[String(OWNER_SIDE_SEAT_IDX)]) {
@@ -310,7 +301,6 @@
       return { allowed: true, reason: '' };
     }
 
-    // Guest seats 1..8 & Owner Side Seat 9: Room Owner stays strictly in dedicated Owner slot (Seat 0)
     if (amOwner) {
       return { allowed: false, reason: 'Room Owner stays in the dedicated Owner slot (Seat 0)' };
     }
@@ -393,12 +383,6 @@
     return true;
   }
 
-  /**
-   * Returns active room members strictly sorted by:
-   * 1) Lowest occupied seatIndex (0, 1, 2, 3, ..., 8)
-   * 2) Unseated listeners ordered by earliest joinedAt
-   * 3) Deterministic uid tie-breaker
-   */
   function getOrderedActiveMembers(room, nowMs, staleMs) {
     const now = Number(nowMs || Date.now());
     const limit = Number(staleMs || DEFAULT_STALE_MS);
@@ -416,7 +400,6 @@
       });
   }
 
-  /* ===== Strict Owner & Admin (Max 3) Permissions ===== */
   function isPermanentOwnedRoom(room) {
     return Boolean(room && (room.isOwnedRoom || room.isAdvanced));
   }
@@ -468,10 +451,6 @@
     return 'member';
   }
 
-  /**
-   * Resolves the Room Owner's display identity and live Online/Offline presence
-   * so Seat 0 and Room Info can ALWAYS show the Owner's logo/name (online or offline).
-   */
   function getRoomOwnerDisplayInfo(room, nowMs, staleMs) {
     const now = Number(nowMs || Date.now());
     const limit = Number(staleMs || DEFAULT_STALE_MS);
@@ -483,9 +462,7 @@
     const activeList = getOrderedActiveMembers(room, now, limit);
     const activeOwner = ownerUid ? activeList.find((m) => m && m.uid === ownerUid) : null;
     const seats = sanitizeRoomSeats(room.seats, ownerUid, { ownerSideSeat: Boolean(room.ownerSideSeat) });
-    const seatKey = ownerUid && seats['0'] && seats['0'].uid === ownerUid
-      ? '0'
-      : null;
+    const seatKey = ownerUid && seats['0'] && seats['0'].uid === ownerUid ? '0' : null;
     const ownerSeat = seatKey != null ? seats[seatKey] : null;
     const rawMember = ownerUid && room.members && room.members[ownerUid] ? room.members[ownerUid] : null;
 
@@ -528,10 +505,6 @@
     };
   }
 
-  /**
-   * Protects the active room mode (Normal, Acquaint, Auction, Video, Games) and mediaPlayMode
-   * against stale snapshots or reaction sync events overwriting a newer local mode change.
-   */
   function resolveSafeRoomMode(prevRoom, incomingRoom, nowMs) {
     const now = Number(nowMs || Date.now());
     const validModes = new Set(['normal', 'acquaint', 'auction', 'video', 'games']);
@@ -646,7 +619,6 @@
     return { ok: true, changed: true, admins: current.filter((a) => a !== target) };
   }
 
-  /* ===== 2,000-Coin One-Time Advanced / Owned Room Unlock ===== */
   function createDefaultOwnedRoomState(profile, opts) {
     const o = opts || {};
     const now = Number(o.nowMs || Date.now());
@@ -673,6 +645,8 @@
       mode: String(o.mode || 'normal'),
       cover: String(o.cover || 'cover_crown'),
       background: String(o.background || 'club'),
+      customBackgroundUrl: sanitizeCustomBackgroundUrl(o.customBackgroundUrl || o.customBgUrl || ''),
+      customBgUrl: sanitizeCustomBackgroundUrl(o.customBackgroundUrl || o.customBgUrl || ''),
       roomTheme: normalizeRoomTheme(o.roomTheme || 'default'),
       password: String(o.password || '').trim().slice(0, 20),
       admins: [],
@@ -729,7 +703,6 @@
     };
   }
 
-  /* ===== Advanced Room Perks Helpers ===== */
   function computeRoomLevel(xpRaw) {
     const xp = Math.max(0, Math.floor(Number(xpRaw || 0)));
     let level = 1;
@@ -751,12 +724,17 @@
   }
 
   function sanitizeCustomBackgroundUrl(rawUrl) {
-    const s = String(rawUrl || '').trim();
-    if (!s || s.length > 260000) return '';
+    const s = String(rawUrl == null ? '' : rawUrl).trim();
+    if (!s || s.length > 350000) return '';
     if (/[\r\n"<>()\\]/.test(s)) return '';
-    if (/^https:\/\/[^\s]+$/i.test(s)) return s;
+    if (/^https?:\/\/[^\s]+$/i.test(s)) return s;
     if (/^data:image\/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(s)) return s;
     return '';
+  }
+
+  function getRoomCustomBg(room) {
+    if (!room || typeof room !== 'object') return '';
+    return sanitizeCustomBackgroundUrl(room.customBackgroundUrl || room.customBgUrl || '');
   }
 
   function normalizeRoomRulesText(raw) {
@@ -787,7 +765,7 @@
     const bgId = room && room.background ? String(room.background) : 'club';
     const bg = getRoomBackgroundById(bgId);
     if (bg.id === 'custom') {
-      const safeUrl = sanitizeCustomBackgroundUrl(room && room.customBackgroundUrl);
+      const safeUrl = getRoomCustomBg(room);
       if (safeUrl) {
         const scrim = theme === 'light'
           ? 'linear-gradient(180deg, rgba(226, 236, 252, .68) 0%, rgba(235, 242, 254, .60) 48%, rgba(220, 232, 250, .78) 100%)'
@@ -881,7 +859,6 @@
     return { ok: false, error: 'Unknown mic order action', micOrder: cur };
   }
 
-  /* ===== Lobby Filtering & Sorting ===== */
   function matchesLobbyCategory(room, category) {
     const cat = String(category || 'All').trim();
     if (!cat || cat === 'All') return true;
@@ -895,12 +872,6 @@
     return tag === cat.toLowerCase();
   }
 
-  /**
-   * Filters rooms for the public Room Lobby:
-   * - Excludes closed, idle, expired, and 0-active-member empty rooms
-   * - Filters by category tab (All, Friends, Music, Video, Game, Chats)
-   * - Sorts active Rec Card / Boosted rooms first, then Owned Rooms, then live member count
-   */
   function filterLobbyRooms(rooms, category, nowMs) {
     const now = Number(nowMs || Date.now());
     const list = Array.isArray(rooms) ? rooms : [];
@@ -927,15 +898,6 @@
       });
   }
 
-  /**
-   * Pure room lifecycle reconciler:
-   * - Evicts leavingUid and any timed-out / disconnected ghost seats
-   * - Strictly deduplicates seats so zero duplicate/clone seats ever exist
-   * - Transfers hostUid/hostName to the next lowest-seat active player if current owner left/offline
-   * - Promotes the new owner to Seat 0 (Owner Stage) if Seat 0 is vacant
-   * - Auto-closes temporary rooms (`status = 'closed'`) when zero active players remain
-   * - Transitions permanent Owned Rooms to `status = 'idle'` when empty (hidden from live lobby, permanent on owner's profile)
-   */
   function reconcileRoomLifecycle(room, opts) {
     if (!room || typeof room !== 'object') {
       return { changed: false, closed: true, idle: false, hostTransferred: false, newHost: null, removedUids: [], room: null };
@@ -1010,7 +972,6 @@
     const rawSeatBefore = deduplicateSeats(nextSeats);
     const cleanedSeats = sanitizeRoomSeats(rawSeatBefore, effectiveOwnerForSeats, { ownerSideSeat: Boolean(room.ownerSideSeat) });
 
-    // Detect if owner seat lock, duplicate owner seat, or disabled side seat repair occurred
     if (!room.ownerSideSeat && rawSeatBefore[String(OWNER_SIDE_SEAT_IDX)]) {
       repairedOwnerLock = true;
     }
@@ -1022,7 +983,6 @@
       }
     }
 
-    // Re-sync every member's seatIdx strictly from sanitized seats so nobody has stale/duplicate seatIdx
     Object.keys(nextMembers).forEach((u) => {
       nextMembers[u].seatIdx = null;
     });
@@ -1033,6 +993,7 @@
       }
     });
 
+    const preservedCustomBg = getRoomCustomBg(room);
     const nextRoom = {
       ...room,
       creatorUid: String(room.creatorUid || permOwnerUid || room.hostUid || '').trim(),
@@ -1040,6 +1001,8 @@
       ownerName: isOwnedRoom ? permOwnerName : String(room.ownerName || ''),
       ownerAvatar: permOwnerAvatar,
       ownerFrame: permOwnerFrame,
+      customBackgroundUrl: preservedCustomBg,
+      customBgUrl: preservedCustomBg,
       seats: cleanedSeats,
       members: nextMembers,
       admins: preservedAdmins,
@@ -1056,7 +1019,6 @@
       nextRoom.activeHostName = permOwnerName;
     }
 
-    // Empty room -> clear temporary playlist; Owned Rooms go idle (stay on owner profile), Temporary Rooms auto-close
     if (activeOrdered.length === 0 && !isSeedRoom) {
       nextRoom.status = isOwnedRoom ? 'idle' : 'closed';
       if (!isOwnedRoom) {
@@ -1109,8 +1071,6 @@
     let hostTransferred = false;
     let newHost = null;
 
-    // Permanent Owned Rooms NEVER transfer Owner tag/seat to Admins or other members,
-    // even when the permanent owner goes offline. Only temporary Free Normal Rooms transfer host.
     if (!isOwnedRoom) {
       const prevHostUid = String(room.activeHostUid || room.hostUid || '').trim();
       const prevHostName = String(room.activeHostName || room.hostName || '').trim();
@@ -1126,7 +1086,6 @@
         nextRoom.activeHostName = candidate.name;
         nextRoom.admins = nextRoom.admins.filter((a) => a !== candidate.uid);
 
-        // Promote new host into Seat 0 (Owner Stage & Mic #1) if Seat 0 is empty
         if (!nextRoom.seats['0']) {
           const oldSeatKey = Object.keys(nextRoom.seats).find((k) => nextRoom.seats[k] && nextRoom.seats[k].uid === candidate.uid);
           const existingOcc = oldSeatKey != null ? nextRoom.seats[oldSeatKey] : null;
@@ -1173,9 +1132,6 @@
     };
   }
 
-  /**
-   * Pure YouTube Ad / Buffering / Drift detector for Watch-Together VR rooms.
-   */
   function detectYouTubeAdOrBuffer(params) {
     const p = params || {};
     const playerState = Number(p.playerState);
@@ -1286,7 +1242,6 @@
     return Boolean(p.activePartyRoomId || p.minimizedPartyRoomId);
   }
 
-  /* ===== Crystal-Clear Voice Audio, Smooth Ducking, VAD & Per-User Seat Identity ===== */
   function buildVoiceAudioConstraints(opts) {
     const o = opts || {};
     const hq = Boolean(o.hqAudio);
@@ -1327,12 +1282,10 @@
     if (base <= 0) return 0;
     const vs = voiceState && typeof voiceState === 'object' ? voiceState : {};
     if (vs.anyVoiceSpeaking || vs.localSpeaking || vs.remoteSpeaking) {
-      // Smoothly duck background music/video so human speech stays crystal-clear without harshness
       const ducked = base * 0.4;
       return Math.max(0.06, Math.min(base, Math.round(ducked * 1000) / 1000));
     }
     if (vs.localMicLive || Number(vs.activeMicCount || 0) > 0) {
-      // Slightly tame music/video while live mic is open to minimize feedback/bleed
       const tamed = base * 0.72;
       return Math.max(0.08, Math.min(base, Math.round(tamed * 1000) / 1000));
     }
@@ -1397,7 +1350,6 @@
       badges.push(item);
     };
 
-    // Prioritize CP & Bestie relationship tags so they always show clearly in Party Room
     const rel = extractUserRelationshipSummary(u);
     if (rel.hasCp) {
       pushBadge(
@@ -1456,11 +1408,6 @@
     return badges.slice(0, maxBadges);
   }
 
-  /**
-   * Resolves each seated player's / member's OWN profile appearance (frame, avatar, badges)
-   * by preferring live user profile records (self or known users directory) over stale seat snapshots,
-   * while NEVER pasting a uniform fallback frame onto everyone or stripping the owner's own frame.
-   */
   function resolveSeatProfileAppearance(seatOrMember, opts) {
     const o = opts || {};
     const entry = seatOrMember && typeof seatOrMember === 'object' ? seatOrMember : {};
@@ -1495,7 +1442,6 @@
       'av_b1'
     ).trim() || 'av_b1';
 
-    // Prefer user's live profile frame first (even if explicitly 'none'), then seat/member snapshot
     let rawFrame = 'none';
     if (liveProfile && Object.prototype.hasOwnProperty.call(liveProfile, 'frame') && liveProfile.frame != null && String(liveProfile.frame).trim() !== '') {
       rawFrame = liveProfile.frame;
@@ -1564,6 +1510,7 @@
     computeRoomLevel,
     getRoomBackgroundById,
     sanitizeCustomBackgroundUrl,
+    getRoomCustomBg,
     normalizeRoomRulesText,
     canSelectRoomBackground,
     resolveRoomBackdropCss,
