@@ -1,6 +1,6 @@
 "use strict";
 /* =====================================================================
-   STUDY GAME — CLEAN MODULAR PARTY ROOM CONTROLLER (v75)
+   STUDY GAME — CLEAN MODULAR PARTY ROOM CONTROLLER (v76)
    · Sleek translucent/transparent glass panels & clean seat slots
    · Strict Step 2 Queue & Playback Ownership via PartyQueueRules:
      - Any active member can add songs/videos to the room queue
@@ -15,7 +15,7 @@
    ===================================================================== */
 
 const PARTY_MODES_META = {
-  normal: { id: 'normal', name: 'Normal', icon: '🎙️', desc: 'Voice lounge with 4 live mic seats + listener seats' },
+  normal: { id: 'normal', name: 'Normal', icon: '🎙️', desc: 'Voice lounge with live mic seats + listener seats' },
   acquaint: { id: 'acquaint', name: 'Acquaint', icon: '💞', desc: 'Couple & icebreaker spotlight stage' },
   auction: { id: 'auction', name: 'Auction', icon: '🔨', desc: 'Live coin bidding & spotlight auction' },
   video: { id: 'video', name: 'Video', icon: '🎬', desc: 'Synced YouTube & direct video watch party' },
@@ -141,7 +141,7 @@ function isMicSeatIndex(idx, rm) {
   const prr = PRR();
   if (prr && typeof prr.isMicEligibleSeat === 'function') return prr.isMicEligibleSeat(idx, rm);
   const n = Number(idx);
-  return (n >= 0 && n < 4) || (n === 9 && Boolean(rm && rm.ownerSideSeat));
+  return (n >= 0 && n <= 8) || (n === 9 && Boolean(rm && rm.ownerSideSeat));
 }
 
 function normalizePartySeats(seats, rm) {
@@ -177,17 +177,36 @@ function getEffectiveRoomTheme(rm) {
   return prr && typeof prr.normalizeRoomTheme === 'function' ? prr.normalizeRoomTheme(raw) : String(raw || 'default');
 }
 
+function getCleanCustomBg(rm) {
+  if (!rm || typeof rm !== 'object') return '';
+  const raw = String(rm.customBackgroundUrl || rm.customBgUrl || '').trim();
+  if (!raw || raw.length > 350000 || /[\r\n"<>()\\]/.test(raw)) return '';
+  if (/^https?:\/\/[^\s]+$/i.test(raw) || /^data:image\/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(raw)) {
+    return raw;
+  }
+  return '';
+}
+
 function resolveRoomBackdropCss(rm) {
+  const prr = PRR();
+  if (prr && typeof prr.resolveRoomBackdropCss === 'function') {
+    const themeId = getEffectiveRoomTheme(rm);
+    const resolved = prr.resolveRoomBackdropCss({
+      ...rm,
+      customBackgroundUrl: getCleanCustomBg(rm)
+    }, themeId);
+    if (resolved) return resolved;
+  }
   const themeId = getEffectiveRoomTheme(rm);
   const bgId = (rm && rm.background) || 'club';
   const info = PARTY_BG_META[bgId] || PARTY_BG_META.club;
   let css = themeId === 'light' && info && info.lightCss ? info.lightCss : (info && info.css) || '';
-  if (bgId === 'custom' && rm && rm.customBgUrl) {
-    const safeUrl = String(rm.customBgUrl).replace(/["'()\\]/g, '');
+  const safeCustom = getCleanCustomBg(rm);
+  if (bgId === 'custom' && safeCustom) {
     const veil = themeId === 'light'
       ? 'linear-gradient(180deg, rgba(241,245,255,.78), rgba(226,232,248,.86))'
       : 'linear-gradient(180deg, rgba(10,14,26,.68), rgba(10,14,26,.82))';
-    css = `${veil}, url("${safeUrl}") center / cover no-repeat`;
+    css = `${veil}, url("${safeCustom}") center / cover no-repeat`;
   } else if (themeId === 'dark') {
     css = 'radial-gradient(ellipse 84% 46% at 50% -6%, rgba(99,102,241,.2), transparent 62%), linear-gradient(172deg,#0a0f1c 0%,#11192c 54%,#090d17 100%)';
   } else if (themeId === 'gradient') {
@@ -211,14 +230,22 @@ function applyRoomThemeInPlace(rm, themeId, opts) {
     shell.style.background = resolveRoomBackdropCss(rm);
   }
   if (!(opts && opts.skipPersist) && rm) persistPartyRoom(rm, { silentRender: true });
+  return { ok: true, theme: clean };
 }
 
 function applyRoomBackgroundInPlace(rm, bgId, customUrl) {
-  if (!rm) return;
-  rm.background = bgId || 'club';
-  if (customUrl !== undefined) rm.customBgUrl = String(customUrl || '');
+  if (!rm) return { ok: false };
+  const nextBg = bgId || 'club';
+  if (customUrl !== undefined) {
+    const cleanUrl = getCleanCustomBg({ customBackgroundUrl: customUrl });
+    rm.customBackgroundUrl = cleanUrl;
+    rm.customBgUrl = cleanUrl;
+  }
+  rm.background = nextBg;
   const shell = document.getElementById('pfsShellRoot');
   if (shell) shell.style.background = resolveRoomBackdropCss(rm);
+  const info = PARTY_BG_META[nextBg];
+  return { ok: true, id: nextBg, name: (info && info.name) || nextBg };
 }
 
 /* ===== Profile Appearance & Equipped Animated Frames ===== */
@@ -301,6 +328,7 @@ function loadPartyRoomsLocal() {
 
 function sanitizeRoomObject(rm) {
   const now = Date.now();
+  const cleanCustomBg = getCleanCustomBg(rm);
   const base = {
     id: rm.id || ('pr_' + now.toString(36) + '_' + Math.random().toString(36).slice(2, 5)),
     shortId: rm.shortId || rm.fixedId || String(100000 + (Math.floor(Math.random() * 899999))),
@@ -311,7 +339,8 @@ function sanitizeRoomObject(rm) {
     mediaPlayMode: rm.mediaPlayMode || (rm.mode === 'video' ? 'video' : 'audio'),
     cover: PARTY_COVERS[rm.cover] ? rm.cover : 'aurora',
     background: PARTY_BG_META[rm.background] ? rm.background : 'club',
-    customBgUrl: String(rm.customBgUrl || ''),
+    customBackgroundUrl: cleanCustomBg,
+    customBgUrl: cleanCustomBg,
     roomTheme: rm.roomTheme || 'default',
     hostUid: rm.hostUid || '',
     hostName: rm.hostName || 'Host',
@@ -418,6 +447,11 @@ function persistPartyMemberPatch(rm, opts) {
 function persistPartyRoom(rm, opts) {
   if (!rm || !rm.id) return;
   const o = opts || {};
+  const cleanCustomBg = getCleanCustomBg(rm);
+  if (cleanCustomBg) {
+    rm.customBackgroundUrl = cleanCustomBg;
+    rm.customBgUrl = cleanCustomBg;
+  }
   rm.updatedAt = Date.now();
   rm.seats = normalizePartySeats(rm.seats, rm);
   const idx = partyRooms.findIndex(r => r && r.id === rm.id);
@@ -446,8 +480,17 @@ function ingestPartyRooms(list) {
   const merged = incoming.map(raw => {
     const next = sanitizeRoomObject(raw);
     const prev = prevById.get(next.id);
+    if (prev) {
+      const keptCustom = getCleanCustomBg(next) || getCleanCustomBg(prev);
+      if (keptCustom) {
+        next.customBackgroundUrl = keptCustom;
+        next.customBgUrl = keptCustom;
+        if (next.background !== 'custom' && prev.background === 'custom' && (!next.updatedAt || next.updatedAt <= (prev.updatedAt || 0) + 5000)) {
+          next.background = 'custom';
+        }
+      }
+    }
     if (prev && next.id === curVrId) {
-      // Protect live video & audio playback against stale member join/leave snapshots
       if (sgr && typeof sgr.resolveSafeVideoSyncState === 'function') {
         const safeV = sgr.resolveSafeVideoSyncState(prev, next, now);
         if (safeV && safeV.usePrev && safeV.videoSync) {
@@ -472,7 +515,6 @@ function ingestPartyRooms(list) {
     return next;
   });
 
-  // Preserve locally active room if cloud snapshot hasn't echoed it yet
   if (curVrId && !merged.some(r => r.id === curVrId) && prevById.has(curVrId)) {
     merged.unshift(prevById.get(curVrId));
   }
@@ -537,7 +579,7 @@ function runRoomLifecycleSweep(roomOrId, opts) {
   return { changed: false };
 }
 
-/* ===== Seats & Mic Management (Step 3: Zero "Mic Busy") ===== */
+/* ===== Seats & Mic Management (Seats 1-8 + Zero "Mic Busy") ===== */
 async function partyTakeSeat(rm, seatIdx) {
   if (!rm) return;
   const idx = Number(seatIdx);
@@ -557,12 +599,10 @@ async function partyTakeSeat(rm, seatIdx) {
   const wasOnMic = prevKey != null && isMicSeatIndex(Number(prevKey), rm);
   const willBeOnMic = isMicSeatIndex(idx, rm);
 
-  // Release mic hardware cleanly when moving off a mic seat or switching seats
   if (typeof PartyWebRtcMesh !== 'undefined' && (wasOnMic && !willBeOnMic)) {
     PartyWebRtcMesh.releaseMicStream({ clearBlocked: true });
   }
 
-  // Remove user from any previous seat (strict deduplication)
   if (rm.seats) {
     Object.keys(rm.seats).forEach(k => {
       if (rm.seats[k] && rm.seats[k].uid === uid) delete rm.seats[k];
@@ -593,7 +633,12 @@ async function partyTakeSeat(rm, seatIdx) {
       rm.seats[String(idx)].speaking = ok;
       persistPartyMemberPatch(rm, { includeSeats: true });
     }
-    if (ok) PartyWebRtcMesh.syncMicPeers(rm);
+    if (ok) {
+      PartyWebRtcMesh.syncMicPeers(rm);
+      if (typeof PartyWebRtcMesh.unlockRemoteVoicePlayback === 'function') {
+        PartyWebRtcMesh.unlockRemoteVoicePlayback();
+      }
+    }
   }
   if (window.PartyRoomExtras && typeof window.PartyRoomExtras.trackRoomDailyEvent === 'function') {
     window.PartyRoomExtras.trackRoomDailyEvent('task_mic');
@@ -602,7 +647,6 @@ async function partyTakeSeat(rm, seatIdx) {
 
 function partyLeaveSeat(rm) {
   if (!rm) return;
-  // Always release hardware mic cleanly so "Mic Busy" never lingers
   if (typeof PartyWebRtcMesh !== 'undefined') {
     PartyWebRtcMesh.releaseMicStream({ clearBlocked: true });
   }
@@ -620,8 +664,7 @@ async function toggleMyMicInRoom(rm) {
   if (!rm) return;
   const seatKey = findUserSeatKeyInRoom(rm, uid);
   if (seatKey == null || !isMicSeatIndex(Number(seatKey), rm)) {
-    // Auto-claim first available mic seat (Owner -> 0, Guest -> 1..3)
-    const pref = isSingleOwner(rm, uid) ? [0, 1, 2, 3] : [1, 2, 3];
+    const pref = isSingleOwner(rm, uid) ? [0, 1, 2, 3, 4, 5, 6, 7, 8] : [1, 2, 3, 4, 5, 6, 7, 8];
     const free = pref.find(i => !(rm.seats && rm.seats[String(i)]) && !(Array.isArray(rm.lockedSeats) && rm.lockedSeats.includes(i)));
     if (free != null) {
       await partyTakeSeat(rm, free);
@@ -634,7 +677,6 @@ async function toggleMyMicInRoom(rm) {
   const occ = rm.seats[seatKey];
   const nextMuted = !occ.muted;
   if (nextMuted) {
-    // Toggle OFF immediately releases hardware stream
     if (typeof PartyWebRtcMesh !== 'undefined') PartyWebRtcMesh.setMicMuted(true);
     occ.muted = true;
     occ.speaking = false;
@@ -651,7 +693,12 @@ async function toggleMyMicInRoom(rm) {
     });
     occ.muted = !ok;
     occ.speaking = ok;
-    if (ok) PartyWebRtcMesh.syncMicPeers(rm);
+    if (ok) {
+      PartyWebRtcMesh.syncMicPeers(rm);
+      if (typeof PartyWebRtcMesh.unlockRemoteVoicePlayback === 'function') {
+        PartyWebRtcMesh.unlockRemoteVoicePlayback();
+      }
+    }
     PartyWebRtcMesh.syncMicUiDom(rm);
   } else {
     occ.muted = false;
@@ -1013,7 +1060,6 @@ function openPartyRoom(roomId, opts) {
     rm.members[myUid].seatIdx = 0;
   }
 
-  // Isolated member patch so joining NEVER touches/pauses existing audio or video!
   if (!alreadyMember || !o.silent) {
     persistPartyMemberPatch(rm, { includeSeats: isSingleOwner(rm, myUid), silentRender: true });
   }
@@ -1030,7 +1076,6 @@ function openPartyRoom(roomId, opts) {
 
   renderFullScreenPartyRoom(true);
 
-  // Sync media without interrupting an already-playing track
   if (rm.mode === 'video' && rm.mediaPlayMode !== 'audio') {
     const vSlot = document.getElementById('pfsVideoSlot');
     if (vSlot && typeof PartyVideoSync !== 'undefined') PartyVideoSync.syncRoom(rm, vSlot);
@@ -1070,7 +1115,6 @@ function closePartyRoom(opts) {
   activePartyRoomId = null;
   minimizedPartyRoomId = null;
 
-  // Step 3: Always release mic tracks & peer connections cleanly on room exit
   if (typeof PartyWebRtcMesh !== 'undefined') PartyWebRtcMesh.cleanup();
   if (typeof PartyVideoSync !== 'undefined') PartyVideoSync.destroy();
   if (typeof PartyAudioPlayer !== 'undefined') PartyAudioPlayer.stop();
@@ -1097,7 +1141,6 @@ function closePartyRoom(opts) {
           if (rm.seats[k] && rm.seats[k].uid === myUid) delete rm.seats[k];
         });
       }
-      // Isolated member leave patch — NEVER pauses audio/video for other members in the room!
       persistPartyMemberPatch(rm, { includeSeats: true, silentRender: true });
     }
   }
@@ -1213,7 +1256,6 @@ function renderFullScreenPartyRoom(force) {
     shell.style.background = resolveRoomBackdropCss(rm);
   }
 
-  // 1. Header
   const onlineCnt = Math.max(1, Object.keys(rm.members || {}).length);
   const modeMeta = PARTY_MODES_META[rm.mode] || PARTY_MODES_META.normal;
   const hdrSig = `${rm.id}|${rm.title}|${rm.fixedId || rm.shortId}|${rm.mode}|${rm.tag}|${onlineCnt}|${rm.isOwnedRoom ? 1 : 0}`;
@@ -1238,7 +1280,6 @@ function renderFullScreenPartyRoom(force) {
     }
   }
 
-  // 2. Compact Action Subbar
   const subbar = document.getElementById('pfsSubbarSlot');
   if (subbar && (force || !subbar.dataset.boundRoom || subbar.dataset.boundRoom !== rm.id + ':' + rm.mode)) {
     subbar.dataset.boundRoom = rm.id + ':' + rm.mode;
@@ -1254,7 +1295,6 @@ function renderFullScreenPartyRoom(force) {
     }
   }
 
-  // 3. Video & Audio Stage Slots
   const vSlot = document.getElementById('pfsVideoSlot');
   if (vSlot) {
     if (rm.mode === 'video' && rm.mediaPlayMode !== 'audio') {
@@ -1285,13 +1325,11 @@ function renderFullScreenPartyRoom(force) {
     }
   }
 
-  // 4. PK Banner
   const pkSlot = document.getElementById('pfsPkSlot');
   if (pkSlot && window.PartyRoomExtras && typeof window.PartyRoomExtras.renderRoomPkStageBanner === 'function') {
     pkSlot.innerHTML = window.PartyRoomExtras.renderRoomPkStageBanner(rm) || '';
   }
 
-  // 5. Mode Stage & Seat Grid
   const stageSlot = document.getElementById('pfsStageSlot');
   if (stageSlot) {
     if (window.PartyModeStages && typeof window.PartyModeStages.renderStage === 'function') {
@@ -1308,7 +1346,6 @@ function renderFullScreenPartyRoom(force) {
     }
   }
 
-  // 6. Subtle Rules Notice
   const rulesSlot = document.getElementById('pfsRulesSlot');
   if (rulesSlot && rm.roomRules) {
     const rText = String(rm.roomRules).trim();
@@ -1318,7 +1355,6 @@ function renderFullScreenPartyRoom(force) {
     }
   }
 
-  // 7. Translucent Chat Feed (filtered for zero seek/action log spam)
   const chatFeed = document.getElementById('pfsChatFeed');
   if (chatFeed) {
     const cSig = `${rm.id}|${(rm.chat || []).length}|${rm.chat && rm.chat.length ? rm.chat[rm.chat.length - 1].id : ''}`;
@@ -1329,7 +1365,6 @@ function renderFullScreenPartyRoom(force) {
     }
   }
 
-  // 8. Bottom Dock
   const dock = document.getElementById('pfsDockSlot');
   if (dock && (force || !dock.querySelector('#pfsChatInput'))) {
     dock.innerHTML = `
@@ -1356,7 +1391,6 @@ function bindPartyShellEvents(root) {
   if (partyShellDelegatesBound) return;
   partyShellDelegatesBound = true;
 
-  // Unlock suspended AudioContext & remote peer <audio> playback on any user tap inside the room
   root.addEventListener('pointerdown', () => {
     if (typeof PartyWebRtcMesh !== 'undefined' && typeof PartyWebRtcMesh.unlockRemoteVoicePlayback === 'function') {
       PartyWebRtcMesh.unlockRemoteVoicePlayback();
@@ -1773,6 +1807,7 @@ function getOrCreateOwnedRoom() {
     const prr = PRR();
     const myProf = resolvePartyUserProfile({ uid: myUid });
     const fixedId = me.ownedRoom.fixedId || (prr && prr.generateFixedRoomId ? prr.generateFixedRoomId(myUid) : '880001');
+    const savedCustom = getCleanCustomBg(me.ownedRoom);
     owned = sanitizeRoomObject({
       id: me.ownedRoom.roomId || ('pr_owned_' + myUid.slice(0, 12)),
       fixedId,
@@ -1782,6 +1817,8 @@ function getOrCreateOwnedRoom() {
       mode: me.ownedRoom.mode || 'normal',
       cover: me.ownedRoom.cover || 'gold',
       background: me.ownedRoom.background || 'club',
+      customBackgroundUrl: savedCustom,
+      customBgUrl: savedCustom,
       isOwnedRoom: true,
       isAdvanced: true,
       ownerUid: myUid,
@@ -1801,6 +1838,7 @@ function getOrCreateOwnedRoom() {
 function syncOwnedRoomProfileSnapshot(rm) {
   if (!rm || !rm.isOwnedRoom || typeof me === 'undefined' || !me) return;
   if (rm.ownerUid !== uid && rm.hostUid !== uid) return;
+  const savedCustom = getCleanCustomBg(rm);
   me.ownedRoom = {
     ...(me.ownedRoom || {}),
     unlocked: true,
@@ -1810,7 +1848,9 @@ function syncOwnedRoomProfileSnapshot(rm) {
     tag: rm.tag,
     mode: rm.mode,
     cover: rm.cover,
-    background: rm.background
+    background: rm.background,
+    customBackgroundUrl: savedCustom,
+    customBgUrl: savedCustom
   };
   if (typeof saveMe === 'function') saveMe();
 }
