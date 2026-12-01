@@ -58,7 +58,7 @@
   }
 
   /* ===== Live Video Wallpapers (looping, muted · bought with coins) ===== */
-  const ROOM_VIDEO_BASE_PATH = 'assets/room-bg/';
+  const ROOM_VIDEO_BASE_PATH = '';
   const VIDEO_BG_SCRIM = 'linear-gradient(180deg, rgba(7, 10, 20, .30) 0%, rgba(7, 10, 20, .18) 45%, rgba(7, 10, 20, .52) 100%)';
   const ROOM_VIDEO_BACKGROUND_DEFS = [
     { id: 'vid_gojo_infinity', file: 'gojo_infinity', name: 'Gojo Infinity', price: 750, accent: '#818cf8', desc: 'Live looping wallpaper · violet void & infinity glow.' },
