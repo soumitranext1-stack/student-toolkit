@@ -25034,3 +25034,40 @@ body.st-viewer-lock{overflow:hidden !important}
 
 
 
+
+/* =====================================================================
+   CLEAN & TRANSPARENT VR UI POLISH (NON-DESTRUCTIVE APPEND)
+   ===================================================================== */
+#partyFsRoot .pfs-top-v14,
+#partyFsRoot .pfs-subbar,
+#partyFsRoot .pfs-stage,
+#partyFsRoot .pfs-rules-board,
+#partyFsRoot .pfs-chat-feed,
+#partyFsRoot .pfs-mic-bar,
+#partyFsRoot .pfs-dock-v14 {
+  background: rgba(9, 14, 28, 0.24) !important;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border-color: rgba(255, 255, 255, 0.11) !important;
+  box-shadow: none !important;
+}
+
+#partyFsRoot .pfs-seat {
+  background: rgba(15, 23, 42, 0.24) !important;
+  border-color: rgba(255, 255, 255, 0.12) !important;
+}
+
+#partyFsRoot .pfs-seat.empty .open-ring {
+  background: rgba(15, 23, 42, 0.18) !important;
+  border-color: rgba(255, 255, 255, 0.28) !important;
+}
+
+#partyFsRoot .pfs-chat-pill {
+  background: rgba(15, 23, 42, 0.34) !important;
+  border-color: rgba(255, 255, 255, 0.09) !important;
+}
+
+#partyFsRoot #pfsChatIn {
+  background: rgba(15, 23, 42, 0.36) !important;
+  border-color: rgba(255, 255, 255, 0.14) !important;
+}
