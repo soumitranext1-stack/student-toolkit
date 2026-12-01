@@ -983,44 +983,49 @@
           ? prr.ROOM_BACKGROUNDS
           : Object.values(PARTY_BG_META || {});
         const bgList = [...sevenDayWpDefs, ...baseBgList];
-        const activeBgId = live.background || 'club';
+const activeBgId = live.background || 'club';
         const customGate = prr && typeof prr.canSelectRoomBackground === 'function'
           ? prr.canSelectRoomBackground(live, 'custom')
           : { allowed: true, minLevel: 5 };
-        const myCoinsNow = Number((typeof me !== 'undefined' && me && me.coins) || 0);
+        const bgList = (prr && Array.isArray(prr.ROOM_BACKGROUNDS))
+          ? prr.ROOM_BACKGROUNDS
+          : Object.values(PARTY_BG_META || {});
+        const nowPassTs = Date.now();
+        let passMap = {};
+        try { passMap = { ...passMap, ...(JSON.parse(localStorage.getItem('sg_vr_wallpaper_passes_v1') || '{}') || {}) }; } catch {}
+        if (typeof me !== 'undefined' && me && me.wallpaperPassExpires && typeof me.wallpaperPassExpires === 'object') {
+          passMap = { ...passMap, ...me.wallpaperPassExpires };
+        }
+        const sevenDayWpDefs = [
+          {
+            id: 'anim_crimson_butterflies',
+            name: '🦋 Crimson Butterfly Glow',
+            desc: 'Floating crimson butterflies & soft petal glow · 7-day pass.',
+            coinPrice: 750,
+            durationDays: 7,
+            css: 'radial-gradient(ellipse at 50% 22%, rgba(251, 113, 133, .36), rgba(225, 29, 72, .22) 45%, transparent 72%), linear-gradient(170deg, #2a0916 0%, #3d1122 50%, #0d060b 100%)'
+          },
+          {
+            id: 'anim_gojo_void',
+            name: '🌌 Gojo Void Vortex',
+            desc: 'Infinite void aura ring & star sparks · 7-day pass.',
+            coinPrice: 850,
+            durationDays: 7,
+            css: 'radial-gradient(circle at 50% 34%, rgba(129, 140, 248, .38), rgba(30, 27, 75, .28) 46%, transparent 74%), linear-gradient(175deg, #1e1b4b 0%, #0f172a 52%, #050711 100%)'
+          },
+          {
+            id: 'anim_anime_blade_flame',
+            name: '⚔️ Anime Blade & Flame',
+            desc: 'Blazing flame core & ember sparks · 7-day pass.',
+            coinPrice: 1000,
+            durationDays: 7,
+            css: 'radial-gradient(circle at 50% 28%, rgba(245, 158, 11, .4), rgba(220, 38, 38, .24) 48%, transparent 74%), linear-gradient(175deg, #291108 0%, #171226 52%, #06070d 100%)'
+          }
+        ];
 
         body.innerHTML = `
           <div class="rlv-bg-view" data-testid="vr-backgrounds-tab">
             <div class="rlv-bg-head">
-              <div>
-                <b>7-Day Anime Wallpapers</b>
-                <small>750 🪙 · 850 🪙 · 1,000 🪙 · 7-day pass · Coins: <b data-testid="rlv-coins-bal">${myCoinsNow.toLocaleString()} 🪙</b></small>
-              </div>
-              <span class="rlv-active-pill" data-testid="rlv-active-bg-name">${esc((bgList.find(x => x.id === activeBgId) && bgList.find(x => x.id === activeBgId).name) || (PARTY_BG_META[activeBgId] && PARTY_BG_META[activeBgId].name) || activeBgId)}</span>
-            </div>
-
-            <div class="rlv-bg-grid" data-testid="rlv-7d-wp-grid">
-              ${sevenDayWpDefs.map(wp => {
-                const activePass = isPassValid(wp.id, nowPassTs);
-                const isSel = activeBgId === wp.id && activePass;
-                const badgeTxt = isSel ? 'Active · 7d' : (activePass ? fmtPassStatus(wp.id, nowPassTs) : `${wp.coinPrice.toLocaleString()} 🪙 · 7d`);
-                const btnTxt = activePass
-                  ? (isSel ? 'Equipped ✓' : 'Apply (7d Pass)')
-                  : `Buy 7d · ${wp.coinPrice.toLocaleString()} 🪙`;
-                return `<div class="rlv-bg-card ${isSel ? 'selected' : ''} ${activePass ? '' : 'locked'}" data-rlv-wp-card="${esc(wp.id)}" data-testid="rlv-wp-card-${esc(wp.id)}">
-                  <div class="rlv-bg-swatch" style="background:${wp.css}">
-                    <span class="rlv-bg-lv tabular-nums">${esc(badgeTxt)}</span>
-                  </div>
-                  <div class="rlv-bg-meta">
-                    <b>${esc(wp.name)}</b>
-                    <small>${esc(wp.desc)}</small>
-                    <button type="button" class="btn sm ${activePass ? (isSel ? 'ok' : 'ghost') : 'gold'} full" style="margin-top:6px" data-rlv-wp-action="${esc(wp.id)}" data-testid="rlv-wp-btn-${esc(wp.id)}">${esc(btnTxt)}</button>
-                  </div>
-                </div>`;
-              }).join('')}
-            </div>
-
-            <div class="rlv-bg-head" style="margin-top:4px">
               <div>
                 <b>Room Theme Style</b>
                 <small>Switch instantly between Default, Dark, Light &amp; Gradient</small>
@@ -1045,14 +1050,43 @@
 
             <div class="rlv-bg-head" style="margin-top:4px">
               <div>
+                <b>7-Day Wallpapers</b>
+                <small>750 🪙 · 850 🪙 · 1,000 🪙 · 7-day pass</small>
+              </div>
+              <span class="rlv-active-pill tabular-nums">${Number((typeof me !== 'undefined' && me && me.coins) || 0).toLocaleString()} 🪙</span>
+            </div>
+
+            <div class="rlv-bg-grid" data-testid="rlv-7d-wp-grid">
+              ${sevenDayWpDefs.map(wp => {
+                const exp = Number(passMap[wp.id] || 0);
+                const valid = exp > nowPassTs;
+                const isSel = activeBgId === wp.id && valid;
+                const remDays = valid ? Math.max(1, Math.ceil((exp - nowPassTs) / (24 * 60 * 60 * 1000))) : 7;
+                const tagTxt = isSel ? 'Active · 7d' : (valid ? `${remDays}d left` : `${wp.coinPrice.toLocaleString()} 🪙 · 7d`);
+                const btnTxt = valid ? (isSel ? 'Active ✓' : 'Apply Pass') : `Buy 7d · ${wp.coinPrice.toLocaleString()} 🪙`;
+                return `<div class="rlv-bg-card ${isSel ? 'selected' : ''} ${valid ? '' : 'locked'}" data-testid="rlv-wp-card-${esc(wp.id)}">
+                  <div class="rlv-bg-swatch" style="background:${wp.css}">
+                    <span class="rlv-bg-lv tabular-nums">${esc(tagTxt)}</span>
+                  </div>
+                  <div class="rlv-bg-meta">
+                    <b>${esc(wp.name)}</b>
+                    <small>${esc(wp.desc)}</small>
+                    <button type="button" class="btn sm ${valid ? (isSel ? 'ok' : 'ghost') : 'gold'} full" style="margin-top:6px" data-rlv-wp-action="${esc(wp.id)}" data-testid="rlv-wp-btn-${esc(wp.id)}">${esc(btnTxt)}</button>
+                  </div>
+                </div>`;
+              }).join('')}
+            </div>
+
+            <div class="rlv-bg-head" style="margin-top:4px">
+              <div>
                 <b>Room Background</b>
                 <small>Instant zero-lag backdrop switch · ${amAdmin ? 'Tap any unlocked scene to apply' : 'Owner &amp; Admins can change scene'}</small>
               </div>
-              <span class="rlv-active-pill" data-testid="rlv-active-bg-name">${esc((bgList.find(x => x.id === activeBgId) && bgList.find(x => x.id === activeBgId).name) || (PARTY_BG_META[activeBgId] && PARTY_BG_META[activeBgId].name) || activeBgId)}</span>
+              <span class="rlv-active-pill" data-testid="rlv-active-bg-name">${esc((PARTY_BG_META[activeBgId] && PARTY_BG_META[activeBgId].name) || activeBgId)}</span>
             </div>
 
             <div class="rlv-bg-grid" data-testid="rlv-bg-grid">
-              ${baseBgList.map(bg => {
+              ${bgList.map(bg => {
                 const gate = prr && typeof prr.canSelectRoomBackground === 'function'
                   ? prr.canSelectRoomBackground(live, bg.id)
                   : { allowed: true, minLevel: bg.minLevel || 1 };
@@ -1088,7 +1122,7 @@
               </div>
             </div>
           </div>
-        `;
+        `;        `;
       }
     }
 
