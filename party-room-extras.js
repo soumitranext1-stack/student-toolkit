@@ -527,6 +527,7 @@
 
       const cur = partyRooms.find(r => r && r.id === rm.id) || rm;
       if (actId === 'sit') {
+        // If admin sits on a locked seat, auto-unlock it cleanly
         if (Array.isArray(cur.lockedSeats) && cur.lockedSeats.includes(idx) && canModerateRoom(cur)) {
           cur.lockedSeats = cur.lockedSeats.filter(n => n !== idx);
         }
@@ -541,6 +542,7 @@
         const willLock = !set.has(idx);
         if (willLock) {
           set.add(idx);
+          // Clear occupant if closing seat
           if (cur.seats && cur.seats[String(idx)]) delete cur.seats[String(idx)];
         } else {
           set.delete(idx);
@@ -1087,7 +1089,6 @@
             </div>
           </div>
         `;
-      }
       }
     }
 
@@ -2123,6 +2124,7 @@
       if (!roster.some(p => p.uid === uid)) {
         roster.unshift({ uid, name: (typeof me !== 'undefined' && me?.name) || 'You', avatar: (typeof me !== 'undefined' && me?.avatar) || 'av_b1' });
       }
+      // Ensure at least 4 contenders for an exciting room tournament even when testing solo
       const fillers = [
         { uid: 'wtw_g1', name: 'Riya', avatar: 'av_g2' },
         { uid: 'wtw_g2', name: 'Kabir', avatar: 'av_b2' },
@@ -2224,6 +2226,7 @@
         if (!created.ok) return toast(created.error);
         if (typeof addReward === 'function') addReward(-created.game.entry.cost, 0, null, true);
         activeGame = created.game;
+        // Run Round 1 right away for instant action
         const r1 = rules.advanceWtwRound(activeGame);
         if (r1.ok) activeGame = r1.game;
         if (activeGame.status === 'finished') awardWtwWinner(rm, activeGame);
