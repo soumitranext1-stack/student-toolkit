@@ -56,12 +56,54 @@ const PARTY_BG_META = (() => {
       category: 'Coin Shop',
       accent: '#fbbf24',
       css: 'radial-gradient(circle at 50% 22%, rgba(251, 191, 36, .42), rgba(220, 38, 38, .22) 46%, transparent 72%), linear-gradient(170deg, #2b0a12 0%, #3d1609 50%, #09060c 100%)'
+    },
+    {
+      id: 'anim_crimson_butterflies',
+      name: '🦋 Crimson Butterfly Glow',
+      minLevel: 1,
+      coinPrice: 750,
+      durationDays: 7,
+      animated: true,
+      specialShop: true,
+      artType: 'crimson_butterflies',
+      ownedUnlock: false,
+      category: 'Coin Shop',
+      accent: '#fb7185',
+      css: 'radial-gradient(ellipse at 50% 22%, rgba(251, 113, 133, .34), rgba(225, 29, 72, .2) 45%, transparent 72%), linear-gradient(170deg, #2a0916 0%, #3d1122 50%, #0d060b 100%)'
+    },
+    {
+      id: 'anim_gojo_void',
+      name: '🌌 Gojo Void Vortex',
+      minLevel: 1,
+      coinPrice: 850,
+      durationDays: 7,
+      animated: true,
+      specialShop: true,
+      artType: 'gojo_void',
+      ownedUnlock: false,
+      category: 'Coin Shop',
+      accent: '#818cf8',
+      css: 'radial-gradient(circle at 50% 34%, rgba(129, 140, 248, .36), rgba(30, 27, 75, .28) 46%, transparent 74%), linear-gradient(175deg, #1e1b4b 0%, #0f172a 52%, #050711 100%)'
+    },
+    {
+      id: 'anim_anime_blade_flame',
+      name: '⚔️ Anime Blade & Flame',
+      minLevel: 1,
+      coinPrice: 1000,
+      durationDays: 7,
+      animated: true,
+      specialShop: true,
+      artType: 'anime_blade_flame',
+      ownedUnlock: false,
+      category: 'Coin Shop',
+      accent: '#f59e0b',
+      css: 'radial-gradient(circle at 50% 28%, rgba(245, 158, 11, .38), rgba(220, 38, 38, .22) 48%, transparent 74%), linear-gradient(175deg, #291108 0%, #171226 52%, #06070d 100%)'
     }
   ];
 
   const map = {};
   baseList.forEach((b) => {
-    if (b && b.id) map[b.id] = { ...b, coinPrice: Number(b.coinPrice || 0) };
+    if (b && b.id) map[b.id] = { ...b, coinPrice: Number(b.coinPrice || 0), durationDays: Number(b.durationDays || 0) };
   });
   shopWallpapers.forEach((sw) => {
     map[sw.id] = { ...(map[sw.id] || {}), ...sw };
@@ -70,28 +112,107 @@ const PARTY_BG_META = (() => {
 })();
 
 const ROYAL_BG_SHOP_STORAGE_KEY = 'sg_vr_owned_royal_bgs_v1';
+const WALLPAPER_PASS_STORAGE_KEY = 'sg_vr_wallpaper_passes_v1';
+
+function getWallpaperPassExpiryMap() {
+  let stored = {};
+  try {
+    const raw = JSON.parse(localStorage.getItem(WALLPAPER_PASS_STORAGE_KEY) || '{}');
+    if (raw && typeof raw === 'object') stored = raw;
+  } catch {}
+  const fromMe = (typeof me !== 'undefined' && me && me.wallpaperPassExpires && typeof me.wallpaperPassExpires === 'object')
+    ? me.wallpaperPassExpires
+    : {};
+  return { ...stored, ...fromMe };
+}
+
+function getWallpaperPassRemainingMs(bgId, nowMs = Date.now()) {
+  const meta = PARTY_BG_META[bgId];
+  if (!meta || !meta.durationDays) return Infinity;
+  const map = getWallpaperPassExpiryMap();
+  return Math.max(0, Number(map[bgId] || 0) - nowMs);
+}
+
+function isWallpaperPassActive(bgId, nowMs = Date.now()) {
+  const meta = PARTY_BG_META[bgId];
+  if (!meta || !meta.durationDays) return true;
+  return getWallpaperPassRemainingMs(bgId, nowMs) > 0;
+}
+
+function formatWallpaperPassLeft(bgId, nowMs = Date.now()) {
+  const meta = PARTY_BG_META[bgId];
+  if (!meta || !meta.durationDays) return 'Permanent';
+  const rem = getWallpaperPassRemainingMs(bgId, nowMs);
+  if (rem <= 0) return '7d pass expired';
+  const days = Math.floor(rem / (24 * 60 * 60 * 1000));
+  const hours = Math.floor((rem % (24 * 60 * 60 * 1000)) / (60 * 60 * 1000));
+  if (days >= 1) return `${days}d ${hours}h left`;
+  const mins = Math.max(1, Math.floor((rem % (60 * 60 * 1000)) / (60 * 1000)));
+  return `${hours}h ${mins}m left`;
+}
+
+function grantSevenDayWallpaperPass(bgId) {
+  const meta = PARTY_BG_META[bgId];
+  const days = Number((meta && meta.durationDays) || 7);
+  const expiry = Date.now() + days * 24 * 60 * 60 * 1000;
+  const nextMap = { ...getWallpaperPassExpiryMap(), [bgId]: expiry };
+  try {
+    localStorage.setItem(WALLPAPER_PASS_STORAGE_KEY, JSON.stringify(nextMap));
+  } catch {}
+  if (typeof me !== 'undefined' && me) {
+    me.wallpaperPassExpires = nextMap;
+    if (typeof saveMe === 'function') saveMe();
+    if (typeof dbOp === 'function' && typeof F !== 'undefined' && F && typeof userRef === 'function') {
+      dbOp(() => F.setDoc(userRef(uid), { wallpaperPassExpires: me.wallpaperPassExpires }, { merge: true }));
+    }
+  }
+  return expiry;
+}
 
 function getOwnedRoyalBackgroundIds() {
+  const now = Date.now();
   const owned = new Set(['club', 'stage', 'grid', 'royal']);
   try {
     const raw = JSON.parse(localStorage.getItem(ROYAL_BG_SHOP_STORAGE_KEY) || '[]');
-    if (Array.isArray(raw)) raw.forEach(id => { if (id) owned.add(String(id)); });
+    if (Array.isArray(raw)) {
+      raw.forEach(id => {
+        if (!id) return;
+        const key = String(id);
+        if (PARTY_BG_META[key] && PARTY_BG_META[key].durationDays) {
+          if (isWallpaperPassActive(key, now)) owned.add(key);
+        } else {
+          owned.add(key);
+        }
+      });
+    }
   } catch {}
   if (typeof me !== 'undefined' && me && Array.isArray(me.unlockedVrBackgrounds)) {
-    me.unlockedVrBackgrounds.forEach(id => { if (id) owned.add(String(id)); });
+    me.unlockedVrBackgrounds.forEach(id => {
+      if (!id) return;
+      const key = String(id);
+      if (PARTY_BG_META[key] && PARTY_BG_META[key].durationDays) {
+        if (isWallpaperPassActive(key, now)) owned.add(key);
+      } else {
+        owned.add(key);
+      }
+    });
   }
   return owned;
 }
 
 function saveOwnedRoyalBackgroundId(bgId) {
+  const key = String(bgId);
+  if (PARTY_BG_META[key] && PARTY_BG_META[key].durationDays) {
+    grantSevenDayWallpaperPass(key);
+  }
   const owned = getOwnedRoyalBackgroundIds();
-  owned.add(String(bgId));
+  owned.add(key);
   try {
     localStorage.setItem(ROYAL_BG_SHOP_STORAGE_KEY, JSON.stringify([...owned]));
   } catch {}
   if (typeof me !== 'undefined' && me) {
     const prev = Array.isArray(me.unlockedVrBackgrounds) ? me.unlockedVrBackgrounds : [];
-    me.unlockedVrBackgrounds = [...new Set([...prev, String(bgId)])];
+    me.unlockedVrBackgrounds = [...new Set([...prev, key])];
     if (typeof saveMe === 'function') saveMe();
     if (typeof dbOp === 'function' && typeof F !== 'undefined' && F && typeof userRef === 'function') {
       dbOp(() => F.setDoc(userRef(uid), { unlockedVrBackgrounds: me.unlockedVrBackgrounds }, { merge: true }));
@@ -102,12 +223,49 @@ function saveOwnedRoyalBackgroundId(bgId) {
 function renderRoyalBackgroundSvg(bgId) {
   const meta = PARTY_BG_META[bgId] || PARTY_BG_META.club;
   const accent = meta.accent || '#fbbf24';
+  if (bgId === 'anim_crimson_butterflies') {
+    return `
+      <div class="vr-bg-ambient" style="--vr-bg-accent:${esc(accent)}"></div>
+      <div class="vr-crimson-butterflies-layer" aria-hidden="true">
+        <span class="vr-bfly b1">🦋</span>
+        <span class="vr-bfly b2">🦋</span>
+        <span class="vr-bfly b3">🦋</span>
+        <span class="vr-bfly b4">✦</span>
+        <span class="vr-bfly b5">✦</span>
+      </div>
+    `;
+  }
+  if (bgId === 'anim_gojo_void') {
+    return `
+      <div class="vr-bg-ambient" style="--vr-bg-accent:${esc(accent)}"></div>
+      <div class="vr-gojo-void-layer" aria-hidden="true">
+        <div class="vr-void-ring"></div>
+        <span class="vr-void-spark s1">✦</span>
+        <span class="vr-void-spark s2">✧</span>
+        <span class="vr-void-spark s3">✦</span>
+        <span class="vr-void-spark s4">✧</span>
+      </div>
+    `;
+  }
+  if (bgId === 'anim_anime_blade_flame') {
+    return `
+      <div class="vr-bg-ambient" style="--vr-bg-accent:${esc(accent)}"></div>
+      <div class="vr-blade-flame-layer" aria-hidden="true">
+        <div class="vr-flame-aura"></div>
+        <span class="vr-flame-ember e1">🔥</span>
+        <span class="vr-flame-ember e2">⚡</span>
+        <span class="vr-flame-ember e3">🔥</span>
+        <span class="vr-flame-ember e4">✦</span>
+      </div>
+    `;
+  }
   return `<div class="vr-bg-ambient" style="--vr-bg-accent:${esc(accent)}"></div>`;
 }
 window.renderRoyalBackgroundSvg = renderRoyalBackgroundSvg;
 
 function openVrBackgroundShopModal(rm) {
   if (!rm) return;
+  const now = Date.now();
   const rules = PRR();
   const lvInfo = rules && typeof rules.computeRoomLevel === 'function'
     ? rules.computeRoomLevel(rm.roomXp || 0)
@@ -139,12 +297,13 @@ function openVrBackgroundShopModal(rm) {
         ${allBgs.map(bg => {
           const price = Number(bg.coinPrice || 0);
           const reqLv = Number(bg.minLevel || 1);
+          const isPass = Boolean(bg.durationDays);
           const isBought = price <= 0 || ownedSet.has(bg.id);
           const lvLocked = roomLv < reqLv;
           const isSelected = (rm.background || 'club') === bg.id;
           const statusTxt = price > 0 && !isBought
-            ? `${price.toLocaleString()} 🪙`
-            : (lvLocked ? `Lv.${reqLv}+` : (isSelected ? 'Active ✓' : 'Owned'));
+            ? (isPass ? `${price.toLocaleString()} 🪙 · ${bg.durationDays}d` : `${price.toLocaleString()} 🪙`)
+            : (lvLocked ? `Lv.${reqLv}+` : (isPass ? formatWallpaperPassLeft(bg.id, now) : (isSelected ? 'Active ✓' : 'Owned')));
 
           return `
             <div class="vr-bg-tile ${isSelected ? 'selected' : ''}" style="background:${bg.css}">
@@ -154,7 +313,7 @@ function openVrBackgroundShopModal(rm) {
               </div>
               <div class="vr-bg-tile-acts">
                 ${price > 0 && !isBought
-                  ? `<button type="button" class="btn sm gold full" data-buy-vrbg="${esc(bg.id)}" data-testid="buy-vrbg-${esc(bg.id)}">Buy ${price.toLocaleString()} 🪙</button>`
+                  ? `<button type="button" class="btn sm gold full" data-buy-vrbg="${esc(bg.id)}" data-testid="buy-vrbg-${esc(bg.id)}">${isPass ? `7d Pass · ${price.toLocaleString()} 🪙` : `Buy ${price.toLocaleString()} 🪙`}</button>`
                   : `<button type="button" class="btn sm ${isSelected ? 'ok' : 'ghost'} full" data-use-vrbg="${esc(bg.id)}" data-testid="use-vrbg-${esc(bg.id)}" ${lvLocked ? 'disabled' : ''}>${isSelected ? 'Equipped ✓' : 'Apply'}</button>`
                 }
               </div>
@@ -206,7 +365,9 @@ function openVrBackgroundShopModal(rm) {
       persistPartyRoom(live);
       if (typeof updateHud === 'function') updateHud();
       if (typeof playSfx === 'function') playSfx('levelUp');
-      toast(`✨ Unlocked & applied ${meta ? meta.name : bgId}!`);
+      toast(meta && meta.durationDays
+        ? `✨ Unlocked ${meta.name} for ${meta.durationDays} days!`
+        : `✨ Unlocked & applied ${meta ? meta.name : bgId}!`);
       m.close();
       openVrBackgroundShopModal(live);
       return;
@@ -217,6 +378,9 @@ function openVrBackgroundShopModal(rm) {
       const bgId = useBtn.dataset.useVrbg;
       const live = partyRooms.find(r => r && r.id === rm.id) || rm;
       if (!assertRoomPerm(live, 'edit_settings')) return;
+      if (PARTY_BG_META[bgId] && PARTY_BG_META[bgId].durationDays && !isWallpaperPassActive(bgId)) {
+        return toast('7-day wallpaper pass expired — unlock again in Coin Shop');
+      }
       live.background = bgId;
       live.updatedAt = Date.now();
       const root = document.getElementById('partyFsRoot');
