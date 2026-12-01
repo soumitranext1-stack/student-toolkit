@@ -3761,7 +3761,16 @@ const PartyWebRtcMesh = (() => {
     isRecovering = false;
     testStateOverride = null;
     clearRecoveryTimers();
-    stopAndClearRawStream();
+    if (rawLocalStream) {
+      rawLocalStream.getAudioTracks().forEach(t => {
+        try { t.enabled = false; } catch {}
+      });
+    }
+    if (processedLocalStream) {
+      processedLocalStream.getAudioTracks().forEach(t => {
+        try { t.enabled = false; } catch {}
+      });
+    }
     localInputLevel = 0;
     localMeterBars = [0.12, 0.12, 0.12, 0.12, 0.12];
     speakingUsers.delete(uid);
@@ -3828,10 +3837,15 @@ const PartyWebRtcMesh = (() => {
     }
     pc.ontrack = ev => {
       const audioEl = getRemoteAudioEl(remoteUid);
-      if (ev.streams && ev.streams[0]) {
-        audioEl.srcObject = ev.streams[0];
+      const streamObj = (ev.streams && ev.streams[0])
+        ? ev.streams[0]
+        : (ev.track ? new MediaStream([ev.track]) : null);
+      if (streamObj) {
+        audioEl.srcObject = streamObj;
+        audioEl.muted = !partySpeakerOn;
+        audioEl.volume = 0.98;
         audioEl.play().catch(() => {});
-        attachRemoteAnalyser(remoteUid, ev.streams[0]);
+        attachRemoteAnalyser(remoteUid, streamObj);
         ensureVoiceMonitorRunning();
       }
     };
