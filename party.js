@@ -380,6 +380,19 @@ function normalizePartyRoom(rm) {
     musicIsFallback: Boolean(rm.musicIsFallback),
     musicError: String(rm.musicError || ''),
     musicPlaying: Boolean(rm.musicPlaying),
+    audioSync: (typeof window !== 'undefined' && window.BgAudioRules && typeof window.BgAudioRules.normalizeAudioSyncState === 'function')
+      ? window.BgAudioRules.normalizeAudioSyncState(rm.audioSync, rm)
+      : {
+          url: String((rm.audioSync && rm.audioSync.url) || rm.musicUrl || ''),
+          trackId: String((rm.audioSync && rm.audioSync.trackId) || rm.musicTrackId || ''),
+          playing: rm.audioSync && rm.audioSync.playing != null ? Boolean(rm.audioSync.playing) : Boolean(rm.musicPlaying && rm.musicUrl),
+          seekSec: Math.max(0, Number((rm.audioSync && rm.audioSync.seekSec) || 0)),
+          durationSec: Math.max(0, Number((rm.audioSync && rm.audioSync.durationSec) || rm.musicDurationSec || 0)),
+          playbackRate: 1,
+          updatedAt: Number((rm.audioSync && rm.audioSync.updatedAt) || rm.updatedAt || now),
+          updatedBy: String((rm.audioSync && rm.audioSync.updatedBy) || ''),
+          seq: Math.max(0, Math.floor(Number((rm.audioSync && rm.audioSync.seq) || 0)))
+        },
     videoTitle: String(rm.videoTitle || ''),
     youtubeId: videoSync.videoId,
     videoSync,
@@ -619,6 +632,33 @@ function handleIncomingPartyRoomBroadcast(payload) {
     return;
   }
 
+  // Isolated member join/leave/seat update: NEVER touch audioSync, videoSync, or pause active media!
+  if (kind === 'member_update' && payload.patch && rm) {
+    const p = payload.patch;
+    if (p.members && typeof p.members === 'object') rm.members = p.members;
+    if (p.member && p.member.uid) {
+      rm.members = { ...(rm.members || {}), [p.member.uid]: p.member };
+    }
+    if (p.seats && typeof p.seats === 'object') rm.seats = normalizePartySeats(p.seats, rm);
+    if (Array.isArray(p.admins)) rm.admins = p.admins;
+    if (Array.isArray(p.micOrder)) rm.micOrder = p.micOrder;
+    if (p.hostUid) rm.hostUid = p.hostUid;
+    if (p.hostName) rm.hostName = p.hostName;
+    if (p.activeHostUid) rm.activeHostUid = p.activeHostUid;
+    if (p.activeHostName) rm.activeHostName = p.activeHostName;
+    if (p.status) rm.status = p.status;
+    if (p.updatedAt) rm.updatedAt = Number(p.updatedAt);
+    savePartyRoomsLocal();
+    if (activePartyRoomId === rid) {
+      PartyWebRtcMesh.syncMicPeers(rm);
+      renderFullScreenPartyRoom();
+    } else if (minimizedPartyRoomId === rid) {
+      renderFloatingVrPill();
+    }
+    renderPartyHub();
+    return;
+  }
+
   if (kind === 'room_update' && payload.room) {
     const incoming = normalizePartyRoom(payload.room);
     if (!incoming) return;
@@ -627,18 +667,38 @@ function handleIncomingPartyRoomBroadcast(payload) {
       return;
     }
     const rules = PRR();
-    if (rm && rules) {
-      incoming.chat = rules.mergeRoomChatMessages([rm.chat, incoming.chat], Array.from(partyDeletedMsgIds), 45);
-      incoming.reactions = rules.mergeRoomReactions([rm.reactions, incoming.reactions], 24);
-      if (typeof rules.resolveSafeRoomMode === 'function') {
-        const safeM = rules.resolveSafeRoomMode(rm, incoming, Date.now());
-        incoming.mode = safeM.mode;
-        incoming.mediaPlayMode = safeM.mediaPlayMode;
-        incoming.modeUpdatedAt = safeM.modeUpdatedAt;
+    const nowTs = Date.now();
+    const sgr = typeof window !== 'undefined' ? window.ShowGamesRules : null;
+    const bgRules = typeof window !== 'undefined' ? window.BgAudioRules : null;
+    if (rm) {
+      if (rules) {
+        incoming.chat = rules.mergeRoomChatMessages([rm.chat, incoming.chat], Array.from(partyDeletedMsgIds), 45);
+        incoming.reactions = rules.mergeRoomReactions([rm.reactions, incoming.reactions], 24);
+        if (typeof rules.resolveSafeRoomMode === 'function') {
+          const safeM = rules.resolveSafeRoomMode(rm, incoming, nowTs);
+          incoming.mode = safeM.mode;
+          incoming.mediaPlayMode = safeM.mediaPlayMode;
+          incoming.modeUpdatedAt = safeM.modeUpdatedAt;
+        }
+      }
+      if (sgr && typeof sgr.resolveSafeVideoSyncState === 'function') {
+        const safeVs = sgr.resolveSafeVideoSyncState(rm, incoming, nowTs);
+        if (safeVs && safeVs.usePrev) {
+          incoming.videoSync = safeVs.videoSync;
+          incoming.youtubeId = safeVs.videoSync.kind === 'youtube' ? safeVs.videoSync.videoId : '';
+        }
+      }
+      if (bgRules && typeof bgRules.resolveSafeAudioSyncState === 'function') {
+        const safeAs = bgRules.resolveSafeAudioSyncState(rm, incoming, nowTs);
+        if (safeAs && safeAs.usePrev) {
+          incoming.audioSync = safeAs.audioSync;
+          incoming.musicUrl = safeAs.audioSync.url || rm.musicUrl;
+          incoming.musicTrackId = safeAs.audioSync.trackId || rm.musicTrackId;
+          incoming.musicPlaying = Boolean(safeAs.audioSync.playing);
+        }
       }
     }
     if ((activePartyRoomId === rid || minimizedPartyRoomId === rid) && PartyAudioPlayer && typeof PartyAudioPlayer.getState === 'function') {
-      const bgRules = typeof window !== 'undefined' ? window.BgAudioRules : null;
       const curAudio = PartyAudioPlayer.getState();
       if (curAudio && (curAudio.logicalUrl || curAudio.url) && bgRules && typeof bgRules.shouldIgnoreRoomAudioSync === 'function') {
         const audioGuard = bgRules.shouldIgnoreRoomAudioSync(
@@ -652,13 +712,15 @@ function handleIncomingPartyRoomBroadcast(payload) {
             isActuallyPlaying: Boolean(curAudio.actuallyPlaying),
             currentSec: curAudio.progress ? curAudio.progress.currentSec : 0,
             lastLocalActionAt: curAudio.lastLocalActionAt || 0,
-            lastVisibleReturnAt: curAudio.lastVisibleReturnAt || 0
+            lastVisibleReturnAt: curAudio.lastVisibleReturnAt || 0,
+            lastAppliedAudioSyncSeq: curAudio.lastAppliedAudioSyncSeq || 0
           },
           incoming,
           {
             source: 'snapshot',
+            localUid: typeof uid !== 'undefined' ? uid : '',
             isHidden: typeof document !== 'undefined' && document.visibilityState === 'hidden',
-            nowMs: Date.now(),
+            nowMs: nowTs,
             returnGraceMs: 6000,
             localActionGraceMs: 8000,
             baseHref: typeof window !== 'undefined' && window.location ? window.location.href : ''
@@ -729,6 +791,11 @@ const PartyAudioPlayer = (() => {
   let lastError = null;
   let isAudioScrubbing = false;
   let progressIv = 0;
+  let lastAppliedAudioSyncSeq = 0;
+  let lastAppliedAudioSyncSig = '';
+  let html5PrimedForGesture = false;
+  let html5PrimingInFlight = false;
+  let audioSyncBc = null;
 
   function markLocalAction() {
     lastLocalActionAt = Date.now();
@@ -1073,11 +1140,12 @@ const PartyAudioPlayer = (() => {
     }
   }
 
-  function bindMediaSessionHandlers() {
+  function bindMediaSessionHandlers(force) {
     bindBackgroundVisibilityGuard();
-    if (mediaSessionBound) return;
     if (typeof navigator === 'undefined' || !('mediaSession' in navigator) || typeof navigator.mediaSession.setActionHandler !== 'function') return;
+    if (!force && mediaSessionBound && window.__sgMediaSessionOwner === 'audio') return;
     mediaSessionBound = true;
+    window.__sgMediaSessionOwner = 'audio';
     const setHandler = (action, fn) => {
       try { navigator.mediaSession.setActionHandler(action, fn); } catch {}
     };
@@ -1115,7 +1183,9 @@ const PartyAudioPlayer = (() => {
       markLocalAction();
       const offset = Number(details && details.seekOffset) || 10;
       const cur = getProgress().currentSec || 0;
-      seekTo(Math.max(0, cur - offset));
+      const target = Math.max(0, cur - offset);
+      seekTo(target);
+      if (typeof mediaHandlers.onSeek === 'function') mediaHandlers.onSeek(target);
     });
     setHandler('seekforward', (details) => {
       markLocalAction();
@@ -1126,6 +1196,7 @@ const PartyAudioPlayer = (() => {
         ? rules.clampSeekTarget((p.currentSec || 0) + offset, p.durationSec)
         : (p.durationSec > 0 ? Math.min(p.durationSec, (p.currentSec || 0) + offset) : (p.currentSec || 0) + offset);
       seekTo(target);
+      if (typeof mediaHandlers.onSeek === 'function') mediaHandlers.onSeek(target);
     });
     setHandler('seekto', (details) => {
       if (!details || !Number.isFinite(details.seekTime)) return;
@@ -1339,11 +1410,12 @@ const PartyAudioPlayer = (() => {
       } else if (!el.isConnected && document.body) {
         document.body.appendChild(el);
       }
-      // Keep audio element visually offscreen (1x1) with controls attr so UA audio:not([controls]){display:none!important} never disables background playback on screen lock
+      // Keep audio element visually invisible inside viewport bounds (1x1 at bottom-left) with controls attr
+      // so mobile Chrome never applies offscreen-media throttling or audio:not([controls]){display:none} suspension
       el.controls = true;
       el.setAttribute('aria-hidden', 'true');
       el.setAttribute('tabindex', '-1');
-      el.style.cssText = 'display:block !important;position:fixed;left:-9999px;top:-9999px;width:1px;height:1px;opacity:0.001;pointer-events:none;';
+      el.style.cssText = 'display:block !important;position:fixed;left:0;bottom:0;width:1px;height:1px;opacity:0.001;pointer-events:none;z-index:-1;';
       el.setAttribute('playsinline', '');
       el.setAttribute('webkit-playsinline', '');
       el.preload = 'auto';
@@ -1358,12 +1430,12 @@ const PartyAudioPlayer = (() => {
           }
         };
         const scheduleStallRecovery = () => {
-          if (activeEngine !== 'html5' || !wantPlaying || explicitUserPause || !partySpeakerOn || !el || el.ended) return;
+          if (html5PrimingInFlight || activeEngine !== 'html5' || !wantPlaying || explicitUserPause || !partySpeakerOn || !el || el.ended) return;
           clearStallTimer();
           const snapTime = Number.isFinite(el.currentTime) ? el.currentTime : 0;
           stallRecoverTimer = setTimeout(() => {
             stallRecoverTimer = 0;
-            if (activeEngine !== 'html5' || !wantPlaying || explicitUserPause || !partySpeakerOn || !el || el.ended) return;
+            if (html5PrimingInFlight || activeEngine !== 'html5' || !wantPlaying || explicitUserPause || !partySpeakerOn || !el || el.ended) return;
             const curTime = Number.isFinite(el.currentTime) ? el.currentTime : 0;
             if (el.paused || (Math.abs(curTime - snapTime) < 0.05 && el.readyState < 3)) {
               attemptBackgroundResume('html5_stall_recover');
@@ -1371,7 +1443,8 @@ const PartyAudioPlayer = (() => {
           }, 2600);
         };
         el.addEventListener('play', () => {
-          if (activeEngine !== 'html5') return;
+          if (html5PrimingInFlight || activeEngine !== 'html5') return;
+          html5PrimedForGesture = true;
           explicitUserPause = false;
           bgResumeAttempts = 0;
           bindMediaSessionHandlers();
@@ -1381,7 +1454,8 @@ const PartyAudioPlayer = (() => {
           startProgressTick();
         });
         el.addEventListener('playing', () => {
-          if (activeEngine !== 'html5') return;
+          if (html5PrimingInFlight || activeEngine !== 'html5') return;
+          html5PrimedForGesture = true;
           clearStallTimer();
           lastError = null;
           explicitUserPause = false;
@@ -1397,7 +1471,7 @@ const PartyAudioPlayer = (() => {
           updateProgressDom();
         });
         el.addEventListener('timeupdate', () => {
-          if (activeEngine !== 'html5') return;
+          if (html5PrimingInFlight || activeEngine !== 'html5') return;
           if (Number.isFinite(el.currentTime) && el.currentTime >= 0) {
             lastKnownGoodPositionSec = el.currentTime;
           }
@@ -1406,7 +1480,7 @@ const PartyAudioPlayer = (() => {
           }
         });
         el.addEventListener('seeked', () => {
-          if (activeEngine !== 'html5') return;
+          if (html5PrimingInFlight || activeEngine !== 'html5') return;
           if (Number.isFinite(el.currentTime) && el.currentTime >= 0) {
             lastKnownGoodPositionSec = el.currentTime;
           }
@@ -1416,6 +1490,7 @@ const PartyAudioPlayer = (() => {
         el.addEventListener('stalled', scheduleStallRecovery);
         el.addEventListener('waiting', scheduleStallRecovery);
         el.addEventListener('canplay', () => {
+          if (html5PrimingInFlight) return;
           clearStallTimer();
           if (pendingSeekSec != null) applyPendingHtml5Seek();
           const isVis = typeof document === 'undefined' || document.visibilityState === 'visible';
@@ -1425,14 +1500,14 @@ const PartyAudioPlayer = (() => {
           }
         });
         el.addEventListener('durationchange', () => {
-          if (activeEngine !== 'html5') return;
+          if (html5PrimingInFlight || activeEngine !== 'html5') return;
           if (pendingSeekSec != null) applyPendingHtml5Seek();
           syncMediaSessionMetadata();
           syncMediaSessionFromReality(true);
           updateProgressDom();
         });
         el.addEventListener('pause', () => {
-          if (activeEngine !== 'html5') return;
+          if (html5PrimingInFlight || activeEngine !== 'html5') return;
           if (!el.ended) {
             if (Number.isFinite(el.currentTime) && el.currentTime > 0) {
               lastKnownGoodPositionSec = el.currentTime;
@@ -1450,17 +1525,19 @@ const PartyAudioPlayer = (() => {
           }
         });
         el.addEventListener('loadedmetadata', () => {
-          if (activeEngine !== 'html5') return;
+          if (html5PrimingInFlight || activeEngine !== 'html5') return;
           if (pendingSeekSec != null) applyPendingHtml5Seek();
           syncMediaSessionMetadata();
           syncMediaSessionFromReality(true);
           updateProgressDom();
         });
         el.addEventListener('error', () => {
+          if (html5PrimingInFlight) return;
           clearStallTimer();
           handleHtml5AudioError();
         });
         el.addEventListener('ended', () => {
+          if (html5PrimingInFlight) return;
           clearStallTimer();
           if (activeEngine !== 'html5') return;
           syncMediaSessionFromReality(true);
@@ -1800,8 +1877,9 @@ const PartyAudioPlayer = (() => {
     isAudioScrubbing = Boolean(flag);
   }
 
-  function seekTo(sec) {
-    markLocalAction();
+  function seekTo(sec, opts) {
+    const o = opts || {};
+    if (!o.fromRemoteSync) markLocalAction();
     const p = getProgress();
     const rules = typeof window !== 'undefined' ? window.BgAudioRules : null;
     const target = rules && typeof rules.clampSeekTarget === 'function'
@@ -1812,13 +1890,13 @@ const PartyAudioPlayer = (() => {
       if (activeEngine === 'html5') {
         const audio = ensureHtml5();
         if (audio) {
-          if (audio.readyState >= 1 && !audio.error && audio.getAttribute('src')) {
+          if (!html5PrimingInFlight && audio.readyState >= 1 && !audio.error && audio.getAttribute('src')) {
             // Always use exact currentTime assignment (fastSeek can stall on VBR AAC/MP3 streams in notification scrubbers)
             audio.currentTime = target;
             pendingSeekSec = null;
           } else {
             pendingSeekSec = target;
-            if (ensureHtml5ReadyForPlayback(audio, target) && wantPlaying && !explicitUserPause && partySpeakerOn) {
+            if (!html5PrimingInFlight && ensureHtml5ReadyForPlayback(audio, target) && wantPlaying && !explicitUserPause && partySpeakerOn) {
               const pr = audio.play();
               if (pr && typeof pr.catch === 'function') pr.catch(() => syncMediaSessionFromReality(true, target));
             }
@@ -1856,8 +1934,34 @@ const PartyAudioPlayer = (() => {
     lastError = null;
   }
 
+  function primeHtml5AudioForUserGesture() {
+    // Mobile Chrome / GitHub Pages strictly enforces synchronous user activation on <audio>.play().
+    // Unlocking #bgAudioPlayer synchronously with a tiny silent WAV before async stream extraction
+    // guarantees the subsequent async audio.play() succeeds without NotAllowedError and keeps
+    // Chrome's background Media Notification alive.
+    if (html5PrimedForGesture || !partySpeakerOn) return;
+    const audio = ensureHtml5();
+    if (!audio) return;
+    const rules = typeof window !== 'undefined' ? window.BgAudioRules : null;
+    if (!rules || typeof rules.buildSilentKeepAliveWavDataUri !== 'function') return;
+    try {
+      html5PrimingInFlight = true;
+      audio.loop = false;
+      audio.muted = false;
+      audio.volume = 0.01;
+      audio.src = rules.buildSilentKeepAliveWavDataUri(0.25);
+      const pr = audio.play();
+      if (pr && typeof pr.then === 'function') {
+        pr.then(() => {
+          html5PrimedForGesture = true;
+        }).catch(() => {});
+      }
+    } catch {}
+  }
+
   function attachAndPlayHtml5Stream(streamUrl, canonicalUrl, opts) {
     const o = opts || {};
+    html5PrimingInFlight = false;
     destroyHiddenYtPlayer();
     const audio = ensureHtml5();
     const rules = typeof window !== 'undefined' ? window.BgAudioRules : null;
@@ -1874,6 +1978,7 @@ const PartyAudioPlayer = (() => {
         : logicalUrl === canonicalUrl
     );
     const sameSrc = activeEngine === 'html5' && hasSameAttached && sameLogical;
+    const startAt = Number.isFinite(Number(o.startAtSec)) && Number(o.startAtSec) > 0 ? Number(o.startAtSec) : 0;
     activeEngine = 'html5';
     logicalUrl = canonicalUrl;
     currentUrl = canonicalUrl;
@@ -1886,19 +1991,26 @@ const PartyAudioPlayer = (() => {
     audio.muted = !partySpeakerOn;
     if (!sameSrc || o.forceReload) {
       audio.src = streamUrl;
-      if (!sameLogical || o.resetPosition) {
+      if (startAt > 0) {
+        lastKnownGoodPositionSec = startAt;
+        pendingSeekSec = startAt;
+      } else if (!sameLogical || o.resetPosition) {
         lastKnownGoodPositionSec = 0;
         pendingSeekSec = null;
         try { audio.currentTime = 0; } catch {}
       } else if (lastKnownGoodPositionSec > 0) {
         pendingSeekSec = lastKnownGoodPositionSec;
       }
+    } else if (startAt > 0 && Math.abs((audio.currentTime || 0) - startAt) > 1.8) {
+      seekTo(startAt, { fromRemoteSync: Boolean(o.fromRemoteSync) });
     }
     if (partySpeakerOn) {
       if (audio.paused || !sameSrc || o.forceReload) {
         const p = audio.play();
         if (p && typeof p.then === 'function') {
           p.then(() => {
+            html5PrimedForGesture = true;
+            bindMediaSessionHandlers();
             syncMediaSessionMetadata();
             syncMediaSessionFromReality(true);
           }).catch((err) => {
@@ -1917,6 +2029,7 @@ const PartyAudioPlayer = (() => {
   function resolveAndPlayYtAudioHtml5First(canonicalUrl, ytAudioId, ytSearchQ, o) {
     const gen = ++playGeneration;
     const cat = typeof PMC === 'function' ? PMC() : null;
+    const startAt = Number.isFinite(Number(o && o.startAtSec)) && Number(o.startAtSec) > 0 ? Number(o.startAtSec) : 0;
     activeEngine = 'html5';
     logicalUrl = canonicalUrl;
     currentUrl = canonicalUrl;
@@ -1927,17 +2040,26 @@ const PartyAudioPlayer = (() => {
     wantPlaying = true;
     explicitUserPause = false;
     bgResumeAttempts = 0;
-    if (o.resetPosition !== false) {
+    if (startAt > 0) {
+      lastKnownGoodPositionSec = startAt;
+      pendingSeekSec = startAt;
+    } else if (o.resetPosition !== false) {
       lastKnownGoodPositionSec = 0;
       pendingSeekSec = null;
     }
-    stopHtml5Only();
     destroyHiddenYtPlayer();
+    if (o && o.source !== 'snapshot' && o.source !== 'remote_sync') {
+      primeHtml5AudioForUserGesture();
+    } else {
+      html5PrimingInFlight = false;
+      stopHtml5Only();
+    }
     syncMediaSessionFromReality(true);
     requestWakeLock();
 
     const fallbackToHiddenYt = (target) => {
       if (gen !== playGeneration || !wantPlaying) return;
+      html5PrimingInFlight = false;
       stopHtml5Only();
       activeEngine = 'yt_audio';
       logicalUrl = canonicalUrl;
@@ -1962,14 +2084,19 @@ const PartyAudioPlayer = (() => {
       if (gen !== playGeneration || !wantPlaying) return;
       if (vid && cat && typeof cat.resolveDirectHtml5AudioStream === 'function') {
         try {
-          const res = await cat.resolveDirectHtml5AudioStream(vid, { timeoutMs: 3200 });
+          const res = await cat.resolveDirectHtml5AudioStream(vid, { timeoutMs: 4200 });
           if (gen !== playGeneration || !wantPlaying) return;
           if (res && res.ok && res.url) {
             if (res.durationSec > 0 && expectedDurationSec <= 0) expectedDurationSec = res.durationSec;
             directResolvedVideoId = vid;
             directCandidateStreams = Array.isArray(res.candidates) && res.candidates.length ? res.candidates : [{ url: res.url }];
             directCandidateIdx = 0;
-            attachAndPlayHtml5Stream(res.url, canonicalUrl, { forceReload: true, resetPosition: lastKnownGoodPositionSec <= 0 });
+            attachAndPlayHtml5Stream(res.url, canonicalUrl, {
+              forceReload: true,
+              resetPosition: lastKnownGoodPositionSec <= 0,
+              startAtSec: lastKnownGoodPositionSec > 0 ? lastKnownGoodPositionSec : 0,
+              fromRemoteSync: Boolean(o && o.fromRemoteSync)
+            });
             return;
           }
         } catch {}
@@ -1995,7 +2122,7 @@ const PartyAudioPlayer = (() => {
       return false;
     }
 
-    if (o.source !== 'snapshot') markLocalAction();
+    if (o.source !== 'snapshot' && o.source !== 'remote_sync' && !o.fromRemoteSync) markLocalAction();
     stopKeepAliveAudio();
     bindMediaSessionHandlers();
     syncMediaSessionMetadata({
@@ -2012,17 +2139,21 @@ const PartyAudioPlayer = (() => {
         ? rules.isSameAudioSource(logicalUrl, clean, baseHref)
         : logicalUrl === clean
     );
+    const startAt = Number.isFinite(Number(o.startAtSec)) && Number(o.startAtSec) > 0 ? Number(o.startAtSec) : 0;
 
     const ytAudioId = extractYtAudioId(clean);
     const ytSearchQ = !ytAudioId ? extractYtAudioSearchQuery(clean) : '';
     if (ytAudioId || ytSearchQ) {
       // If we are ALREADY playing this exact song on HTML5 <audio> (direct-resolved) and not forcing reload, keep it running smoothly!
-      if (sameCanonical && !o.forceReload && activeEngine === 'html5' && resolvedStreamUrl && el && el.getAttribute('src') && !el.error) {
+      if (sameCanonical && !o.forceReload && activeEngine === 'html5' && resolvedStreamUrl && el && el.getAttribute('src') && !el.error && !html5PrimingInFlight) {
         wantPlaying = true;
         explicitUserPause = false;
         el.loop = wantLoop;
         el.volume = getEffectiveVolume01();
         el.muted = !partySpeakerOn;
+        if (startAt > 0 && Math.abs((el.currentTime || 0) - startAt) > 1.8) {
+          seekTo(startAt, { fromRemoteSync: Boolean(o.fromRemoteSync) });
+        }
         if (partySpeakerOn && el.paused) {
           const p = el.play();
           if (p && typeof p.catch === 'function') p.catch(() => syncMediaSessionFromReality(true));
@@ -2037,12 +2168,20 @@ const PartyAudioPlayer = (() => {
         wantPlaying = true;
         explicitUserPause = false;
         applyTargetToReadyYtPlayer(ytAudioId ? { type: 'video', videoId: ytAudioId } : { type: 'search', query: ytSearchQ }, false);
+        if (startAt > 0 && Math.abs(getProgress().currentSec - startAt) > 1.8) {
+          seekTo(startAt, { fromRemoteSync: Boolean(o.fromRemoteSync) });
+        }
         syncMediaSessionFromReality(true);
         requestWakeLock();
         return Boolean(title || clean);
       }
       // Resolve direct HTML5 <audio> stream FIRST so background/screen-off playback works cleanly on #bgAudioPlayer
-      resolveAndPlayYtAudioHtml5First(clean, ytAudioId, ytSearchQ, { resetPosition: !sameCanonical || Boolean(o.resetPosition) });
+      resolveAndPlayYtAudioHtml5First(clean, ytAudioId, ytSearchQ, {
+        resetPosition: !sameCanonical || Boolean(o.resetPosition),
+        startAtSec: startAt,
+        source: o.source,
+        fromRemoteSync: Boolean(o.fromRemoteSync)
+      });
       return Boolean(title || clean);
     }
 
@@ -2055,8 +2194,9 @@ const PartyAudioPlayer = (() => {
     return Boolean(title || clean);
   }
 
-  function setPlaying(play) {
-    markLocalAction();
+  function setPlaying(play, opts) {
+    const o = opts || {};
+    if (!o.fromRemoteSync) markLocalAction();
     stopKeepAliveAudio();
     wantPlaying = Boolean(play);
     explicitUserPause = !wantPlaying;
@@ -2088,7 +2228,12 @@ const PartyAudioPlayer = (() => {
     if (wantPlaying && !getPlayableHtml5Url() && (extractYtAudioId(logicalUrl) || extractYtAudioSearchQuery(logicalUrl))) {
       const vid = extractYtAudioId(logicalUrl);
       const q = !vid ? extractYtAudioSearchQuery(logicalUrl) : '';
-      resolveAndPlayYtAudioHtml5First(logicalUrl, vid, q, { resetPosition: false });
+      resolveAndPlayYtAudioHtml5First(logicalUrl, vid, q, {
+        resetPosition: false,
+        startAtSec: lastKnownGoodPositionSec > 0 ? lastKnownGoodPositionSec : 0,
+        source: o.fromRemoteSync ? 'remote_sync' : 'local',
+        fromRemoteSync: Boolean(o.fromRemoteSync)
+      });
       return;
     }
     const audio = ensureHtml5();
@@ -2099,6 +2244,8 @@ const PartyAudioPlayer = (() => {
         const p = audio.play();
         if (p && typeof p.then === 'function') {
           p.then(() => {
+            html5PrimedForGesture = true;
+            bindMediaSessionHandlers();
             syncMediaSessionMetadata();
             syncMediaSessionFromReality(true);
           }).catch((err) => {
@@ -2112,23 +2259,168 @@ const PartyAudioPlayer = (() => {
       requestWakeLock();
       startProgressTick();
     } else {
-      if (audio && Number.isFinite(audio.currentTime) && audio.currentTime > 0) {
+      if (audio && Number.isFinite(audio.currentTime) && audio.currentTime > 0 && !html5PrimingInFlight) {
         lastKnownGoodPositionSec = audio.currentTime;
       }
       if (audio) audio.pause();
-      syncMediaSessionFromReality(true, audio ? audio.currentTime : lastKnownGoodPositionSec);
+      syncMediaSessionFromReality(true, audio && !html5PrimingInFlight ? audio.currentTime : lastKnownGoodPositionSec);
       releaseWakeLock();
       stopProgressTick();
     }
   }
 
+  function recordAppliedSyncSeq(audioSync) {
+    if (!audioSync || typeof audioSync !== 'object') return;
+    const seq = Math.max(0, Math.floor(Number(audioSync.seq || 0)));
+    if (seq > lastAppliedAudioSyncSeq) {
+      lastAppliedAudioSyncSeq = seq;
+    }
+    const rules = typeof window !== 'undefined' ? window.BgAudioRules : null;
+    if (rules && typeof rules.buildAudioSyncSignature === 'function') {
+      lastAppliedAudioSyncSig = rules.buildAudioSyncSignature(audioSync);
+    }
+  }
+
+  function broadcastSyncUpdate(rm, patch, opts) {
+    if (!rm) return null;
+    const o = opts || {};
+    const rules = typeof window !== 'undefined' ? window.BgAudioRules : null;
+    const now = Date.now();
+    const prev = rules && typeof rules.normalizeAudioSyncState === 'function'
+      ? rules.normalizeAudioSyncState(rm.audioSync, rm)
+      : {
+          url: String(rm.musicUrl || ''),
+          trackId: String(rm.musicTrackId || ''),
+          playing: Boolean(rm.musicPlaying),
+          seekSec: 0,
+          durationSec: Number(rm.musicDurationSec || 0),
+          playbackRate: 1,
+          updatedAt: now,
+          updatedBy: '',
+          seq: Number((rm.audioSync && rm.audioSync.seq) || 0)
+        };
+    const p = patch || {};
+    const liveProg = getProgress();
+    const nextRaw = {
+      ...prev,
+      ...p,
+      url: p.url != null ? String(p.url) : String(rm.musicUrl || prev.url || ''),
+      trackId: p.trackId != null ? String(p.trackId) : String(rm.musicTrackId || prev.trackId || ''),
+      playing: p.playing != null ? Boolean(p.playing) : Boolean(rm.musicPlaying),
+      seekSec: p.seekSec != null ? Math.max(0, Number(p.seekSec) || 0) : Math.max(0, Math.round((liveProg.currentSec || 0) * 10) / 10),
+      durationSec: p.durationSec != null ? Math.max(0, Number(p.durationSec) || 0) : Math.max(0, Math.round(liveProg.durationSec || rm.musicDurationSec || prev.durationSec || 0)),
+      playbackRate: 1,
+      updatedAt: now,
+      updatedBy: typeof uid !== 'undefined' ? String(uid || '') : '',
+      seq: (prev.seq || 0) + 1
+    };
+    const next = rules && typeof rules.normalizeAudioSyncState === 'function'
+      ? rules.normalizeAudioSyncState(nextRaw, rm)
+      : nextRaw;
+
+    rm.audioSync = next;
+    rm.musicUrl = next.url;
+    rm.musicTrackId = next.trackId;
+    rm.musicPlaying = Boolean(next.playing);
+    if (next.durationSec > 0) rm.musicDurationSec = next.durationSec;
+    rm.updatedAt = now;
+    recordAppliedSyncSeq(next);
+
+    if (!o.fromLocalPlayer) {
+      syncFromRoom(rm, { source: 'local' });
+    }
+
+    initAudioCrossTabChannel();
+    try {
+      const payload = {
+        roomId: rm.id,
+        audioSync: next,
+        musicUrl: rm.musicUrl,
+        musicTrackId: rm.musicTrackId,
+        musicTitle: rm.musicTitle || '',
+        musicArtist: rm.musicArtist || '',
+        musicThumb: rm.musicThumb || '',
+        musicPlaying: rm.musicPlaying,
+        musicDurationSec: rm.musicDurationSec || 0,
+        fromUid: typeof uid !== 'undefined' ? uid : '',
+        ts: now
+      };
+      if (audioSyncBc) audioSyncBc.postMessage(payload);
+      localStorage.setItem('sg_party_audio_sync_ping', JSON.stringify(payload));
+    } catch {}
+
+    if (!o.skipPersist) {
+      savePartyRoomsLocal();
+      if (!String(rm.id).startsWith('pr_seed_') && online && db && F && typeof F.updateDoc === 'function' && o.targetedOnly) {
+        Promise.resolve(F.updateDoc(F.doc(db, 'party_rooms', rm.id), {
+          audioSync: next,
+          musicPlaying: rm.musicPlaying,
+          musicUrl: rm.musicUrl,
+          musicTrackId: rm.musicTrackId,
+          updatedAt: now
+        })).catch(() => persistPartyRoom(rm, { silentRender: Boolean(o.silentRender) }));
+        if (!o.silentRender && activePartyRoomId === rm.id) renderFullScreenPartyRoom();
+      } else {
+        persistPartyRoom(rm, { silentRender: Boolean(o.silentRender) });
+      }
+    }
+    return next;
+  }
+
+  function handleIncomingAudioCrossTabSync(payload) {
+    if (!payload || !payload.roomId || !payload.audioSync) return;
+    if (payload.fromUid && typeof uid !== 'undefined' && payload.fromUid === uid) return;
+    const rm = partyRooms.find(r => r && r.id === payload.roomId);
+    if (!rm) return;
+    const rules = typeof window !== 'undefined' ? window.BgAudioRules : null;
+    const incomingAs = rules && typeof rules.normalizeAudioSyncState === 'function'
+      ? rules.normalizeAudioSyncState(payload.audioSync, payload)
+      : payload.audioSync;
+    const curAs = rules && typeof rules.normalizeAudioSyncState === 'function'
+      ? rules.normalizeAudioSyncState(rm.audioSync, rm)
+      : (rm.audioSync || { seq: 0, updatedAt: 0 });
+    if (incomingAs.seq < curAs.seq && incomingAs.updatedAt <= curAs.updatedAt) return;
+    rm.audioSync = incomingAs;
+    if (payload.musicUrl != null) rm.musicUrl = String(payload.musicUrl);
+    if (payload.musicTrackId != null) rm.musicTrackId = String(payload.musicTrackId);
+    if (payload.musicTitle) rm.musicTitle = String(payload.musicTitle);
+    if (payload.musicArtist) rm.musicArtist = String(payload.musicArtist);
+    if (payload.musicThumb != null) rm.musicThumb = String(payload.musicThumb);
+    if (payload.musicDurationSec) rm.musicDurationSec = Number(payload.musicDurationSec);
+    rm.musicPlaying = Boolean(incomingAs.playing);
+    savePartyRoomsLocal();
+    if (activePartyRoomId === rm.id || minimizedPartyRoomId === rm.id) {
+      syncFromRoom(rm, { source: 'snapshot' });
+      if (activePartyRoomId === rm.id) renderFullScreenPartyRoom();
+      else if (minimizedPartyRoomId === rm.id) renderFloatingVrPill();
+    }
+  }
+
+  function initAudioCrossTabChannel() {
+    if (!audioSyncBc && typeof BroadcastChannel !== 'undefined') {
+      try {
+        audioSyncBc = new BroadcastChannel('sg_party_audio_sync');
+        audioSyncBc.onmessage = (ev) => handleIncomingAudioCrossTabSync(ev && ev.data);
+      } catch {}
+    }
+    if (typeof window !== 'undefined' && !window.__sgPartyAudioStorageBound) {
+      window.__sgPartyAudioStorageBound = true;
+      window.addEventListener('storage', (ev) => {
+        if (ev.key !== 'sg_party_audio_sync_ping' || !ev.newValue) return;
+        try { handleIncomingAudioCrossTabSync(JSON.parse(ev.newValue)); } catch {}
+      });
+    }
+  }
+
   function syncFromRoom(rm, opts) {
+    initAudioCrossTabChannel();
     const o = opts && typeof opts === 'object' ? opts : {};
     const source = String(o.source || 'local');
     const rules = typeof window !== 'undefined' ? window.BgAudioRules : null;
     const baseHref = typeof window !== 'undefined' && window.location ? window.location.href : '';
     const isHidden = typeof document !== 'undefined' && document.visibilityState === 'hidden';
     const hasActiveTrack = hasActiveTrackNow();
+    const nowMs = Date.now();
 
     const guard = rules && typeof rules.shouldIgnoreRoomAudioSync === 'function'
       ? rules.shouldIgnoreRoomAudioSync(
@@ -2142,12 +2434,21 @@ const PartyAudioPlayer = (() => {
             isActuallyPlaying: isActuallyPlaying(),
             currentSec: getProgress().currentSec,
             lastLocalActionAt,
-            lastVisibleReturnAt
+            lastVisibleReturnAt,
+            lastAppliedAudioSyncSeq
           },
           rm || {},
-          { source, isHidden, nowMs: Date.now(), returnGraceMs: 6000, localActionGraceMs: 8000, baseHref }
+          {
+            source,
+            localUid: typeof uid !== 'undefined' ? uid : '',
+            isHidden,
+            nowMs,
+            returnGraceMs: 6000,
+            localActionGraceMs: 8000,
+            baseHref
+          }
         )
-      : { ignore: false, metadataOnly: false };
+      : { ignore: false, metadataOnly: false, isRemoteSyncCommand: false };
 
     if (guard && guard.ignore) {
       if (guard.metadataOnly && rm && rm.musicUrl) {
@@ -2202,17 +2503,55 @@ const PartyAudioPlayer = (() => {
       ? rules.matchesLocalTrackUrl({ url: currentUrl, logicalUrl }, rm.musicUrl, baseHref)
       : (logicalUrl === rm.musicUrl || currentUrl === rm.musicUrl);
 
-    // When re-opening an already active room on the same track, preserve local playback progress cleanly
-    if (source === 'open_room' && hasActiveTrack && matchesCurrent) {
+    const incAs = rm.audioSync && typeof rm.audioSync === 'object'
+      ? (rules && typeof rules.normalizeAudioSyncState === 'function'
+          ? rules.normalizeAudioSyncState(rm.audioSync, rm)
+          : rm.audioSync)
+      : null;
+    const isRemoteCmd = Boolean(guard && guard.isRemoteSyncCommand);
+    const syncedTargetSec = (incAs && incAs.seq > 0 && rules && typeof rules.computeAudioTargetSec === 'function')
+      ? rules.computeAudioTargetSec(incAs, nowMs)
+      : 0;
+    if (incAs && incAs.seq > 0) {
+      recordAppliedSyncSeq(incAs);
+    }
+
+    // When re-opening an already active room on the same track (without a newer remote command), preserve local progress cleanly
+    if (source === 'open_room' && hasActiveTrack && matchesCurrent && !isRemoteCmd) {
       syncMediaSessionMetadata({ title: trackTitle, artist: trackArtist, album: trackAlbum, artworkUrl: trackArtwork });
       syncMediaSessionFromReality(true);
       updateProgressDom();
       return;
     }
 
-    if (rm.musicPlaying) {
+    // 2-Device Remote Sync for the SAME already-loaded track: apply play/pause & seek smoothly without reloading src!
+    if (isRemoteCmd && hasActiveTrack && matchesCurrent) {
+      syncMediaSessionMetadata({ title: trackTitle, artist: trackArtist, album: trackAlbum, artworkUrl: trackArtwork });
+      const localCur = getProgress().currentSec || 0;
+      const shouldPlay = incAs ? Boolean(incAs.playing) : Boolean(rm.musicPlaying);
+      if (shouldPlay) {
+        if (!isActuallyPlaying() || !wantPlaying) {
+          setPlaying(true, { fromRemoteSync: true });
+        }
+        if (Math.abs(localCur - syncedTargetSec) > 1.8) {
+          seekTo(syncedTargetSec, { fromRemoteSync: true });
+        }
+      } else {
+        setPlaying(false, { fromRemoteSync: true });
+        if (Math.abs(localCur - syncedTargetSec) > 0.75) {
+          seekTo(syncedTargetSec, { fromRemoteSync: true });
+        }
+      }
+      updateProgressDom();
+      return;
+    }
+
+    const wantRoomPlaying = incAs && incAs.seq > 0 ? Boolean(incAs.playing) : Boolean(rm.musicPlaying);
+    const startAtSec = (incAs && incAs.seq > 0 && syncedTargetSec > 0) ? syncedTargetSec : 0;
+
+    if (wantRoomPlaying) {
       const hasAttachedSrc = activeEngine === 'html5'
-        ? Boolean(el && el.isConnected && el.getAttribute('src') && !el.error && matchesCurrent)
+        ? Boolean(el && el.isConnected && el.getAttribute('src') && !el.error && !html5PrimingInFlight && matchesCurrent)
         : Boolean(activeEngine === 'yt_audio' && (ytCurrentVideoId || ytCurrentSearchQuery) && matchesCurrent);
       const changed = rules && typeof rules.shouldReloadAudioTrack === 'function'
         ? rules.shouldReloadAudioTrack(
@@ -2228,7 +2567,9 @@ const PartyAudioPlayer = (() => {
         durationSec: durSec,
         loop: shouldLoop,
         forceReload: changed,
-        source
+        startAtSec,
+        source: isRemoteCmd ? 'remote_sync' : source,
+        fromRemoteSync: isRemoteCmd
       });
     } else {
       bindMediaSessionHandlers();
@@ -2240,6 +2581,7 @@ const PartyAudioPlayer = (() => {
       });
       if (targetEngine === 'yt_audio') {
         if (!matchesCurrent) {
+          html5PrimingInFlight = false;
           stopHtml5Only();
           destroyHiddenYtPlayer();
           activeEngine = 'html5';
@@ -2251,17 +2593,22 @@ const PartyAudioPlayer = (() => {
           directResolvedVideoId = '';
         }
         currentTrackId = String(rm.musicTrackId || '');
-        setPlaying(false);
+        if (startAtSec > 0) {
+          lastKnownGoodPositionSec = startAtSec;
+          pendingSeekSec = startAtSec;
+        }
+        setPlaying(false, { fromRemoteSync: isRemoteCmd });
       } else {
         destroyHiddenYtPlayer();
         const audio = ensureHtml5();
         audio.loop = shouldLoop;
         const attached = audio.getAttribute('src') || '';
-        const sameAttached = Boolean(attached) && (
+        const sameAttached = Boolean(attached) && !html5PrimingInFlight && (
           rules && typeof rules.isSameAudioSource === 'function'
             ? rules.isSameAudioSource(attached, rm.musicUrl, baseHref)
             : attached === rm.musicUrl
         );
+        html5PrimingInFlight = false;
         activeEngine = 'html5';
         logicalUrl = rm.musicUrl;
         currentUrl = rm.musicUrl;
@@ -2270,7 +2617,10 @@ const PartyAudioPlayer = (() => {
         if (!sameAttached) {
           audio.src = rm.musicUrl;
         }
-        setPlaying(false);
+        if (startAtSec > 0) {
+          seekTo(startAtSec, { fromRemoteSync: isRemoteCmd });
+        }
+        setPlaying(false, { fromRemoteSync: isRemoteCmd });
       }
     }
   }
@@ -2299,6 +2649,7 @@ const PartyAudioPlayer = (() => {
 
   function stop() {
     playGeneration += 1;
+    html5PrimingInFlight = false;
     wantPlaying = false;
     explicitUserPause = true;
     bgResumeAttempts = 0;
@@ -2306,6 +2657,8 @@ const PartyAudioPlayer = (() => {
     lastKnownGoodPositionSec = 0;
     pendingSeekSec = null;
     lastMediaMetaSig = '';
+    lastAppliedAudioSyncSeq = 0;
+    lastAppliedAudioSyncSig = '';
     if (bgResumeTimer) { clearTimeout(bgResumeTimer); bgResumeTimer = 0; }
     if (stallRecoverTimer) { clearTimeout(stallRecoverTimer); stallRecoverTimer = 0; }
     if (returnCoalesceTimer) { clearTimeout(returnCoalesceTimer); returnCoalesceTimer = 0; }
@@ -2326,7 +2679,10 @@ const PartyAudioPlayer = (() => {
     stopHtml5Only();
     destroyHiddenYtPlayer();
     stopKeepAliveAudio();
-    syncMediaSessionState('none');
+    if (typeof window === 'undefined' || !window.__sgMediaSessionOwner || window.__sgMediaSessionOwner === 'audio') {
+      if (typeof window !== 'undefined') window.__sgMediaSessionOwner = '';
+      syncMediaSessionState('none');
+    }
     releaseWakeLock();
   }
 
@@ -2357,6 +2713,8 @@ const PartyAudioPlayer = (() => {
       lastLocalActionAt,
       lastVisibleReturnAt,
       lastKnownGoodPositionSec,
+      lastAppliedAudioSyncSeq,
+      lastAppliedAudioSyncSig,
       wakeLockEnabled,
       wakeLockActive: Boolean(wakeLockSentinel),
       keepAliveActive: false,
@@ -2378,6 +2736,9 @@ const PartyAudioPlayer = (() => {
     getProgress,
     updateProgressDom,
     syncFromRoom,
+    broadcastSyncUpdate,
+    recordAppliedSyncSeq,
+    handleIncomingCrossTabSync: handleIncomingAudioCrossTabSync,
     syncSpeaker,
     setOnEnded,
     setOnError,
@@ -2429,8 +2790,146 @@ const PartyVideoSync = (() => {
   let videoDuckFactor = 1;
   let videoTargetDuckFactor = 1;
   let videoDuckIv = 0;
+  let lastVideoMetaSig = '';
+  let lastVideoPosSyncAt = 0;
+  let videoVisBound = false;
 
   const SGR = () => window.ShowGamesRules || null;
+
+  function isVideoActuallyPlaying() {
+    if (mountedKind === 'direct' && htmlVideoEl) {
+      return Boolean(!htmlVideoEl.paused && !htmlVideoEl.ended);
+    }
+    if (mountedKind === 'youtube' && ytPlayer && ytReady && typeof ytPlayer.getPlayerState === 'function') {
+      try { return Number(ytPlayer.getPlayerState()) === 1; } catch {}
+    }
+    return Boolean(currentSyncState && currentSyncState.playing);
+  }
+
+  function bindVideoMediaSession() {
+    if (typeof navigator === 'undefined' || !('mediaSession' in navigator) || typeof navigator.mediaSession.setActionHandler !== 'function') return;
+    if (!videoVisBound && typeof document !== 'undefined') {
+      videoVisBound = true;
+      document.addEventListener('visibilitychange', () => {
+        if (!activeRoomId || !mountedSourceKey || !currentSyncState) return;
+        syncVideoMediaSession(true);
+      });
+    }
+    if (window.__sgMediaSessionOwner === 'video') return;
+    window.__sgMediaSessionOwner = 'video';
+    const setH = (action, fn) => {
+      try { navigator.mediaSession.setActionHandler(action, fn); } catch {}
+    };
+    setH('play', () => {
+      const rm = partyRooms.find(r => r && r.id === activeRoomId);
+      if (rm && currentSyncState && !currentSyncState.playing && canModerateRoom(rm)) {
+        handleAction(rm, 'toggle');
+      } else if (mountedKind === 'direct' && htmlVideoEl && htmlVideoEl.paused) {
+        htmlVideoEl.play().catch(() => {});
+      } else if (mountedKind === 'youtube' && ytPlayer && ytReady && typeof ytPlayer.playVideo === 'function') {
+        try { ytPlayer.playVideo(); } catch {}
+      }
+      syncVideoMediaSession(true);
+    });
+    setH('pause', () => {
+      const rm = partyRooms.find(r => r && r.id === activeRoomId);
+      if (rm && currentSyncState && currentSyncState.playing && canModerateRoom(rm)) {
+        handleAction(rm, 'toggle');
+      } else if (mountedKind === 'direct' && htmlVideoEl && !htmlVideoEl.paused) {
+        htmlVideoEl.pause();
+      } else if (mountedKind === 'youtube' && ytPlayer && ytReady && typeof ytPlayer.pauseVideo === 'function') {
+        try { ytPlayer.pauseVideo(); } catch {}
+      }
+      syncVideoMediaSession(true);
+    });
+    setH('stop', () => {
+      const rm = partyRooms.find(r => r && r.id === activeRoomId);
+      if (rm && currentSyncState && currentSyncState.playing && canModerateRoom(rm)) {
+        handleAction(rm, 'toggle');
+      } else if (mountedKind === 'direct' && htmlVideoEl) {
+        htmlVideoEl.pause();
+      }
+      syncVideoMediaSession(true);
+    });
+    setH('seekbackward', () => {
+      const rm = partyRooms.find(r => r && r.id === activeRoomId);
+      if (rm && canModerateRoom(rm)) handleAction(rm, 'back10');
+    });
+    setH('seekforward', () => {
+      const rm = partyRooms.find(r => r && r.id === activeRoomId);
+      if (rm && canModerateRoom(rm)) handleAction(rm, 'fwd10');
+    });
+    setH('seekto', (details) => {
+      if (!details || !Number.isFinite(details.seekTime)) return;
+      const rm = partyRooms.find(r => r && r.id === activeRoomId);
+      const target = Math.max(0, Math.round(details.seekTime * 10) / 10);
+      if (rm && canModerateRoom(rm)) {
+        broadcastSyncUpdate(rm, { seekSec: target }, '');
+      } else if (mountedKind === 'direct' && htmlVideoEl && htmlVideoEl.readyState >= 1) {
+        try { htmlVideoEl.currentTime = target; } catch {}
+      }
+      syncVideoMediaSession(true);
+    });
+    setH('nexttrack', () => {
+      const rm = partyRooms.find(r => r && r.id === activeRoomId);
+      if (rm && canModerateRoom(rm)) handleAction(rm, 'next-queue');
+    });
+  }
+
+  function syncVideoMediaSession(forcePos) {
+    if (!activeRoomId || !mountedSourceKey || !currentSyncState) return;
+    if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
+    bindVideoMediaSession();
+    const rm = partyRooms.find(r => r && r.id === activeRoomId);
+    const rules = typeof window !== 'undefined' ? window.BgAudioRules : null;
+    const vidTitle = (rm && (rm.videoTitle || rm.musicTitle)) || 'Watch Together Video';
+    const roomTitle = (rm && rm.title) || 'Study Game Party';
+    const ytThumb = currentSyncState.kind === 'youtube' && currentSyncState.videoId
+      ? `https://i.ytimg.com/vi/${currentSyncState.videoId}/hqdefault.jpg`
+      : '';
+    try {
+      if (typeof MediaMetadata === 'function') {
+        const built = rules && typeof rules.buildMediaSessionMetadata === 'function'
+          ? rules.buildMediaSessionMetadata({ title: vidTitle, artist: 'Watch Together · Study Game', album: roomTitle, artworkUrl: ytThumb }, { baseHref: window.location.href })
+          : { title: vidTitle, artist: 'Watch Together · Study Game', album: roomTitle, artwork: [{ src: new URL('icon-192.png', window.location.href).href, sizes: '192x192', type: 'image/png' }] };
+        const sig = rules && typeof rules.buildMediaMetadataSignature === 'function'
+          ? rules.buildMediaMetadataSignature(built)
+          : `${built.title}|${built.artist}|${built.album}`;
+        if (!navigator.mediaSession.metadata || sig !== lastVideoMetaSig) {
+          lastVideoMetaSig = sig;
+          navigator.mediaSession.metadata = new MediaMetadata(built);
+        }
+      }
+      const playingNow = isVideoActuallyPlaying();
+      navigator.mediaSession.playbackState = playingNow ? 'playing' : 'paused';
+      const now = Date.now();
+      if (typeof navigator.mediaSession.setPositionState === 'function' && (forcePos || now - lastVideoPosSyncAt >= 1800)) {
+        const dur = getDuration() || currentSyncState.durationSec || 0;
+        const pos = getLocalTime();
+        const rate = (mountedKind === 'direct' && htmlVideoEl && Number.isFinite(htmlVideoEl.playbackRate) && htmlVideoEl.playbackRate > 0) ? htmlVideoEl.playbackRate : 1;
+        const posObj = rules && typeof rules.computeMediaSessionPosition === 'function'
+          ? rules.computeMediaSessionPosition(pos, dur, rate)
+          : (dur > 0 ? { duration: dur, playbackRate: 1, position: Math.max(0, Math.min(dur, pos || 0)) } : null);
+        if (posObj) {
+          navigator.mediaSession.setPositionState(posObj);
+          lastVideoPosSyncAt = now;
+        }
+      }
+    } catch {}
+  }
+
+  function clearVideoMediaSession() {
+    lastVideoMetaSig = '';
+    lastVideoPosSyncAt = 0;
+    if (typeof window !== 'undefined' && window.__sgMediaSessionOwner === 'video') {
+      window.__sgMediaSessionOwner = '';
+      try {
+        if (typeof navigator !== 'undefined' && 'mediaSession' in navigator) {
+          navigator.mediaSession.playbackState = 'none';
+        }
+      } catch {}
+    }
+  }
 
   function normSync(raw, fallbackYt) {
     const r = raw && typeof raw === 'object' ? raw : {};
@@ -2668,6 +3167,7 @@ const PartyVideoSync = (() => {
         }
       } catch {}
     }
+    syncVideoMediaSession(true);
     updateControlsUI();
   }
 
@@ -3002,6 +3502,7 @@ const PartyVideoSync = (() => {
     mountedSourceKey = '';
     mountedKind = '';
     lastAppliedSig = '';
+    clearVideoMediaSession();
   }
 
   function destroy() {
@@ -3110,7 +3611,7 @@ const PartyVideoSync = (() => {
         const sec = Math.max(0, Number(scrub.value) || 0);
         const curRm = partyRooms.find(r => r.id === activeRoomId);
         if (curRm) {
-          broadcastSyncUpdate(curRm, { seekSec: sec }, `${me.name} skipped video to ${fmtClock(sec)}`);
+          broadcastSyncUpdate(curRm, { seekSec: sec }, '');
         }
       };
     }
@@ -3131,13 +3632,18 @@ const PartyVideoSync = (() => {
           }, videoEventAbortCtrl ? { once: true, signal: videoEventAbortCtrl.signal } : { once: true });
         }
         htmlVideoEl.addEventListener('play', () => {
+          syncVideoMediaSession(true);
           if (Date.now() < suppressUntil) return;
           const curRm = partyRooms.find(r => r.id === activeRoomId);
           if (curRm && !curRm.videoSync?.playing) {
             broadcastSyncUpdate(curRm, { playing: true, seekSec: Math.round((htmlVideoEl.currentTime || 0) * 10) / 10 }, '', { fromLocalPlayer: true });
           }
         }, evtOpts);
+        htmlVideoEl.addEventListener('playing', () => syncVideoMediaSession(true), evtOpts);
+        htmlVideoEl.addEventListener('timeupdate', () => syncVideoMediaSession(false), evtOpts);
+        htmlVideoEl.addEventListener('durationchange', () => syncVideoMediaSession(true), evtOpts);
         htmlVideoEl.addEventListener('pause', () => {
+          syncVideoMediaSession(true);
           if (Date.now() < suppressUntil || !htmlVideoEl || htmlVideoEl.seeking) return;
           const curRm = partyRooms.find(r => r.id === activeRoomId);
           if (curRm && curRm.videoSync?.playing) {
@@ -3145,6 +3651,7 @@ const PartyVideoSync = (() => {
           }
         }, evtOpts);
         htmlVideoEl.addEventListener('seeked', () => {
+          syncVideoMediaSession(true);
           if (Date.now() < suppressUntil || !htmlVideoEl) return;
           const curRm = partyRooms.find(r => r.id === activeRoomId);
           if (curRm) {
@@ -3152,7 +3659,8 @@ const PartyVideoSync = (() => {
           }
         }, evtOpts);
         htmlVideoEl.addEventListener('ended', () => {
-          const curRm = partyRooms.find(r => r.id === activeRoomId);
+          syncVideoMediaSession(true);
+          const curRm = partyRooms.find(r => r && r.id === activeRoomId);
           if (curRm && typeof handleRoomTrackEnded === 'function') handleRoomTrackEnded(curRm, 'video');
         }, evtOpts);
         htmlVideoEl.addEventListener('error', () => {
@@ -3243,6 +3751,9 @@ const PartyVideoSync = (() => {
                     updateControlsUI();
                   }
                   const curT = Math.max(0, Math.round((Number(ytPlayer?.getCurrentTime?.() || 0)) * 10) / 10);
+                  if (ev.data === YT.PlayerState.PLAYING || ev.data === YT.PlayerState.PAUSED) {
+                    syncVideoMediaSession(true);
+                  }
                   if (ev.data === YT.PlayerState.PLAYING && !curRm.videoSync?.playing) {
                     lastExpectedYtSec = curT;
                     lastExpectedYtTs = Date.now();
@@ -3322,15 +3833,15 @@ const PartyVideoSync = (() => {
     const curSec = Math.max(0, Math.round(getLocalTime() * 10) / 10);
     if (act === 'toggle') {
       const nextPlaying = !vs.playing;
-      broadcastSyncUpdate(rm, { playing: nextPlaying, seekSec: curSec }, `${me.name} ${nextPlaying ? 'played' : 'paused'} video at ${fmtClock(curSec)}`);
+      broadcastSyncUpdate(rm, { playing: nextPlaying, seekSec: curSec }, '');
     } else if (act === 'back10') {
       const target = Math.max(0, Math.round((curSec - 10) * 10) / 10);
-      broadcastSyncUpdate(rm, { seekSec: target }, `${me.name} jumped -10s (${fmtClock(target)})`);
+      broadcastSyncUpdate(rm, { seekSec: target }, '');
     } else if (act === 'fwd10') {
       const dur = getDuration() || vs.durationSec || 0;
       const raw = curSec + 10;
       const target = dur > 0 ? Math.min(dur, raw) : raw;
-      broadcastSyncUpdate(rm, { seekSec: Math.round(target * 10) / 10 }, `${me.name} skipped +10s (${fmtClock(target)})`);
+      broadcastSyncUpdate(rm, { seekSec: Math.round(target * 10) / 10 }, '');
     }
   }
 
@@ -5172,7 +5683,11 @@ function runRoomLifecycleSweep(roomOrId, opts) {
   }
 
   if (!(opts && opts.skipPersist)) {
-    persistPartyRoom(nextRoom, { fullReplace: true, silentRender: Boolean(opts && opts.silent) });
+    persistPartyMemberPatch(nextRoom, {
+      includeSeats: true,
+      includeHost: Boolean(res.hostTransferred),
+      silentRender: Boolean(opts && opts.silent)
+    });
   }
   return res;
 }
@@ -5287,8 +5802,26 @@ function subscribeActiveRoomDoc(roomId) {
       }
       const prev = partyRooms.find(r => r && r.id === roomId);
       const rules = PRR();
+      const sgr = typeof window !== 'undefined' ? window.ShowGamesRules : null;
+      const bgRules = typeof window !== 'undefined' ? window.BgAudioRules : null;
       const snapNow = Date.now();
       if (prev) {
+        if (sgr && typeof sgr.resolveSafeVideoSyncState === 'function') {
+          const safeVs = sgr.resolveSafeVideoSyncState(prev, data, snapNow);
+          if (safeVs && safeVs.preservedPrev && safeVs.videoSync) {
+            data.videoSync = safeVs.videoSync;
+            if (safeVs.youtubeId != null) data.youtubeId = safeVs.youtubeId;
+          }
+        }
+        if (bgRules && typeof bgRules.resolveSafeAudioSyncState === 'function') {
+          const safeAs = bgRules.resolveSafeAudioSyncState(prev, data, snapNow);
+          if (safeAs && safeAs.preservedPrev && safeAs.audioSync) {
+            data.audioSync = safeAs.audioSync;
+            if (safeAs.musicUrl != null) data.musicUrl = safeAs.musicUrl;
+            if (safeAs.musicTrackId != null) data.musicTrackId = safeAs.musicTrackId;
+            if (safeAs.musicPlaying != null) data.musicPlaying = safeAs.musicPlaying;
+          }
+        }
         if (rules) {
           data.chat = rules.mergeRoomChatMessages([prev.chat, data.chat], Array.from(partyDeletedMsgIds), 45);
           data.reactions = rules.mergeRoomReactions([prev.reactions, data.reactions], 24);
@@ -5309,8 +5842,8 @@ function subscribeActiveRoomDoc(roomId) {
         });
         data.videoViewerStates = mergedViewerStates;
       }
-      // Preserve local audio playback state across routine room snapshots (presence heartbeats, background/return)
-      const bgRules = typeof window !== 'undefined' ? window.BgAudioRules : null;
+      // Preserve local audio playback state across routine room snapshots (member join/leave, heartbeats, background/return)
+      // while allowing genuine remote 2-device audioSync commands (new seq from another device) to pass through!
       const curAudio = PartyAudioPlayer && typeof PartyAudioPlayer.getState === 'function' ? PartyAudioPlayer.getState() : null;
       if (curAudio && (curAudio.logicalUrl || curAudio.url) && bgRules && typeof bgRules.shouldIgnoreRoomAudioSync === 'function') {
         const audioGuard = bgRules.shouldIgnoreRoomAudioSync(
@@ -5324,11 +5857,13 @@ function subscribeActiveRoomDoc(roomId) {
             isActuallyPlaying: Boolean(curAudio.actuallyPlaying),
             currentSec: curAudio.progress ? curAudio.progress.currentSec : 0,
             lastLocalActionAt: curAudio.lastLocalActionAt || 0,
-            lastVisibleReturnAt: curAudio.lastVisibleReturnAt || 0
+            lastVisibleReturnAt: curAudio.lastVisibleReturnAt || 0,
+            lastAppliedAudioSyncSeq: curAudio.lastAppliedAudioSyncSeq || 0
           },
           data,
           {
             source: 'snapshot',
+            localUid: typeof uid !== 'undefined' ? uid : '',
             isHidden: typeof document !== 'undefined' && document.visibilityState === 'hidden',
             nowMs: snapNow,
             returnGraceMs: 6000,
@@ -5434,9 +5969,87 @@ function persistPartyRoom(room, opts) {
   }
 }
 
+// Targeted member/seat/host persistence: NEVER overwrites live musicPlaying, audioSync, videoSync, queue, or mode!
+function persistPartyMemberPatch(room, opts) {
+  if (!room || !room.id) return;
+  const o = opts || {};
+  const now = Date.now();
+  room.seats = normalizePartySeats(room.seats, room);
+  const rules = PRR();
+  if (rules && typeof rules.normalizeMembersMap === 'function') {
+    room.members = rules.normalizeMembersMap(room, now);
+  }
+  room.updatedAt = now;
+  const idx = partyRooms.findIndex(r => r && r.id === room.id);
+  if (idx >= 0) partyRooms[idx] = room;
+  else partyRooms = [room, ...partyRooms].slice(0, 24);
+  savePartyRoomsLocal();
+
+  const bcPatch = { updatedAt: now };
+  const fsPatch = { updatedAt: now };
+  if (o.joinOnly && room.members && room.members[uid]) {
+    bcPatch.member = room.members[uid];
+    fsPatch[`members.${uid}`] = room.members[uid];
+    if (o.includeStatus && room.status) {
+      bcPatch.status = room.status;
+      fsPatch.status = room.status;
+    }
+    if (room.isOwnedRoom && room.roomXp != null) {
+      fsPatch.roomXp = room.roomXp;
+    }
+  } else {
+    bcPatch.members = room.members || {};
+    fsPatch.members = room.members || {};
+    if (o.includeSeats) {
+      bcPatch.seats = room.seats || {};
+      fsPatch.seats = room.seats || {};
+      bcPatch.micOrder = Array.isArray(room.micOrder) ? room.micOrder : [];
+      fsPatch.micOrder = bcPatch.micOrder;
+    }
+    if (o.includeHost) {
+      bcPatch.hostUid = room.hostUid;
+      bcPatch.hostName = room.hostName;
+      bcPatch.activeHostUid = room.activeHostUid || room.hostUid;
+      bcPatch.activeHostName = room.activeHostName || room.hostName;
+      if (Array.isArray(room.admins)) bcPatch.admins = room.admins;
+      fsPatch.hostUid = room.hostUid;
+      fsPatch.hostName = room.hostName;
+      fsPatch.activeHostUid = bcPatch.activeHostUid;
+      fsPatch.activeHostName = bcPatch.activeHostName;
+      if (Array.isArray(room.admins)) fsPatch.admins = room.admins;
+    }
+    if (o.includeStatus && room.status) {
+      bcPatch.status = room.status;
+      fsPatch.status = room.status;
+    }
+  }
+
+  if (!String(room.id).startsWith('pr_seed_') && online && db && F && typeof F.updateDoc === 'function') {
+    const ref = F.doc(db, 'party_rooms', room.id);
+    Promise.resolve(F.updateDoc(ref, fsPatch)).catch(() => {
+      // Compat fallback if hostUid transfer isn't permitted by remote rules yet
+      if (o.includeHost && room.creatorUid && fsPatch.hostUid !== room.creatorUid) {
+        const compatPatch = { ...fsPatch, hostUid: room.creatorUid };
+        Promise.resolve(F.updateDoc(ref, compatPatch)).catch(() => {});
+      }
+    });
+  }
+
+  postPartyRoomBroadcast({ kind: 'member_update', roomId: room.id, patch: bcPatch });
+
+  if (!o.silentRender) {
+    PartyWebRtcMesh.syncMicPeers(room);
+    renderPartyHub();
+    if (activePartyRoomId === room.id) renderFullScreenPartyRoom();
+    else if (minimizedPartyRoomId === room.id) renderFloatingVrPill();
+  }
+}
+
 function ingestPartyRooms(list) {
   const now = Date.now();
   const rules = PRR();
+  const sgr = typeof window !== 'undefined' ? window.ShowGamesRules : null;
+  const bgRules = typeof window !== 'undefined' ? window.BgAudioRules : null;
   const prevById = new Map((partyRooms || []).filter(r => r && r.id).map(r => [r.id, r]));
   const live = (Array.isArray(list) ? list : [])
     .filter(r => r && r.id && r.status !== 'closed' && (!r.expiresAt || Number(r.expiresAt) > now))
@@ -5447,7 +6060,13 @@ function ingestPartyRooms(list) {
     .map(rm => {
       const prev = prevById.get(rm.id);
       if (prev) {
-        if (prev.videoSync && rm.videoSync) {
+        if (sgr && typeof sgr.resolveSafeVideoSyncState === 'function') {
+          const safeVs = sgr.resolveSafeVideoSyncState(prev, rm, now);
+          if (safeVs && safeVs.preservedPrev && safeVs.videoSync) {
+            rm.videoSync = safeVs.videoSync;
+            if (safeVs.youtubeId != null) rm.youtubeId = safeVs.youtubeId;
+          }
+        } else if (prev.videoSync && rm.videoSync) {
           const pSeq = Number(prev.videoSync.seq || 0);
           const rSeq = Number(rm.videoSync.seq || 0);
           const pTs = Number(prev.videoSync.updatedAt || 0);
@@ -5455,6 +6074,15 @@ function ingestPartyRooms(list) {
           if ((pSeq > rSeq && now - pTs < 15000) || (pSeq === rSeq && pTs > rTs && now - pTs < 6000)) {
             rm.videoSync = prev.videoSync;
             rm.youtubeId = prev.youtubeId;
+          }
+        }
+        if (bgRules && typeof bgRules.resolveSafeAudioSyncState === 'function') {
+          const safeAs = bgRules.resolveSafeAudioSyncState(prev, rm, now);
+          if (safeAs && safeAs.preservedPrev && safeAs.audioSync) {
+            rm.audioSync = safeAs.audioSync;
+            if (safeAs.musicUrl != null) rm.musicUrl = safeAs.musicUrl;
+            if (safeAs.musicTrackId != null) rm.musicTrackId = safeAs.musicTrackId;
+            if (safeAs.musicPlaying != null) rm.musicPlaying = safeAs.musicPlaying;
           }
         }
         if (rules) {
@@ -5677,7 +6305,14 @@ function renderPartyChatFeedOnly(rm) {
   if (!root || !rm || activePartyRoomId !== rm.id) return;
   const feed = $('#pfsChatFeed', root);
   if (!feed) return;
-  const msgsHtml = getMergedPartyMessages(rm).slice(-28).map(c => {
+  const sgr = typeof window !== 'undefined' ? window.ShowGamesRules : null;
+  const visibleMsgs = getMergedPartyMessages(rm).filter(c => {
+    if (sgr && typeof sgr.isHiddenMediaActionLog === 'function' && sgr.isHiddenMediaActionLog(c)) {
+      return false;
+    }
+    return true;
+  });
+  const msgsHtml = visibleMsgs.slice(-28).map(c => {
     if (c.type === 'sys') return `<div class="pfs-msg sys">${esc(c.text)}</div>`;
     const canDel = canDeletePartyMessage(c);
     const authorUid = String(c.uid || '');
@@ -6707,7 +7342,13 @@ function openPartyRoom(roomId, opts) {
         savePartyRoomsLocal();
         PartyAudioPlayer.setPlaying(true);
         const isVis = typeof document === 'undefined' || document.visibilityState === 'visible';
-        if (canModerateRoom(curRm) && isVis) persistPartyRoom(curRm, { silentRender: true });
+        if (canModerateRoom(curRm) && isVis) {
+          const prog = PartyAudioPlayer.getProgress();
+          PartyAudioPlayer.broadcastSyncUpdate(curRm, {
+            playing: true,
+            seekSec: prog.currentSec || 0
+          }, { fromLocalPlayer: true, targetedOnly: true, silentRender: true });
+        }
         if (isVis) renderFullScreenPartyRoom();
       } else {
         PartyAudioPlayer.setPlaying(true);
@@ -6723,7 +7364,13 @@ function openPartyRoom(roomId, opts) {
         // Only sync pause to Firestore when app is foreground/visible so OS background audio-focus pauses
         // (e.g. opening another app) never overwrite room state or block resuming from the notification
         const isVis = typeof document === 'undefined' || document.visibilityState === 'visible';
-        if (canModerateRoom(curRm) && isVis) persistPartyRoom(curRm, { silentRender: true });
+        if (canModerateRoom(curRm) && isVis) {
+          const prog = PartyAudioPlayer.getProgress();
+          PartyAudioPlayer.broadcastSyncUpdate(curRm, {
+            playing: false,
+            seekSec: prog.currentSec || 0
+          }, { fromLocalPlayer: true, targetedOnly: true, silentRender: true });
+        }
         if (isVis) renderFullScreenPartyRoom();
       } else {
         PartyAudioPlayer.setPlaying(false);
@@ -6740,6 +7387,9 @@ function openPartyRoom(roomId, opts) {
       if (q.length <= 1) {
         PartyAudioPlayer.seekTo(0);
         if (curRm.musicPlaying) PartyAudioPlayer.setPlaying(true);
+        if (canModerateRoom(curRm)) {
+          PartyAudioPlayer.broadcastSyncUpdate(curRm, { seekSec: 0, playing: Boolean(curRm.musicPlaying) }, { fromLocalPlayer: true, targetedOnly: true, silentRender: true });
+        }
       } else {
         previousRoomQueue(curRm, { silentToast: true, fromMediaSession: true });
       }
@@ -6752,11 +7402,26 @@ function openPartyRoom(roomId, opts) {
       if (q.length <= 1) {
         PartyAudioPlayer.seekTo(0);
         if (curRm.musicPlaying) PartyAudioPlayer.setPlaying(true);
+        if (canModerateRoom(curRm)) {
+          PartyAudioPlayer.broadcastSyncUpdate(curRm, { seekSec: 0, playing: Boolean(curRm.musicPlaying) }, { fromLocalPlayer: true, targetedOnly: true, silentRender: true });
+        }
       } else {
         advanceRoomQueue(curRm, { silentToast: true, autoAdvance: true });
       }
     },
-    onSeek: () => {}
+    onSeek: (targetSec) => {
+      const curId = getCurrentVrRoomId();
+      const curRm = curId ? partyRooms.find(r => r && r.id === curId) : null;
+      if (curRm && canModerateRoom(curRm)) {
+        const isVis = typeof document === 'undefined' || document.visibilityState === 'visible';
+        if (isVis) {
+          PartyAudioPlayer.broadcastSyncUpdate(curRm, {
+            seekSec: Math.max(0, Number(targetSec) || 0),
+            playing: Boolean(curRm.musicPlaying)
+          }, { fromLocalPlayer: true, targetedOnly: true, silentRender: true });
+        }
+      }
+    }
   });
   PartyAudioPlayer.setOnError((errInfo) => {
     const curId = getCurrentVrRoomId();
@@ -6770,7 +7435,8 @@ function openPartyRoom(roomId, opts) {
   if (typeof setMyLiveActivity === 'function') {
     setMyLiveActivity({ type: 'party', roomId: room.id, roomCode: room.fixedId || room.shortId || room.id, gameName: room.title || 'Voice Room' });
   }
-  persistPartyRoom(room);
+  // Isolated join patch: NEVER overwrite live musicPlaying, audioSync, or videoSync in Firestore when entering a room!
+  persistPartyMemberPatch(room, { joinOnly: true, includeStatus: true, silentRender: true });
   renderFullScreenPartyRoom();
 }
 window.openPartyRoomModal = openPartyRoom;
@@ -7364,7 +8030,7 @@ function partyTakeSeat(rm, idx) {
       if (!ok && rm.seats && rm.seats[key] && rm.seats[key].uid === uid) {
         rm.seats[key].muted = true;
         rm.seats[key].speaking = false;
-        persistPartyRoom(rm);
+        persistPartyMemberPatch(rm, { includeSeats: true });
       } else if (ok) {
         PartyWebRtcMesh.syncMicPeers(rm);
       }
@@ -7372,7 +8038,7 @@ function partyTakeSeat(rm, idx) {
   } else {
     PartyWebRtcMesh.releaseMicStream({ clearBlocked: true });
   }
-  persistPartyRoom(rm, { fullReplace: true });
+  persistPartyMemberPatch(rm, { includeSeats: true });
 }
 
 function partyLeaveSeat(rm) {
@@ -7384,7 +8050,7 @@ function partyLeaveSeat(rm) {
   rm.seats = normalizePartySeats(nextSeats, rm);
   touchMyMemberInRoom(rm, Date.now());
   PartyWebRtcMesh.releaseMicStream({ clearBlocked: true });
-  persistPartyRoom(rm, { fullReplace: true });
+  persistPartyMemberPatch(rm, { includeSeats: true });
 }
 
 function openSeatModModal(rm, seatIdx) {
@@ -7527,6 +8193,8 @@ function syncActiveTrackToVideoStage(rm, track, chatNote) {
 
 function applyPartyMusicPatch(rm, patch, chatNote) {
   if (!rm || !patch) return;
+  const prevUrl = String(rm.musicUrl || '');
+  const prevTrackId = String(rm.musicTrackId || '');
   const cleanPatch = { ...patch };
   delete cleanPatch.activeTrack;
   Object.assign(rm, cleanPatch);
@@ -7543,7 +8211,17 @@ function applyPartyMusicPatch(rm, patch, chatNote) {
       ts: Date.now()
     }].slice(-45);
   }
-  PartyAudioPlayer.syncFromRoom(rm);
+  const trackChanged = String(rm.musicUrl || '') !== prevUrl || String(rm.musicTrackId || '') !== prevTrackId;
+  const prog = PartyAudioPlayer && typeof PartyAudioPlayer.getProgress === 'function' ? PartyAudioPlayer.getProgress() : { currentSec: 0 };
+  if (PartyAudioPlayer && typeof PartyAudioPlayer.broadcastSyncUpdate === 'function') {
+    PartyAudioPlayer.broadcastSyncUpdate(rm, {
+      url: String(rm.musicUrl || ''),
+      trackId: String(rm.musicTrackId || ''),
+      playing: Boolean(rm.musicPlaying),
+      seekSec: trackChanged ? 0 : Math.max(0, Number(prog.currentSec || 0))
+    }, { fromLocalPlayer: true, skipPersist: true });
+  }
+  PartyAudioPlayer.syncFromRoom(rm, { source: 'local' });
   persistPartyRoom(rm);
 }
 
@@ -7647,7 +8325,15 @@ function setRoomMediaPlayMode(rm, targetMode) {
       rm.musicTrackId = activeTrack.songId || activeTrack.id || rm.musicTrackId;
       rm.musicPlaying = true;
     }
-    PartyAudioPlayer.syncFromRoom(rm);
+    if (PartyAudioPlayer && typeof PartyAudioPlayer.broadcastSyncUpdate === 'function') {
+      PartyAudioPlayer.broadcastSyncUpdate(rm, {
+        url: String(rm.musicUrl || ''),
+        trackId: String(rm.musicTrackId || ''),
+        playing: Boolean(rm.musicPlaying),
+        seekSec: 0
+      }, { fromLocalPlayer: true, skipPersist: true });
+    }
+    PartyAudioPlayer.syncFromRoom(rm, { source: 'local' });
     persistPartyRoom(rm);
     if (typeof toast === 'function') toast('♪ Switched to Audio Mini-Player Mode');
   }
@@ -8590,7 +9276,11 @@ function openPartyMusicModal(rm, opts) {
         );
         if (sameLoaded) PartyAudioPlayer.setPlaying(liveRm.musicPlaying);
         else PartyAudioPlayer.syncFromRoom(liveRm, { source: 'local' });
-        persistPartyRoom(liveRm);
+        const prog = PartyAudioPlayer.getProgress();
+        PartyAudioPlayer.broadcastSyncUpdate(liveRm, {
+          playing: Boolean(liveRm.musicPlaying),
+          seekSec: sameLoaded ? Math.max(0, prog.currentSec || 0) : 0
+        }, { fromLocalPlayer: true, targetedOnly: true });
       }
       renderModalContent();
       return;
@@ -10070,7 +10760,11 @@ function bindPartyRootDelegation(root) {
       );
       if (sameLoaded) PartyAudioPlayer.setPlaying(rm.musicPlaying);
       else PartyAudioPlayer.syncFromRoom(rm, { source: 'local' });
-      persistPartyRoom(rm);
+      const prog = PartyAudioPlayer.getProgress();
+      PartyAudioPlayer.broadcastSyncUpdate(rm, {
+        playing: Boolean(rm.musicPlaying),
+        seekSec: sameLoaded ? Math.max(0, prog.currentSec || 0) : 0
+      }, { fromLocalPlayer: true, targetedOnly: true });
     } else if (act === 'audio-prev') {
       if (!assertRoomPerm(rm, 'control_playlist')) return;
       previousRoomQueue(rm);
@@ -10246,7 +10940,15 @@ function bindPartyRootDelegation(root) {
     const scrub = e.target.closest('[data-audio-scrub]');
     if (!scrub) return;
     PartyAudioPlayer.setScrubbing(false);
-    PartyAudioPlayer.seekTo(Number(scrub.value) || 0);
+    const targetSec = Math.max(0, Number(scrub.value) || 0);
+    PartyAudioPlayer.seekTo(targetSec);
+    const rm = partyRooms.find(r => r && r.id === activePartyRoomId);
+    if (rm && canModerateRoom(rm) && typeof PartyAudioPlayer.broadcastSyncUpdate === 'function') {
+      PartyAudioPlayer.broadcastSyncUpdate(rm, {
+        seekSec: targetSec,
+        playing: Boolean(rm.musicPlaying)
+      }, { fromLocalPlayer: true, targetedOnly: true, silentRender: true });
+    }
   });
 
   root.addEventListener('keydown', e => {

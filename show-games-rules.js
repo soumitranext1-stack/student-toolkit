@@ -1194,6 +1194,40 @@ const ShowGamesRules = (() => {
     return Math.abs(curSec - expected) > threshold;
   }
 
+  function resolveSafeVideoSyncState(prevRoom, incomingRoom, nowMs = Date.now()) {
+    const now = Number.isFinite(Number(nowMs)) ? Number(nowMs) : Date.now();
+    const inc = incomingRoom && typeof incomingRoom === 'object' ? incomingRoom : {};
+    const incVs = normalizeVideoSyncState(inc.videoSync, inc.youtubeId || '');
+    if (inc.videoSync && inc.videoSync.kind === 'yt_search') {
+      incVs.kind = 'yt_search';
+      incVs.searchQuery = String(inc.videoSync.searchQuery || '');
+    }
+    if (!prevRoom || typeof prevRoom !== 'object' || !prevRoom.videoSync) {
+      return { usePrev: false, videoSync: incVs };
+    }
+    const prevVs = normalizeVideoSyncState(prevRoom.videoSync, prevRoom.youtubeId || '');
+    if (prevRoom.videoSync.kind === 'yt_search') {
+      prevVs.kind = 'yt_search';
+      prevVs.searchQuery = String(prevRoom.videoSync.searchQuery || '');
+    }
+    if (prevVs.seq > incVs.seq && (now - prevVs.updatedAt) < 30000) {
+      return { usePrev: true, videoSync: prevVs };
+    }
+    if (prevVs.seq === incVs.seq && prevVs.seq > 0 && prevVs.updatedAt > incVs.updatedAt && (now - prevVs.updatedAt) < 6000) {
+      return { usePrev: true, videoSync: prevVs };
+    }
+    return { usePrev: false, videoSync: incVs };
+  }
+
+  function isHiddenMediaActionLog(msg) {
+    if (!msg || typeof msg !== 'object') return false;
+    if (msg.type !== 'sys') return false;
+    const text = String(msg.text || '').trim();
+    if (!text) return false;
+    // Hide seek/scrub/play/pause system chatter from room chat feed (including legacy vs_* logs)
+    return /\b(?:skipped video to|jumped -?\d+s|skipped \+?\d+s|played video at|paused video at|seeked (?:video|audio) to)\b/i.test(text);
+  }
+
   function formatVideoClock(sec) {
     const total = Math.max(0, Math.floor(Number(sec) || 0));
     const h = Math.floor(total / 3600);
@@ -1382,6 +1416,8 @@ const ShowGamesRules = (() => {
     shouldApplyVideoSyncUpdate,
     shouldAutoCorrectVideoDrift,
     shouldBroadcastLocalYtScrub,
+    resolveSafeVideoSyncState,
+    isHiddenMediaActionLog,
     formatVideoClock,
     createViewLifecycleManager,
     canDeleteChatMessage,

@@ -252,14 +252,14 @@
     <span>Offline Mode — Using cached app shell</span>
   </div>
 </div>
-<!-- Single Persistent Background MP3 Audio Element (kept offscreen 1x1 outside tabs & modals so switching views or locking screen never pauses or destroys playback) -->
-<audio id="bgAudioPlayer" controls aria-hidden="true" tabindex="-1" playsinline webkit-playsinline preload="auto" style="display:block !important;position:fixed;left:-9999px;top:-9999px;width:1px;height:1px;opacity:0.001;pointer-events:none"></audio>
+<!-- Single Persistent Background MP3 Audio Element (kept viewport-safe 1x1 outside tabs & modals so mobile Chrome/GitHub Pages keeps audio + media notification alive) -->
+<audio id="bgAudioPlayer" controls aria-hidden="true" tabindex="-1" playsinline webkit-playsinline preload="auto" style="display:block !important;position:fixed;left:0;bottom:0;width:1px;height:1px;opacity:0.001;pointer-events:none;z-index:-1"></audio>
 <script src="sfx.js?v=32"></script>
 <script src="quickvoice.js?v=31"></script>
 <script src="fx-avatars.js?v=46"></script>
 <script src="fx-frames.js?v=58"></script>
 <script src="arcade-rules.js?v=31"></script>
-<script src="show-games-rules.js?v=73"></script>
+<script src="show-games-rules.js?v=74"></script>
 <script src="room-lobby-rules.js?v=34"></script>
 <script src="pvp-sync-rules.js?v=35"></script>
 <script src="pvp-sync.js?v=35"></script>
@@ -267,7 +267,7 @@
 <script src="party-room-extras-rules.js?v=68"></script>
 <script src="party-mode-stages-rules.js?v=45"></script>
 <script src="party-media-catalog.js?v=73"></script>
-<script src="bg-audio-rules.js?v=73"></script>
+<script src="bg-audio-rules.js?v=74"></script>
 <script src="voice-mic-rules.js?v=70"></script>
 <script src="ring-rules.js?v=64"></script>
 <script src="ring-art.js?v=38"></script>
@@ -282,7 +282,7 @@
 <script src="social.js?v=65"></script>
 <script src="couple-home.js?v=65"></script>
 <script src="bff-tab.js?v=62"></script>
-<script src="party.js?v=73"></script>
+<script src="party.js?v=74"></script>
 <script src="party-mode-stages.js?v=68"></script>
 <script src="party-room-extras.js?v=73"></script>
 <script src="launcher-ui.js?v=34"></script>
@@ -298,7 +298,7 @@
 <script src="store.js?v=58"></script>
 <script src="chat.js?v=65"></script>
 <script src="profile.js?v=65"></script>
-<script src="pwa.js?v=69"></script>
+<script src="pwa.js?v=74"></script>
 <script src="boot.js?v=63"></script>
 </body>
 </html>

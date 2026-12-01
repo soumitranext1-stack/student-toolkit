@@ -4,7 +4,7 @@
  */
 'use strict';
 
-const CACHE_NAME = 'study-game-v73';
+const CACHE_NAME = 'study-game-v74';
 const CORE_SHELL = [
   './',
   './index.html',

@@ -42,18 +42,18 @@
 
     const artwork = [];
     const customArt = resolveArtworkUrl(t.artworkUrl || t.thumbnail || t.artwork, baseHref);
+    const icon192 = resolveArtworkUrl(o.fallbackIcon192 || 'icon-192.png', baseHref);
+    const icon512 = resolveArtworkUrl(o.fallbackIcon512 || 'icon-512.png', baseHref);
     if (customArt) {
+      // Omit rigid 512x512 hint on third-party thumbnails and always append local app icons
+      // so mobile Chrome / GitHub Pages never drops the notification if external artwork fails.
       artwork.push({
         src: customArt,
-        sizes: '512x512',
         type: inferImageMimeType(customArt)
       });
-    } else {
-      const icon192 = resolveArtworkUrl(o.fallbackIcon192 || 'icon-192.png', baseHref);
-      const icon512 = resolveArtworkUrl(o.fallbackIcon512 || 'icon-512.png', baseHref);
-      if (icon192) artwork.push({ src: icon192, sizes: '192x192', type: 'image/png' });
-      if (icon512) artwork.push({ src: icon512, sizes: '512x512', type: 'image/png' });
     }
+    if (icon192 && icon192 !== customArt) artwork.push({ src: icon192, sizes: '192x192', type: 'image/png' });
+    if (icon512 && icon512 !== customArt) artwork.push({ src: icon512, sizes: '512x512', type: 'image/png' });
 
     return { title, artist, album, artwork };
   }
@@ -147,6 +147,76 @@
     return false;
   }
 
+  function normalizeAudioSyncState(raw, fallbackRoom) {
+    const r = raw && typeof raw === 'object' ? raw : {};
+    const fb = fallbackRoom && typeof fallbackRoom === 'object' ? fallbackRoom : {};
+    const url = cleanText(r.url != null ? r.url : fb.musicUrl, '');
+    const trackId = cleanText(r.trackId != null ? r.trackId : fb.musicTrackId, '');
+    const playing = r.playing != null ? Boolean(r.playing) : Boolean(fb.musicPlaying && url);
+    const rawSeek = Number(r.seekSec);
+    const seekSec = Number.isFinite(rawSeek) && rawSeek >= 0 ? Math.round(rawSeek * 100) / 100 : 0;
+    const rawDur = Number(r.durationSec != null ? r.durationSec : fb.musicDurationSec);
+    const durationSec = Number.isFinite(rawDur) && rawDur > 0 ? Math.round(rawDur * 100) / 100 : 0;
+    const rawRate = Number(r.playbackRate);
+    const playbackRate = Number.isFinite(rawRate) && rawRate > 0 ? Math.min(2, Math.max(0.5, rawRate)) : 1;
+    const rawUpdatedAt = Number(r.updatedAt != null ? r.updatedAt : fb.updatedAt);
+    const updatedAt = Number.isFinite(rawUpdatedAt) && rawUpdatedAt > 0 ? rawUpdatedAt : Date.now();
+    const updatedBy = cleanText(r.updatedBy, '');
+    const rawSeq = Number(r.seq);
+    const seq = Number.isFinite(rawSeq) && rawSeq >= 0 ? Math.floor(rawSeq) : 0;
+    return {
+      url,
+      trackId,
+      playing,
+      seekSec,
+      durationSec,
+      playbackRate,
+      updatedAt,
+      updatedBy,
+      seq
+    };
+  }
+
+  function buildAudioSyncSignature(audioSync) {
+    const as = normalizeAudioSyncState(audioSync);
+    return `${as.url}|${as.trackId}|${as.seq}|${as.playing ? 1 : 0}|${Math.round(as.seekSec * 10)}|${as.updatedAt}`;
+  }
+
+  function computeAudioTargetSec(audioSync, nowMs) {
+    const as = normalizeAudioSyncState(audioSync);
+    const now = Number.isFinite(Number(nowMs)) ? Number(nowMs) : Date.now();
+    let target = as.seekSec;
+    if (as.playing) {
+      const elapsedSec = Math.max(0, (now - as.updatedAt) / 1000);
+      target = as.seekSec + elapsedSec * as.playbackRate;
+    }
+    if (as.durationSec > 0) {
+      target = Math.min(as.durationSec, target);
+    }
+    return Math.max(0, Math.round(target * 100) / 100);
+  }
+
+  function resolveSafeAudioSyncState(prevRoom, incomingRoom, nowMs) {
+    const now = Number.isFinite(Number(nowMs)) ? Number(nowMs) : Date.now();
+    const inc = incomingRoom && typeof incomingRoom === 'object' ? incomingRoom : {};
+    const incAs = normalizeAudioSyncState(inc.audioSync, inc);
+    if (!prevRoom || typeof prevRoom !== 'object') {
+      return {
+        usePrev: false,
+        audioSync: incAs
+      };
+    }
+    const prevAs = normalizeAudioSyncState(prevRoom.audioSync, prevRoom);
+    // Keep newer local/room audioSync when a stale member join/leave snapshot carries an older seq
+    if (prevAs.seq > incAs.seq && (now - prevAs.updatedAt) < 30000) {
+      return { usePrev: true, audioSync: prevAs };
+    }
+    if (prevAs.seq === incAs.seq && prevAs.seq > 0 && prevAs.updatedAt > incAs.updatedAt && (now - prevAs.updatedAt) < 6000) {
+      return { usePrev: true, audioSync: prevAs };
+    }
+    return { usePrev: false, audioSync: incAs };
+  }
+
   function shouldIgnoreRoomAudioSync(localState, incomingRoom, opts) {
     const loc = localState && typeof localState === 'object' ? localState : {};
     const inc = incomingRoom && typeof incomingRoom === 'object' ? incomingRoom : {};
@@ -159,6 +229,7 @@
         metadataOnly: false,
         preserveLocalPlaying: false,
         preserveProgress: true,
+        isRemoteSyncCommand: false,
         reason: 'local_or_open'
       };
     }
@@ -174,6 +245,30 @@
     const hasActiveTrack = Boolean(loc.hasActiveTrack && String(loc.logicalUrl || loc.url || '').trim());
     const incomingUrl = String(inc.musicUrl || '').trim();
     const baseHref = o.baseHref || '';
+    const localUid = cleanText(o.localUid || loc.localUid, '');
+    const incAs = inc.audioSync && typeof inc.audioSync === 'object' ? normalizeAudioSyncState(inc.audioSync, inc) : null;
+    const localAppliedSeq = Math.max(0, Math.floor(Number(loc.lastAppliedAudioSyncSeq || 0)));
+    const isOwnEcho = Boolean(incAs && incAs.updatedBy && localUid && incAs.updatedBy === localUid);
+    const isNewRemoteSyncCmd = Boolean(
+      incAs &&
+      incAs.seq > localAppliedSeq &&
+      !isOwnEcho &&
+      incomingUrl &&
+      !(inc.mode === 'video' && inc.mediaPlayMode === 'video')
+    );
+
+    // Genuine 2-device remote audio sync command (track change, play/pause, or seek with higher seq from another device)
+    // MUST apply smoothly across connected devices, while member join/leave snapshots (same seq) stay ignored below!
+    if (isNewRemoteSyncCmd) {
+      return {
+        ignore: false,
+        metadataOnly: false,
+        preserveLocalPlaying: false,
+        preserveProgress: false,
+        isRemoteSyncCommand: true,
+        reason: 'remote_audio_sync_seq'
+      };
+    }
 
     // Never allow a background snapshot to switch into video mode and kill active audio
     if (inc.mode === 'video' && inc.mediaPlayMode === 'video') {
@@ -359,6 +454,10 @@
     normalizeAudioSourceUrl,
     isSameAudioSource,
     matchesLocalTrackUrl,
+    normalizeAudioSyncState,
+    buildAudioSyncSignature,
+    computeAudioTargetSec,
+    resolveSafeAudioSyncState,
     shouldReloadAudioTrack,
     shouldIgnoreRoomAudioSync,
     shouldAutoAdvanceOnEnded,

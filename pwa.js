@@ -165,14 +165,25 @@
       const hadController = Boolean(navigator.serviceWorker.controller);
       navigator.serviceWorker.addEventListener('controllerchange', () => {
         if (!hadController) return;
+        // Never interrupt live background audio/video playback on GitHub Pages when a SW activates
+        const audioSt = window.PartyAudioPlayer && typeof window.PartyAudioPlayer.getState === 'function'
+          ? window.PartyAudioPlayer.getState()
+          : null;
+        const bgAudioEl = document.getElementById('bgAudioPlayer');
+        const hasActiveMedia = Boolean(
+          (audioSt && (audioSt.playing || audioSt.hasActiveTrack)) ||
+          (bgAudioEl && !bgAudioEl.paused) ||
+          (window.PartyVideoSync && typeof window.PartyVideoSync.isPlaying === 'function' && window.PartyVideoSync.isPlaying())
+        );
+        if (hasActiveMedia) return;
         try {
-          if (sessionStorage.getItem('sg_sw_reloaded_v69')) return;
-          sessionStorage.setItem('sg_sw_reloaded_v69', '1');
+          if (sessionStorage.getItem('sg_sw_reloaded_v74')) return;
+          sessionStorage.setItem('sg_sw_reloaded_v74', '1');
         } catch {}
         window.location.reload();
       });
       navigator.serviceWorker
-        .register('./sw.js?v=69', { scope: './', updateViaCache: 'none' })
+        .register('./sw.js?v=74', { scope: './', updateViaCache: 'none' })
         .then((reg) => {
           if (!reg) return;
           if (reg.waiting) {
