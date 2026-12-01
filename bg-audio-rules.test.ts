@@ -5,6 +5,7 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const BgAudioRules = require('./bg-audio-rules.js');
 const PartyMediaCatalog = require('./party-media-catalog.js');
+const ShowGamesRules = require('./show-games-rules.js');
 
 test('buildMediaSessionMetadata produces complete metadata with track artwork', () => {
   const meta = BgAudioRules.buildMediaSessionMetadata(
@@ -250,15 +251,22 @@ test('PartyMediaCatalog.fetchHindiDubbedCatalog returns strictly playable Movies
   PartyMediaCatalog.clearUnplayableVideoCache();
 });
 
-test('computeMediaSessionPosition reports playbackRate 0 when paused and 1 when playing', () => {
+test('computeMediaSessionPosition always uses strictly positive playbackRate (W3C/Chromium spec compliance)', () => {
+  // Passing playbackRate: 0 throws TypeError in Chromium setPositionState and freezes notification controls;
+  // paused state is signaled via navigator.mediaSession.playbackState = "paused" instead.
   assert.deepEqual(BgAudioRules.computeMediaSessionPosition(64, 240, 1, false), {
     duration: 240,
-    playbackRate: 0,
+    playbackRate: 1,
     position: 64
   });
-  assert.deepEqual(BgAudioRules.computeMediaSessionPosition(64, 240, 1, true), {
+  assert.deepEqual(BgAudioRules.computeMediaSessionPosition(64, 240, 0, false), {
     duration: 240,
     playbackRate: 1,
+    position: 64
+  });
+  assert.deepEqual(BgAudioRules.computeMediaSessionPosition(64, 240, 1.25, true), {
+    duration: 240,
+    playbackRate: 1.25,
     position: 64
   });
 });
@@ -355,5 +363,153 @@ test('shouldIgnoreRoomAudioSync protects local audio progress from background, r
   );
   assert.equal(localClick.ignore, false);
 });
+
+test('logicalUrl protects direct-HTML5-resolved yt-audio tracks from 6s room snapshot reloads', () => {
+  const baseHref = 'https://app.example.com/study-game/';
+  // Room stores yt-audio://zuvla6ABKbs while #bgAudioPlayer plays a direct M4A stream on HTML5 engine
+  const localResolvedState = {
+    url: 'yt-audio://zuvla6ABKbs',
+    logicalUrl: 'yt-audio://zuvla6ABKbs',
+    trackId: 'hi_1',
+    engine: 'html5',
+    hasAttachedSrc: true,
+    hasActiveTrack: true,
+    wantPlaying: true,
+    isActuallyPlaying: true,
+    baseHref
+  };
+
+  // Routine room snapshot arrives for the same yt-audio:// track -> MUST NOT reload or downgrade to yt_audio iframe
+  assert.equal(
+    BgAudioRules.shouldReloadAudioTrack(localResolvedState, {
+      url: 'yt-audio://zuvla6ABKbs',
+      trackId: 'hi_1',
+      engine: 'yt_audio',
+      baseHref
+    }),
+    false
+  );
+  const snapGuard = BgAudioRules.shouldIgnoreRoomAudioSync(
+    localResolvedState,
+    { musicUrl: 'yt-audio://zuvla6ABKbs', musicPlaying: false },
+    { source: 'snapshot', isHidden: false, nowMs: 90000, baseHref }
+  );
+  assert.equal(snapGuard.ignore, true);
+  assert.equal(snapGuard.reason, 'same_track_snapshot');
+  assert.equal(snapGuard.preserveLocalPlaying, true);
+});
+
+test('hasActiveTrack protects paused tracks from pagehide room eviction and sweep eviction', () => {
+  assert.equal(BgAudioRules.shouldIgnorePageHideUnload(false, { isAudioPlaying: false, hasActiveTrack: true }), true);
+  assert.equal(BgAudioRules.shouldSkipStaleSelfEviction({ isHidden: false, isAudioPlaying: false, hasActiveTrack: true }), true);
+  assert.equal(BgAudioRules.shouldSkipStaleSelfEviction({ isHidden: false, isAudioPlaying: false, hasActiveTrack: false }), false);
+});
+
+test('buildMediaMetadataSignature deduplicates identical metadata writes', () => {
+  const m1 = BgAudioRules.buildMediaSessionMetadata({ title: 'Kesariya', artist: 'Arijit', artworkUrl: 'https://cdn.test/a.jpg' });
+  const m2 = BgAudioRules.buildMediaSessionMetadata({ title: 'Kesariya', artist: 'Arijit', artworkUrl: 'https://cdn.test/a.jpg' });
+  const m3 = BgAudioRules.buildMediaSessionMetadata({ title: 'Tum Hi Ho', artist: 'Arijit', artworkUrl: 'https://cdn.test/a.jpg' });
+  assert.equal(BgAudioRules.buildMediaMetadataSignature(m1), BgAudioRules.buildMediaMetadataSignature(m2));
+  assert.notEqual(BgAudioRules.buildMediaMetadataSignature(m1), BgAudioRules.buildMediaMetadataSignature(m3));
+});
+
+test('PartyMediaCatalog.pickBestHtml5AudioStream and resolveDirectHtml5AudioStream prefer M4A/MP3 and fail over cleanly', async () => {
+  const ranked = PartyMediaCatalog.pickBestHtml5AudioStream([
+    { url: 'https://cdn.test/video-only.mp4', mimeType: 'video/mp4', bitrate: 500000 },
+    { url: 'https://cdn.test/opus.webm', mimeType: 'audio/webm; codecs="opus"', bitrate: 128000 },
+    { url: 'https://cdn.test/aac.m4a', mimeType: 'audio/mp4; codecs="mp4a.40.2"', bitrate: 128000 },
+    { url: 'https://cdn.test/track.mp3', mimeType: 'audio/mpeg', bitrate: 128000 }
+  ]);
+  assert.equal(ranked.length, 3);
+  assert.equal(ranked[0].url, 'https://cdn.test/aac.m4a');
+  assert.equal(ranked[1].url, 'https://cdn.test/track.mp3');
+  assert.equal(ranked[2].url, 'https://cdn.test/opus.webm');
+
+  // Piped fails, Invidious succeeds -> returns ordered direct HTML5 candidates
+  const fakeFetch = async (url: string) => {
+    if (url.includes('piped.fail')) throw new Error('offline');
+    if (url.includes('inv.ok/api/v1/videos/zuvla6ABKbs')) {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          lengthSeconds: 268,
+          adaptiveFormats: [
+            { type: 'video/mp4; codecs="avc1"', url: 'https://cdn.test/v.mp4', bitrate: '800000' },
+            { type: 'audio/webm; codecs="opus"', url: 'https://cdn.test/a.webm', bitrate: '128000' },
+            { type: 'audio/mp4; codecs="mp4a.40.2"', url: 'https://cdn.test/a.m4a', bitrate: '130000' }
+          ]
+        })
+      };
+    }
+    throw new Error('unexpected');
+  };
+
+  const resolved = await PartyMediaCatalog.resolveDirectHtml5AudioStream('yt-audio://zuvla6ABKbs', {
+    fetchImpl: fakeFetch,
+    pipedInstances: ['https://piped.fail'],
+    invidiousInstances: ['https://inv.ok']
+  });
+  assert.equal(resolved.ok, true);
+  assert.equal(resolved.url, 'https://cdn.test/a.m4a');
+  assert.equal(resolved.candidates.length, 2);
+  assert.equal(resolved.durationSec, 268);
+  assert.equal(resolved.source, 'invidious');
+
+  const invalid = await PartyMediaCatalog.resolveDirectHtml5AudioStream('not-a-valid-id', { fetchImpl: fakeFetch });
+  assert.equal(invalid.ok, false);
+});
+
+test('ShowGamesRules anti-stutter video sync helpers prevent no-op seeks, local controller rewinds, and false scrub loops', () => {
+  const sigA = ShowGamesRules.buildVideoSyncSignature({ kind: 'direct', videoUrl: 'https://cdn.test/v.mp4', seq: 3, playing: true, seekSec: 12.4, updatedAt: 10000 });
+  const sigSame = ShowGamesRules.buildVideoSyncSignature({ kind: 'direct', videoUrl: 'https://cdn.test/v.mp4', seq: 3, playing: true, seekSec: 12.4, updatedAt: 10000 });
+  const sigNext = ShowGamesRules.buildVideoSyncSignature({ kind: 'direct', videoUrl: 'https://cdn.test/v.mp4', seq: 4, playing: true, seekSec: 30, updatedAt: 15000 });
+
+  assert.equal(ShowGamesRules.shouldApplyVideoSyncUpdate(sigA, sigSame, false), false);
+  assert.equal(ShowGamesRules.shouldApplyVideoSyncUpdate(sigA, sigSame, true), true);
+  assert.equal(ShowGamesRules.shouldApplyVideoSyncUpdate(sigA, sigNext, false), true);
+
+  // Never auto-seek the local controller (host who initiated playback)
+  assert.equal(ShowGamesRules.shouldAutoCorrectVideoDrift({
+    localSec: 10, targetSec: 20, isPlaying: true, isBuffering: false, isSeeking: false,
+    isLocalController: true, lastCorrectionAt: 0, nowMs: 50000
+  }), false);
+
+  // Never auto-seek while buffering, seeking, within cooldown, or for minor (<4.5s) drift
+  assert.equal(ShowGamesRules.shouldAutoCorrectVideoDrift({
+    localSec: 10, targetSec: 13.5, isPlaying: true, isBuffering: false, isSeeking: false,
+    isLocalController: false, lastCorrectionAt: 0, nowMs: 50000
+  }), false);
+  assert.equal(ShowGamesRules.shouldAutoCorrectVideoDrift({
+    localSec: 10, targetSec: 18, isPlaying: true, isBuffering: true, isSeeking: false,
+    isLocalController: false, lastCorrectionAt: 0, nowMs: 50000
+  }), false);
+  assert.equal(ShowGamesRules.shouldAutoCorrectVideoDrift({
+    localSec: 10, targetSec: 18, isPlaying: true, isBuffering: false, isSeeking: false,
+    isLocalController: false, lastCorrectionAt: 45000, nowMs: 50000, cooldownMs: 12000
+  }), false);
+
+  // Remote follower genuinely drifted > 4.5s outside cooldown -> allowed
+  assert.equal(ShowGamesRules.shouldAutoCorrectVideoDrift({
+    localSec: 10, targetSec: 18, isPlaying: true, isBuffering: false, isSeeking: false,
+    isLocalController: false, lastCorrectionAt: 30000, nowMs: 50000, cooldownMs: 12000
+  }), true);
+
+  // YouTube scrubber detection: ignore buffering (state 3), throttled ticks (dt > 3.5s), and 2.5s jitter
+  assert.equal(ShowGamesRules.shouldBroadcastLocalYtScrub({
+    curSec: 25, lastExpectedSec: 10, lastExpectedTs: 9000, nowMs: 10000, playing: true, playerState: 3
+  }), false);
+  assert.equal(ShowGamesRules.shouldBroadcastLocalYtScrub({
+    curSec: 25, lastExpectedSec: 10, lastExpectedTs: 4000, nowMs: 10000, playing: true, playerState: 1
+  }), false);
+  assert.equal(ShowGamesRules.shouldBroadcastLocalYtScrub({
+    curSec: 13.5, lastExpectedSec: 10, lastExpectedTs: 9000, nowMs: 10000, playing: true, playerState: 1
+  }), false);
+  // Genuine user scrub jump (+20s in 1s tick) -> detected
+  assert.equal(ShowGamesRules.shouldBroadcastLocalYtScrub({
+    curSec: 31, lastExpectedSec: 10, lastExpectedTs: 9000, nowMs: 10000, playing: true, playerState: 1
+  }), true);
+});
+
 
 

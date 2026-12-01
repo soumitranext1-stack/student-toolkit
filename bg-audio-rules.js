@@ -58,19 +58,23 @@
     return { title, artist, album, artwork };
   }
 
-  function computeMediaSessionPosition(currentSec, durationSec, playbackRate, isPlaying) {
+  function buildMediaMetadataSignature(meta) {
+    const m = meta && typeof meta === 'object' ? meta : {};
+    const artList = Array.isArray(m.artwork)
+      ? m.artwork.map((a) => `${a && a.src ? a.src : ''}:${a && a.sizes ? a.sizes : ''}`).join(',')
+      : String(m.artworkUrl || m.thumbnail || m.artwork || '');
+    return `${String(m.title || '')}|${String(m.artist || '')}|${String(m.album || '')}|${artList}`;
+  }
+
+  function computeMediaSessionPosition(currentSec, durationSec, playbackRate) {
     const dur = Number(durationSec);
     if (!Number.isFinite(dur) || dur <= 0) return null;
     const rawPos = Number(currentSec);
     const pos = Number.isFinite(rawPos) ? Math.max(0, Math.min(dur, rawPos)) : 0;
-    if (isPlaying === false) {
-      return {
-        duration: dur,
-        playbackRate: 0,
-        position: pos
-      };
-    }
     const rate = Number(playbackRate);
+    // W3C Media Session spec & Chromium require strictly positive playbackRate (> 0);
+    // passing 0 throws TypeError and freezes notification scrub/state. Paused state is
+    // communicated via navigator.mediaSession.playbackState = 'paused'.
     return {
       duration: dur,
       playbackRate: Number.isFinite(rate) && rate > 0 ? rate : 1,
@@ -115,6 +119,15 @@
     return Boolean(a && b && a === b);
   }
 
+  function matchesLocalTrackUrl(localState, incomingUrl, baseHref) {
+    const loc = localState && typeof localState === 'object' ? localState : {};
+    const inc = String(incomingUrl || '').trim();
+    if (!inc) return false;
+    if (loc.logicalUrl && isSameAudioSource(loc.logicalUrl, inc, baseHref)) return true;
+    if (loc.url && isSameAudioSource(loc.url, inc, baseHref)) return true;
+    return false;
+  }
+
   function shouldReloadAudioTrack(currentState, incoming) {
     const cur = currentState && typeof currentState === 'object' ? currentState : {};
     const inc = incoming && typeof incoming === 'object' ? incoming : {};
@@ -122,8 +135,12 @@
     if (!String(inc.url || '').trim()) return false;
     if (Boolean(inc.forceReload)) return true;
     if (!cur.hasAttachedSrc) return true;
-    if (cur.engine && inc.engine && cur.engine !== inc.engine) return true;
-    if (!isSameAudioSource(cur.url, inc.url, baseHref)) return true;
+    const sameTrack = matchesLocalTrackUrl(cur, inc.url, baseHref);
+    if (!sameTrack) return true;
+    // Allow an active HTML5 direct stream playing a resolved yt-audio:// track to keep playing
+    // without being forced back to hidden YouTube iframe on routine room syncs.
+    const isUpgradedDirectHtml5 = cur.engine === 'html5' && inc.engine === 'yt_audio' && Boolean(cur.logicalUrl && isSameAudioSource(cur.logicalUrl, inc.url, baseHref));
+    if (cur.engine && inc.engine && cur.engine !== inc.engine && !isUpgradedDirectHtml5) return true;
     const curId = cleanText(cur.trackId, '');
     const incId = cleanText(inc.trackId, '');
     if (curId && incId && curId !== incId) return true;
@@ -154,7 +171,7 @@
     const lastLocalActionAt = Number(loc.lastLocalActionAt || 0);
     const withinReturnGrace = lastVisibleReturnAt > 0 && nowMs >= lastVisibleReturnAt && (nowMs - lastVisibleReturnAt) < returnGraceMs;
     const withinLocalActionGrace = lastLocalActionAt > 0 && nowMs >= lastLocalActionAt && (nowMs - lastLocalActionAt) < localActionGraceMs;
-    const hasActiveTrack = Boolean(loc.hasActiveTrack && String(loc.url || '').trim());
+    const hasActiveTrack = Boolean(loc.hasActiveTrack && String(loc.logicalUrl || loc.url || '').trim());
     const incomingUrl = String(inc.musicUrl || '').trim();
     const baseHref = o.baseHref || '';
 
@@ -233,7 +250,7 @@
 
     // Routine room snapshots (presence heartbeats, chat, seats, reactions) for the SAME track must never
     // force-pause, reload src, or reset currentTime
-    if (hasActiveTrack && isSameAudioSource(loc.url, incomingUrl, baseHref)) {
+    if (hasActiveTrack && matchesLocalTrackUrl(loc, incomingUrl, baseHref)) {
       return {
         ignore: true,
         metadataOnly: true,
@@ -255,7 +272,7 @@
   function shouldIgnorePageHideUnload(eventPersisted, opts) {
     if (Boolean(eventPersisted)) return true;
     const o = opts && typeof opts === 'object' ? opts : {};
-    if (Boolean(o.isAudioPlaying) || Boolean(o.keepAliveInBackground)) return true;
+    if (Boolean(o.isAudioPlaying) || Boolean(o.hasActiveTrack) || Boolean(o.keepAliveInBackground)) return true;
     return false;
   }
 
@@ -280,7 +297,7 @@
 
   function shouldSkipStaleSelfEviction(opts) {
     const o = opts && typeof opts === 'object' ? opts : {};
-    return Boolean(o.isHidden) || Boolean(o.isAudioPlaying);
+    return Boolean(o.isHidden) || Boolean(o.isAudioPlaying) || Boolean(o.hasActiveTrack);
   }
 
   function buildSilentKeepAliveWavDataUri(durationSec) {
@@ -335,11 +352,13 @@
     resolveArtworkUrl,
     inferImageMimeType,
     buildMediaSessionMetadata,
+    buildMediaMetadataSignature,
     computeMediaSessionPosition,
     clampSeekTarget,
     resolveMediaSessionPlaybackState,
     normalizeAudioSourceUrl,
     isSameAudioSource,
+    matchesLocalTrackUrl,
     shouldReloadAudioTrack,
     shouldIgnoreRoomAudioSync,
     shouldAutoAdvanceOnEnded,

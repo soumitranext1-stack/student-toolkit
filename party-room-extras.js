@@ -154,9 +154,6 @@
     const artist = rm.musicArtist || (activeItem && (activeItem.artist || activeItem.channel)) || 'Room Queue';
     const thumb = rm.musicThumb || (activeItem && (activeItem.thumbnail || activeItem.artworkUrl)) || '';
     const hasErr = Boolean(rm.musicError);
-    const prog = (typeof PartyAudioPlayer !== 'undefined' && typeof PartyAudioPlayer.getProgress === 'function')
-      ? PartyAudioPlayer.getProgress()
-      : { currentSec: 0, durationSec: 0 };
     const fmtClock = (sec) => {
       const s = Math.max(0, Math.floor(Number(sec) || 0));
       return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
@@ -165,12 +162,9 @@
     const fallbackDurLabel = rm.musicDuration || (activeItem && activeItem.duration) || '';
     const metaDurSec = Number(rm.musicDurationSec || (activeItem && activeItem.durationSec) || 0)
       || (cat && typeof cat.parseDurationLabelToSec === 'function' ? cat.parseDurationLabelToSec(fallbackDurLabel) : 0);
-    const effectiveDurSec = prog.durationSec > 0 ? prog.durationSec : metaDurSec;
-    const durMax = effectiveDurSec > 0 ? Math.max(1, Math.round(effectiveDurSec)) : 100;
-    const curVal = effectiveDurSec > 0 ? Math.min(durMax, Math.max(0, Math.round(prog.currentSec))) : 0;
-    const timeText = effectiveDurSec > 0
-      ? `${fmtClock(prog.currentSec)} / ${fmtClock(effectiveDurSec)}`
-      : `${fmtClock(prog.currentSec)} / ${fallbackDurLabel || '0:00'}`;
+    const durMax = metaDurSec > 0 ? Math.max(1, Math.round(metaDurSec)) : 100;
+    const initDurText = metaDurSec > 0 ? fmtClock(metaDurSec) : (fallbackDurLabel || '0:00');
+    const timeText = `0:00 / ${initDurText}`;
     const statusTxt = hasErr
       ? 'Stream unavailable · Tap ⏭ or + Song'
       : `${artist} · ${playing ? 'Playing' : 'Paused'} · Vol ${vol}%`;
@@ -193,7 +187,7 @@
           </div>
         </div>
         <div class="pfs-audio-prog-row" data-testid="vr-audio-progress-row">
-          <input type="range" class="pfs-audio-scrub" data-audio-scrub data-testid="vr-audio-scrubber" min="0" max="${durMax}" value="${curVal}" step="1" aria-label="Song playback progress">
+          <input type="range" class="pfs-audio-scrub" data-audio-scrub data-testid="vr-audio-scrubber" min="0" max="${durMax}" value="0" step="1" aria-label="Song playback progress">
           <span class="pfs-audio-time tabular-nums" data-audio-time data-testid="vr-audio-time">${esc(timeText)}</span>
         </div>
       </div>

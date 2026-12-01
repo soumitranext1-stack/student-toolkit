@@ -37,8 +37,10 @@
   const MAX_RECENT_ITEMS = 25;
   const MAX_QUEUE_ITEMS = 40;
   const SEARCH_CACHE_TTL_MS = 180000;
+  const DIRECT_AUDIO_CACHE_TTL_MS = 25 * 60 * 1000;
   const searchCache = new Map();
   const audioSearchCache = new Map();
+  const directAudioStreamCache = new Map();
 
   const ITUNES_SEARCH_BASE = 'https://itunes.apple.com/search';
   const AUDIUS_API_BASE = 'https://api.audius.co';
@@ -1995,6 +1997,182 @@
   }
 
   /**
+   * Ranks extracted audio-only stream candidates for persistent HTML5 <audio> playback
+   * across Android Chrome, iOS Safari, and Desktop browsers (preferring M4A/AAC, MP3, then WebM/Opus).
+   */
+  function pickBestHtml5AudioStream(rawStreams) {
+    const list = Array.isArray(rawStreams) ? rawStreams : [];
+    const seen = new Set();
+    const scored = [];
+    for (let i = 0; i < list.length; i++) {
+      const it = list[i];
+      if (!it || typeof it !== 'object') continue;
+      const url = cleanStr(it.url);
+      if (!isValidHttpUrl(url) || seen.has(url)) continue;
+      const mime = cleanStr(it.mimeType || it.type || '').toLowerCase();
+      if (mime && !mime.includes('audio') && !/\.m4a|\.mp3|\.ogg|\.opus|\.webm/i.test(url)) continue;
+      seen.add(url);
+      const bitrate = Number(it.bitrate || it.audioBitrate || 0) || 0;
+      let score = 10;
+      if (mime.includes('audio/mp4') || mime.includes('mp4a') || mime.includes('m4a')) score += 100;
+      else if (mime.includes('audio/mpeg') || mime.includes('mp3')) score += 95;
+      else if (mime.includes('audio/webm') || mime.includes('opus')) score += 75;
+      else if (mime.includes('audio/ogg')) score += 65;
+      else if (mime.includes('audio/')) score += 50;
+      // Sweet spot bitrate (96kbps-192kbps) gives fast start and stable background buffering
+      if (bitrate >= 96000 && bitrate <= 192000) score += 20;
+      else if (bitrate >= 64000 && bitrate < 96000) score += 14;
+      else if (bitrate > 192000) score += 12;
+      else if (bitrate > 0) score += 6;
+      if (it.videoOnly === false) score += 5;
+      scored.push({
+        url,
+        mimeType: mime || 'audio/mp4',
+        bitrate,
+        source: cleanStr(it.source || 'direct'),
+        score
+      });
+    }
+    scored.sort((a, b) => b.score - a.score);
+    return scored.map(({ url, mimeType, bitrate, source }) => ({ url, mimeType, bitrate, source }));
+  }
+
+  function evictDirectHtml5AudioStream(videoId) {
+    const vid = cleanStr(videoId);
+    if (vid) directAudioStreamCache.delete(vid);
+  }
+
+  /**
+   * Resolves a YouTube videoId into direct HTML5 <audio>-playable audio-only stream URL(s)
+   * using public Piped (/streams/<id>) and Invidious (/api/v1/videos/<id>) endpoints raced in parallel.
+   * This allows songs to play cleanly on the persistent <audio id="bgAudioPlayer"> element even when
+   * the screen is locked or the user switches apps (instead of a suspended hidden video iframe).
+   */
+  async function resolveDirectHtml5AudioStream(videoId, opts) {
+    const vid = extractYtAudioId(videoId) || extractYouTubeIdFromPath(videoId);
+    if (!isValidYouTubeId(vid)) {
+      return { ok: false, videoId: '', url: '', candidates: [], durationSec: 0, error: 'Invalid video ID' };
+    }
+    const o = opts || {};
+    const timeoutMs = Math.max(1200, Math.min(8000, Number(o.timeoutMs) || 3200));
+    const fetchFn = o.fetchImpl || null;
+    const useCache = o.bypassCache !== true && !fetchFn;
+
+    if (useCache && directAudioStreamCache.has(vid)) {
+      const cached = directAudioStreamCache.get(vid);
+      if (Date.now() - cached.ts < DIRECT_AUDIO_CACHE_TTL_MS && cached.result && cached.result.url) {
+        return cached.result;
+      }
+      directAudioStreamCache.delete(vid);
+    }
+
+    const pipedList = Array.isArray(o.pipedInstances) ? o.pipedInstances : PIPED_SEARCH_INSTANCES;
+    const invidiousList = Array.isArray(o.invidiousInstances) ? o.invidiousInstances : INVIDIOUS_SEARCH_INSTANCES;
+
+    const tryPiped = async (baseRaw) => {
+      const base = cleanStr(baseRaw).replace(/\/+$/, '');
+      if (!base) throw new Error('empty_base');
+      const json = await fetchJsonWithTimeout(`${base}/streams/${encodeURIComponent(vid)}`, timeoutMs, fetchFn);
+      const rawAudio = json && Array.isArray(json.audioStreams) ? json.audioStreams : [];
+      const candidates = pickBestHtml5AudioStream(
+        rawAudio.map((s) => ({
+          url: s && s.url,
+          mimeType: s && (s.mimeType || s.format),
+          bitrate: s && s.bitrate,
+          videoOnly: s && s.videoOnly,
+          source: 'piped'
+        }))
+      );
+      if (!candidates.length) throw new Error('no_piped_audio_streams');
+      const durSec = Number(json && json.duration);
+      return {
+        ok: true,
+        videoId: vid,
+        url: candidates[0].url,
+        mimeType: candidates[0].mimeType,
+        candidates,
+        durationSec: Number.isFinite(durSec) && durSec > 0 ? Math.floor(durSec) : 0,
+        source: 'piped',
+        instance: base
+      };
+    };
+
+    const tryInvidious = async (baseRaw) => {
+      const base = cleanStr(baseRaw).replace(/\/+$/, '');
+      if (!base) throw new Error('empty_base');
+      const json = await fetchJsonWithTimeout(`${base}/api/v1/videos/${encodeURIComponent(vid)}`, timeoutMs, fetchFn);
+      const adaptive = json && Array.isArray(json.adaptiveFormats) ? json.adaptiveFormats : [];
+      const audioOnly = adaptive.filter((f) => f && cleanStr(f.type).toLowerCase().startsWith('audio/'));
+      const candidates = pickBestHtml5AudioStream(
+        audioOnly.map((f) => ({
+          url: f && f.url,
+          mimeType: f && f.type,
+          bitrate: Number(f && f.bitrate) || 0,
+          videoOnly: false,
+          source: 'invidious'
+        }))
+      );
+      if (!candidates.length) throw new Error('no_invidious_audio_streams');
+      const durSec = Number(json && json.lengthSeconds);
+      return {
+        ok: true,
+        videoId: vid,
+        url: candidates[0].url,
+        mimeType: candidates[0].mimeType,
+        candidates,
+        durationSec: Number.isFinite(durSec) && durSec > 0 ? Math.floor(durSec) : 0,
+        source: 'invidious',
+        instance: base
+      };
+    };
+
+    const raceFirstSuccess = (tasks) => new Promise((resolve) => {
+      if (!tasks.length) { resolve(null); return; }
+      let settled = false;
+      let remaining = tasks.length;
+      tasks.forEach((p) => {
+        Promise.resolve(p).then((res) => {
+          if (!settled && res && res.ok && res.url) {
+            settled = true;
+            resolve(res);
+          } else {
+            remaining -= 1;
+            if (!settled && remaining <= 0) resolve(null);
+          }
+        }).catch(() => {
+          remaining -= 1;
+          if (!settled && remaining <= 0) resolve(null);
+        });
+      });
+    });
+
+    // Wave 1: Race primary Piped + Invidious endpoints in parallel for lowest latency
+    const wave1 = [
+      ...pipedList.slice(0, 2).map((b) => tryPiped(b)),
+      ...invidiousList.slice(0, 2).map((b) => tryInvidious(b))
+    ];
+    let resolved = await raceFirstSuccess(wave1);
+
+    // Wave 2: Secondary endpoints if Wave 1 failed
+    if (!resolved) {
+      const wave2 = [
+        ...pipedList.slice(2).map((b) => tryPiped(b)),
+        ...invidiousList.slice(2).map((b) => tryInvidious(b))
+      ];
+      if (wave2.length) {
+        resolved = await raceFirstSuccess(wave2);
+      }
+    }
+
+    if (resolved && resolved.ok && resolved.url) {
+      if (useCache) directAudioStreamCache.set(vid, { ts: Date.now(), result: resolved });
+      return resolved;
+    }
+
+    return { ok: false, videoId: vid, url: '', candidates: [], durationSec: 0, error: 'Direct HTML5 audio stream unavailable' };
+  }
+
+  /**
    * Live FULL-LENGTH song search for Audio / MP3 Mini-Player Mode:
    * 1) Primary: Full-Length YouTube Music Audio Search via Piped (`music_songs` -> `videos`) + Invidious
    *    -> returns real 3-6 minute full songs (`yt-audio://<videoId>`) with zero 30s preview cutoff!
@@ -2941,6 +3119,9 @@
     findYouTubePresetById,
     resolveSongStream,
     resolveFullLengthSongUrl,
+    pickBestHtml5AudioStream,
+    resolveDirectHtml5AudioStream,
+    evictDirectHtml5AudioStream,
     getLanguageCounts,
     parsePipedSearchResponse,
     parsePipedAudioSearchResponse,
