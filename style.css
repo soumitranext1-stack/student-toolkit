@@ -343,3 +343,78 @@ nav#nav button{
   font-size:10px;padding:6px 2px;min-height:46px;border-radius:10px;cursor:pointer;flex:1;min-width:0;
 }
 nav#nav button.on{color:var(--ac);background:rgba(108,126,255,.14)}
+
+
+/* ===== Screenshot Layout Fixes (Clean Profile, No Giant Overlay Rings, Safe Drawer) ===== */
+.tools-drawer {
+  display: none;
+}
+.tools-drawer.open {
+  display: flex;
+}
+.tools-drawer-backdrop {
+  display: none;
+}
+.tools-drawer-backdrop.open {
+  display: block;
+}
+
+/* Prevent oversized rings/emblems from overlapping profile photo & name */
+.pf .av-wrap,
+.arena-hero .av-wrap,
+.wp-home-bar .av-wrap,
+.wp-prof-top .av-wrap {
+  width: 64px !important;
+  height: 64px !important;
+  max-width: 64px !important;
+  max-height: 64px !important;
+  overflow: visible !important;
+}
+.pf .av,
+.arena-hero .av,
+.wp-home-bar .av,
+.wp-prof-top .av {
+  width: 52px !important;
+  height: 52px !important;
+  font-size: 22px !important;
+}
+.pf .ring-svg,
+.arena-hero .ring-svg,
+.wp-home-bar .ring-svg,
+.wp-prof-top .ring-svg,
+.pf-av-btn > svg:not(.av-svg),
+.pf-banner-tap > svg {
+  max-width: 74px !important;
+  max-height: 74px !important;
+}
+
+/* Keep main scroll clean & prevent stray background SVG/lines from crossing over cards */
+.view.on > svg:not(.gp-svg):not(.av-svg):not(.ring-svg) {
+  display: none !important;
+}
+
+/* Clean 4-column shortcut strip (Ranking, Tasks, Friends, Events) */
+.wp-quick-row {
+  display: grid !important;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  gap: 8px !important;
+  margin-top: 10px !important;
+}
+.wp-qa-btn {
+  min-width: 0 !important;
+  padding: 9px 4px !important;
+}
+.wp-qa-btn b {
+  font-size: 11.5px !important;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+/* Budget Clash / Arena feature card clean containment */
+.arena-hero,
+.card {
+  position: relative;
+  z-index: 2;
+}
