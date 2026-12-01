@@ -3771,6 +3771,15 @@ const PartyWebRtcMesh = (() => {
         try { t.enabled = false; } catch {}
       });
     }
+    // Keep remote listener audio active & unmuted when local mic is muted
+    remoteAudios.forEach(a => {
+      try {
+        a.muted = !partySpeakerOn;
+        if (partySpeakerOn && a.srcObject && a.paused) {
+          a.play().catch(() => {});
+        }
+      } catch {}
+    });
     localInputLevel = 0;
     localMeterBars = [0.12, 0.12, 0.12, 0.12, 0.12];
     speakingUsers.delete(uid);
@@ -3876,7 +3885,7 @@ const PartyWebRtcMesh = (() => {
             }
             renegotiatePeer(remoteUid, pc, currentRoomId, true);
           }
-        }, 1400);
+        }, 1200);
       }
     };
     peers.set(remoteUid, pc);
@@ -3887,12 +3896,16 @@ const PartyWebRtcMesh = (() => {
     if (!rm || !rm.id) return;
     hqModeActive = Boolean(rm.hqAudio);
     subscribeSignals(rm.id);
-    const micUids = Object.entries(rm.seats || {})
-      .filter(([k, s]) => s && s.uid && isMicSeatIndex(k, rm) && !s.muted)
+    const seatedUids = Object.entries(rm.seats || {})
+      .filter(([k, s]) => s && s.uid && isMicSeatIndex(k, rm))
       .map(([, s]) => s.uid)
       .slice(0, MIC_SEAT_LIMIT + (rm.ownerSideSeat ? 1 : 0));
 
-    const iAmActiveMic = micUids.includes(uid);
+    const activeUnmutedUids = Object.entries(rm.seats || {})
+      .filter(([k, s]) => s && s.uid && isMicSeatIndex(k, rm) && !s.muted)
+      .map(([, s]) => s.uid);
+
+    const iAmActiveMic = activeUnmutedUids.includes(uid);
     if (!iAmActiveMic && (localMicLive || desiredMicOn)) {
       setMicMuted(true);
     } else {
@@ -3901,11 +3914,16 @@ const PartyWebRtcMesh = (() => {
     }
 
     [...peers.keys()].forEach(pUid => {
-      if (!micUids.includes(pUid)) {
+      if (!seatedUids.includes(pUid)) {
         try { peers.get(pUid).close(); } catch {}
         peers.delete(pUid);
         peerRoomMap.delete(pUid);
         detachRemoteAnalyser(pUid);
+        const remA = remoteAudios.get(pUid);
+        if (remA) {
+          try { remA.pause(); remA.srcObject = null; remA.remove(); } catch {}
+          remoteAudios.delete(pUid);
+        }
         speakingUsers.delete(pUid);
         updateSeatWaveClassDom(pUid, false, 0);
       }
@@ -3914,12 +3932,19 @@ const PartyWebRtcMesh = (() => {
 
     if (!online || !db || !F || String(rm.id).startsWith('pr_seed_')) return;
 
-    for (const targetUid of micUids) {
-      if (targetUid === uid || peers.has(targetUid)) continue;
-      const shouldOffer = iAmActiveMic ? (String(uid) < String(targetUid)) : true;
-      if (shouldOffer) {
-        const pc = createPeer(targetUid, rm.id);
-        await renegotiatePeer(targetUid, pc, rm.id, false);
+    for (const targetUid of seatedUids) {
+      if (targetUid === uid) continue;
+      const existingPc = peers.get(targetUid);
+      if (!existingPc) {
+        if (String(uid) < String(targetUid)) {
+          const pc = createPeer(targetUid, rm.id);
+          await renegotiatePeer(targetUid, pc, rm.id, false);
+        }
+      } else {
+        const st = existingPc.iceConnectionState || existingPc.connectionState;
+        if (st === 'failed' || st === 'disconnected') {
+          await renegotiatePeer(targetUid, existingPc, rm.id, true);
+        }
       }
     }
   }
@@ -4058,7 +4083,17 @@ const PartyWebRtcMesh = (() => {
     peerRoomMap.clear();
     remoteAnalysers.forEach((_, u) => detachRemoteAnalyser(u));
     remoteAnalysers.clear();
-    remoteAudios.forEach(a => { try { a.srcObject = null; a.remove(); } catch {} });
+    remoteAudios.forEach(a => {
+      try {
+        a.pause();
+        a.muted = true;
+        if (a.srcObject && typeof a.srcObject.getTracks === 'function') {
+          a.srcObject.getTracks().forEach(tr => { try { tr.stop(); } catch {} });
+        }
+        a.srcObject = null;
+        a.remove();
+      } catch {}
+    });
     remoteAudios.clear();
     speakingUsers.clear();
     stopAndClearRawStream();
