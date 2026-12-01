@@ -1923,37 +1923,12 @@ function launchJackaroo(stake, rival, modeRaw, botTierRaw, roomCodeRaw, launchOp
   // =========================================================================
   // MICROPHONE HARDWARE + OPTIONS + FLOATING BUBBLES
   // =========================================================================
-  let micAcquireGen = 0;
   const stopMicStream = () => {
-    micAcquireGen++;
-    let stoppedLive = false;
     if (micState.stream) {
-      const vmr = typeof window !== 'undefined' ? window.VoiceMicRules : null;
-      if (vmr && typeof vmr.stopMediaStreamCleanly === 'function') {
-        stoppedLive = vmr.stopMediaStreamCleanly(micState.stream);
-      } else {
-        try {
-          micState.stream.getTracks().forEach(t => {
-            if (t && t.readyState === 'live') stoppedLive = true;
-            t.onended = null;
-            t.enabled = false;
-            t.stop();
-          });
-        } catch {}
-      }
+      try { micState.stream.getTracks().forEach(t => t.stop()); } catch {}
       micState.stream = null;
     }
-    return stoppedLive;
   };
-  if (typeof window !== 'undefined' && window.VoiceMicRules && typeof window.VoiceMicRules.registerActiveMicOwner === 'function') {
-    window.VoiceMicRules.registerActiveMicOwner('jackaroo', () => {
-      const stopped = stopMicStream();
-      micState.live = false;
-      if (players[0]) players[0].micOn = false;
-      try { syncDockUi(); renderCorners(); } catch {}
-      return stopped;
-    });
-  }
 
   const showAvatarBubble = (seat, text) => {
     const layer = $('#jkPopLayer', m);
@@ -1971,84 +1946,24 @@ function launchJackaroo(stake, rival, modeRaw, botTierRaw, roomCodeRaw, launchOp
   };
 
   const setMicLive = async (nextOn) => {
-    const wantLive = Boolean(nextOn);
-    if (!wantLive) {
-      stopMicStream();
-      micState.live = false;
-      players[0].micOn = false;
-      if (typeof toast === 'function') toast('Mic Muted');
-      if (typeof playSfx === 'function') playSfx('tap');
-      syncDockUi();
-      renderCorners();
-      return;
-    }
-
-    const gen = ++micAcquireGen;
-    const vmr = typeof window !== 'undefined' ? window.VoiceMicRules : null;
-    if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
-      let captured = null;
-      let errInfo = null;
-      if (vmr && typeof vmr.acquireMicStreamWithFallback === 'function') {
-        const res = await vmr.acquireMicStreamWithFallback({
-          ownerId: 'jackaroo',
-          noiseSuppression: Boolean(micState.noiseGate),
-          beforeAcquire: () => {
-            if (!micState.stream) return false;
-            const prev = micState.stream;
-            micState.stream = null;
-            return vmr.stopMediaStreamCleanly(prev);
-          },
-          isCancelled: () => gen !== micAcquireGen
-        });
-        if (res.cancelled || gen !== micAcquireGen) {
-          if (res.stream) vmr.stopMediaStreamCleanly(res.stream);
-          return;
-        }
-        captured = res.ok ? res.stream : null;
-        errInfo = res.classified;
-      } else {
-        stopMicStream();
-        try {
-          captured = await navigator.mediaDevices.getUserMedia({
-            audio: { noiseSuppression: micState.noiseGate, echoCancellation: true, autoGainControl: true }
+    micState.live = Boolean(nextOn);
+    players[0].micOn = micState.live;
+    if (micState.live) {
+      try {
+        if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+          micState.stream = await navigator.mediaDevices.getUserMedia({
+            audio: { noiseSuppression: micState.noiseGate, echoCancellation: true }
           });
-        } catch (err) {
-          errInfo = vmr && typeof vmr.classifyMicError === 'function' ? vmr.classifyMicError(err) : null;
         }
+      } catch {
+        // Headless or denied permission: graceful live-mic UI state
       }
-      if (gen !== micAcquireGen) {
-        if (captured) {
-          try { captured.getTracks().forEach(t => { t.enabled = false; t.stop(); }); } catch {}
-        }
-        return;
+      if (typeof toast === 'function') {
+        toast(`Mic Live (${micState.mode === 'ptt' ? 'Push-to-Talk' : 'Open'} · ${micState.channel === 'team' ? 'Team' : 'All'})`);
       }
-      if (!captured) {
-        micState.live = false;
-        players[0].micOn = false;
-        if (typeof toast === 'function') {
-          toast(errInfo && errInfo.message ? `⚠️ ${errInfo.message}` : '⚠️ Microphone unavailable — tap Mic to retry');
-        }
-        syncDockUi();
-        renderCorners();
-        return;
-      }
-      micState.stream = captured;
-      captured.getAudioTracks().forEach(t => {
-        t.enabled = true;
-        t.onended = () => {
-          if (micState.stream !== captured) return;
-          micState.stream = null;
-          micState.live = false;
-          if (players[0]) players[0].micOn = false;
-          syncDockUi();
-          renderCorners();
-        };
-      });
-    }
-    micState.live = true;
-    players[0].micOn = true;
-    if (typeof toast === 'function') {
-      toast(`Mic Ready (${micState.mode === 'ptt' ? 'Push-to-Talk' : 'Open'} · ${micState.channel === 'team' ? 'Team' : 'All'})`);
+    } else {
+      stopMicStream();
+      if (typeof toast === 'function') toast('Mic Muted');
     }
     if (typeof playSfx === 'function') playSfx('tap');
     syncDockUi();

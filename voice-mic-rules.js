@@ -20,9 +20,6 @@
   const RECOVERY_BACKOFF_MS = Object.freeze([350, 800, 1500, 2800]);
   const MAX_RECOVERY_ATTEMPTS = RECOVERY_BACKOFF_MS.length;
 
-  const activeMicOwners = new Map();
-  let acquisitionTail = Promise.resolve();
-
   function clamp01(n) {
     const v = Number(n);
     if (!Number.isFinite(v) || v <= 0) return 0;
@@ -35,78 +32,26 @@
     return maxLen && s.length > maxLen ? s.slice(0, maxLen) : s;
   }
 
-  function normalizeVoicePeerUid(raw) {
-    return cleanStr(raw, 120);
-  }
-
-  function sleepMs(ms) {
-    const wait = Math.max(0, Number(ms) || 0);
-    if (!wait) return Promise.resolve();
-    return new Promise(resolve => setTimeout(resolve, wait));
-  }
-
-  function stopMediaStreamCleanly(stream) {
-    if (!stream || typeof stream.getTracks !== 'function') return false;
-    let stoppedLive = false;
-    try {
-      const tracks = stream.getTracks() || [];
-      for (let i = 0; i < tracks.length; i++) {
-        const t = tracks[i];
-        if (!t) continue;
-        if (t.readyState === 'live') stoppedLive = true;
-        try { t.onended = null; } catch {}
-        try { t.onmute = null; } catch {}
-        try { t.onunmute = null; } catch {}
-        try { t.enabled = false; } catch {}
-        try { t.stop(); } catch {}
-      }
-    } catch {}
-    return stoppedLive;
-  }
-
-  function registerActiveMicOwner(ownerId, releaseFn) {
-    const key = cleanStr(ownerId, 48);
-    if (!key || typeof releaseFn !== 'function') return;
-    activeMicOwners.set(key, releaseFn);
-  }
-
-  function unregisterActiveMicOwner(ownerId) {
-    const key = cleanStr(ownerId, 48);
-    if (!key) return;
-    activeMicOwners.delete(key);
-  }
-
-  async function releaseOtherMicOwners(exceptOwnerId) {
-    const skip = cleanStr(exceptOwnerId || '', 48);
-    let releasedAny = false;
-    const entries = [...activeMicOwners.entries()];
-    for (let i = 0; i < entries.length; i++) {
-      const [id, fn] = entries[i];
-      if (skip && id === skip) continue;
-      try {
-        const res = await fn();
-        if (res === true) releasedAny = true;
-      } catch {}
-    }
-    return releasedAny;
-  }
-
+  /**
+   * Build tiered getUserMedia audio constraints with echoCancellation,
+   * noiseSuppression, and autoGainControl enabled by default, plus optional
+   * deviceId targeting and graceful fallback tiers.
+   */
   function buildPreferredMicConstraints(opts) {
     const o = opts && typeof opts === 'object' ? opts : {};
     const hq = Boolean(o.hqAudio);
     const deviceId = cleanStr(o.deviceId || '', 128);
     const useExactDevice = Boolean(deviceId && deviceId !== 'default');
-    const noiseSuppression = o.noiseSuppression !== false;
 
     const baseProcessing = {
       echoCancellation: true,
-      noiseSuppression,
+      noiseSuppression: true,
       autoGainControl: true
     };
 
     const primaryAudio = {
       echoCancellation: { ideal: true },
-      noiseSuppression: { ideal: noiseSuppression },
+      noiseSuppression: { ideal: true },
       autoGainControl: { ideal: true },
       channelCount: { ideal: 1 },
       sampleRate: { ideal: hq ? 48000 : 44100 },
@@ -128,6 +73,8 @@
       { audio: safeAudio, video: false }
     ];
 
+    // If a specific device was requested, include a default-device processing fallback
+    // so OverconstrainedError / unplugged headset falls back cleanly without losing audio processing
     if (useExactDevice) {
       attempts.push({
         audio: { ...baseProcessing },
@@ -137,22 +84,12 @@
 
     attempts.push({ audio: true, video: false });
 
-    attempts.push({
-      audio: {
-        echoCancellation: false,
-        noiseSuppression: false,
-        autoGainControl: false
-      },
-      video: false
-    });
-
     return {
       hq,
       deviceId: useExactDevice ? deviceId : 'default',
       primary: attempts[0],
       safe: attempts[1],
-      basic: attempts[attempts.length - 2],
-      rawFallback: attempts[attempts.length - 1],
+      basic: attempts[attempts.length - 1],
       attempts,
       processing: {
         highpassHz: hq ? 80 : 95,
@@ -166,6 +103,9 @@
     };
   }
 
+  /**
+   * Classify getUserMedia / hardware microphone errors into clear user-facing states.
+   */
   function classifyMicError(err) {
     const name = cleanStr((err && err.name) || (typeof err === 'string' ? err : ''), 64);
     const rawMsg = cleanStr((err && err.message) || '', 160);
@@ -183,10 +123,9 @@
         code: 'permission_denied',
         blocked: true,
         retryable: true,
-        autoRetryable: false,
         fallbackToDefaultDevice: false,
-        shortLabel: 'Blocked',
-        message: 'Mic permission blocked — allow microphone access, then tap Retry Mic.'
+        shortLabel: 'Mic Blocked',
+        message: 'Microphone permission blocked. Allow mic access in browser settings, then tap Retry.'
       };
     }
 
@@ -199,34 +138,24 @@
         code: 'no_device',
         blocked: true,
         retryable: true,
-        autoRetryable: false,
         fallbackToDefaultDevice: true,
-        shortLabel: 'Blocked',
-        message: 'No microphone found — connect a mic or choose Mic Input, then tap Retry.'
+        shortLabel: 'No Mic Found',
+        message: 'No microphone detected. Connect a mic or headset, then tap Retry.'
       };
     }
 
-    if (lcName === 'notreadableerror' || lcName === 'trackstarterror') {
+    if (
+      lcName === 'notreadableerror' ||
+      lcName === 'trackstarterror' ||
+      lcName === 'aborterror'
+    ) {
       return {
         code: 'device_busy',
         blocked: true,
         retryable: true,
-        autoRetryable: true,
         fallbackToDefaultDevice: true,
-        shortLabel: 'Blocked',
-        message: 'Mic is busy in another app — tap Retry Mic or pick another Mic Input.'
-      };
-    }
-
-    if (lcName === 'aborterror') {
-      return {
-        code: 'mic_aborted',
-        blocked: true,
-        retryable: true,
-        autoRetryable: true,
-        fallbackToDefaultDevice: true,
-        shortLabel: 'Blocked',
-        message: 'Mic startup was interrupted — tap Retry Mic or pick another Mic Input.'
+        shortLabel: 'Mic Busy',
+        message: 'Microphone is in use by another app or failed to start. Tap Retry.'
       };
     }
 
@@ -235,9 +164,8 @@
         code: 'device_unavailable',
         blocked: false,
         retryable: true,
-        autoRetryable: true,
         fallbackToDefaultDevice: true,
-        shortLabel: 'Reconnecting',
+        shortLabel: 'Switching Mic',
         message: 'Selected microphone unavailable — switching to default microphone.'
       };
     }
@@ -247,9 +175,8 @@
         code: 'unsupported',
         blocked: true,
         retryable: false,
-        autoRetryable: false,
         fallbackToDefaultDevice: false,
-        shortLabel: 'Blocked',
+        shortLabel: 'Mic Unavailable',
         message: 'Browser does not support live microphone access on this connection.'
       };
     }
@@ -258,126 +185,15 @@
       code: 'mic_error',
       blocked: true,
       retryable: true,
-      autoRetryable: true,
       fallbackToDefaultDevice: false,
-      shortLabel: 'Blocked',
-      message: rawMsg || 'Could not start microphone — tap Retry Mic to reconnect.'
+      shortLabel: 'Mic Error',
+      message: rawMsg || 'Could not start microphone. Tap Retry to reconnect.'
     };
   }
 
-  function acquireMicStreamWithFallback(opts) {
-    const o = opts && typeof opts === 'object' ? opts : {};
-    const run = async () => {
-      const ownerId = cleanStr(o.ownerId || '', 48);
-      const isCancelled = typeof o.isCancelled === 'function' ? o.isCancelled : () => false;
-      const getUserMediaFn = typeof o.getUserMedia === 'function'
-        ? o.getUserMedia
-        : (typeof navigator !== 'undefined' && navigator.mediaDevices && typeof navigator.mediaDevices.getUserMedia === 'function'
-            ? (c) => navigator.mediaDevices.getUserMedia(c)
-            : null);
-
-      const releaseDelayMs = Number.isFinite(Number(o.releaseDelayMs)) ? Number(o.releaseDelayMs) : 90;
-      const busyRetryDelayMs = Number.isFinite(Number(o.busyRetryDelayMs)) ? Number(o.busyRetryDelayMs) : 220;
-
-      let releasedAny = false;
-      if (ownerId) {
-        if (await releaseOtherMicOwners(ownerId)) releasedAny = true;
-      }
-      if (typeof o.beforeAcquire === 'function') {
-        try {
-          const stopped = await o.beforeAcquire();
-          if (stopped === true) releasedAny = true;
-        } catch {}
-      }
-      if (Array.isArray(o.previousStreams)) {
-        for (let i = 0; i < o.previousStreams.length; i++) {
-          if (stopMediaStreamCleanly(o.previousStreams[i])) releasedAny = true;
-        }
-      }
-
-      if (isCancelled()) {
-        return { ok: false, cancelled: true, stream: null, error: null, classified: null, attemptIndex: -1 };
-      }
-
-      if (!getUserMediaFn) {
-        const err = { name: 'Unsupported', message: 'Microphone API unavailable' };
-        return { ok: false, cancelled: false, stream: null, error: err, classified: classifyMicError(err), attemptIndex: -1 };
-      }
-
-      if (releasedAny && releaseDelayMs > 0) {
-        await sleepMs(releaseDelayMs);
-        if (isCancelled()) {
-          return { ok: false, cancelled: true, stream: null, error: null, classified: null, attemptIndex: -1 };
-        }
-      }
-
-      const cfg = o.constraintsConfig || buildPreferredMicConstraints({
-        hqAudio: Boolean(o.hqAudio),
-        deviceId: o.deviceId || 'default',
-        noiseSuppression: o.noiseSuppression !== false
-      });
-      const attempts = Array.isArray(o.attempts) && o.attempts.length
-        ? o.attempts
-        : (Array.isArray(cfg.attempts) && cfg.attempts.length ? cfg.attempts : [cfg.primary, cfg.safe, cfg.basic]);
-
-      let lastErr = null;
-      let lastClassified = null;
-
-      for (let i = 0; i < attempts.length; i++) {
-        if (isCancelled()) {
-          return { ok: false, cancelled: true, stream: null, error: null, classified: null, attemptIndex: i };
-        }
-        try {
-          const stream = await getUserMediaFn(attempts[i]);
-          if (isCancelled()) {
-            stopMediaStreamCleanly(stream);
-            return { ok: false, cancelled: true, stream: null, error: null, classified: null, attemptIndex: i };
-          }
-          if (stream) {
-            const tracks = typeof stream.getAudioTracks === 'function' ? stream.getAudioTracks() : [];
-            const hasLive = !tracks.length || tracks.some(t => !t || t.readyState !== 'ended');
-            if (hasLive) {
-              return {
-                ok: true,
-                cancelled: false,
-                stream,
-                error: null,
-                classified: null,
-                attemptIndex: i,
-                usedConstraints: attempts[i]
-              };
-            }
-            stopMediaStreamCleanly(stream);
-            lastErr = { name: 'AbortError', message: 'Captured microphone track ended immediately' };
-            lastClassified = classifyMicError(lastErr);
-          }
-        } catch (err) {
-          lastErr = err;
-          lastClassified = classifyMicError(err);
-          if (lastClassified.code === 'permission_denied' || lastClassified.code === 'unsupported') {
-            break;
-          }
-          if ((lastClassified.code === 'device_busy' || lastClassified.code === 'mic_aborted') && i < attempts.length - 1 && busyRetryDelayMs > 0) {
-            await sleepMs(busyRetryDelayMs);
-          }
-        }
-      }
-
-      return {
-        ok: false,
-        cancelled: false,
-        stream: null,
-        error: lastErr,
-        classified: lastClassified || classifyMicError(lastErr),
-        attemptIndex: attempts.length - 1
-      };
-    };
-
-    const next = acquisitionTail.then(run, run);
-    acquisitionTail = next.catch(() => {});
-    return next;
-  }
-
+  /**
+   * Decide whether active mic transmission needs automatic stream recovery.
+   */
   function shouldAutoRecoverMic(ctx) {
     const c = ctx && typeof ctx === 'object' ? ctx : {};
     if (!c.desiredLive) return { recover: false, reason: 'mic_intentionally_off' };
@@ -402,16 +218,7 @@
       return { recover: true, reason: trigger || 'hardware_muted', needsCapture: true };
     }
     if (trigger === 'devicechange') {
-      const needsRecapture = Boolean(
-        c.selectedDeviceRemoved ||
-        c.activeTrackDeviceRemoved ||
-        c.defaultDeviceChanged ||
-        trackMuted
-      );
-      if (needsRecapture) {
-        return { recover: true, reason: 'device_changed', needsCapture: true };
-      }
-      return { recover: false, reason: 'device_unchanged' };
+      return { recover: true, reason: 'device_changed', needsCapture: Boolean(c.selectedDeviceRemoved || trackMuted) };
     }
     if (procState !== 'live' && procState !== 'none') {
       return { recover: true, reason: 'pipeline_ended', needsCapture: false, needsPipelineRebuild: true };
@@ -430,6 +237,10 @@
     return RECOVERY_BACKOFF_MS[idx];
   }
 
+  /**
+   * Smooth input-level envelope + 5-bar meter calculation with fast attack
+   * and natural release so users clearly see when their voice is picked up.
+   */
   function computeSmoothedInputLevel(rms, prevLevel, prevSpeaking, opts) {
     const o = opts && typeof opts === 'object' ? opts : {};
     const attackThresh = Number.isFinite(Number(o.attackThreshold)) ? Number(o.attackThreshold) : 0.022;
@@ -437,13 +248,15 @@
     const rawRms = Number.isFinite(Number(rms)) ? Math.max(0, Number(rms)) : 0;
     const prevLvl = clamp01(prevLevel);
 
+    // Map human speech RMS (~0.01 to ~0.20) onto a responsive 0..1 visual meter curve
     const normalized = rawRms <= 0.004 ? 0 : Math.min(1, Math.pow((rawRms - 0.004) / 0.16, 0.72));
     const smooth = normalized >= prevLvl
-      ? (prevLvl * 0.25 + normalized * 0.75)
-      : (prevLvl * 0.68 + normalized * 0.32);
+      ? (prevLvl * 0.25 + normalized * 0.75) // fast attack
+      : (prevLvl * 0.68 + normalized * 0.32); // smooth decay
     const level01 = smooth < 0.02 ? 0 : Math.round(smooth * 1000) / 1000;
     const speaking = prevSpeaking ? (rawRms >= releaseThresh || level01 >= 0.18) : (rawRms >= attackThresh);
 
+    // 5 balanced frequency-style meter bars driven by live voice level
     const weights = [0.62, 0.92, 1.0, 0.86, 0.56];
     const bars = weights.map((w, i) => {
       if (level01 <= 0.02) return 0.12;
@@ -460,6 +273,9 @@
     };
   }
 
+  /**
+   * Single authoritative mic UI state resolver synced with actual audio track health.
+   */
   function resolveMicUiState(input) {
     const s = input && typeof input === 'object' ? input : {};
     const onMicSeat = Boolean(s.onMicSeat);
@@ -467,14 +283,13 @@
     const capturing = Boolean(s.capturing);
     const recovering = Boolean(s.recovering);
     const blocked = Boolean(s.blocked);
-    const blockedShortLabel = cleanStr(s.blockedShortLabel || 'Blocked', 28);
+    const blockedShortLabel = cleanStr(s.blockedShortLabel || 'Mic Blocked', 28);
     const blockedMessage = cleanStr(s.blockedMessage || '', 160);
     const speaking = Boolean(s.speaking);
     const level01 = clamp01(s.level01);
     const deviceLabel = cleanStr(s.deviceLabel || '', 36);
     const rawTrackState = cleanStr(s.rawTrackState || 'none', 20).toLowerCase();
     const rawTrackMuted = Boolean(s.rawTrackMuted);
-    const rawTrackEnabled = s.rawTrackEnabled === undefined ? true : Boolean(s.rawTrackEnabled);
 
     if (!onMicSeat) {
       return {
@@ -486,41 +301,22 @@
         ariaLabel: 'Listener seat — sit on a mic seat to speak',
         showMeter: false,
         showRetry: false,
-        showDismiss: false,
         speaking: false,
         level01: 0,
         deviceLabel: ''
       };
     }
 
-    if (recovering) {
-      return {
-        state: MIC_STATES.RECONNECTING,
-        label: 'Reconnecting',
-        subLabel: 'Restoring microphone stream…',
-        icon: '🔄',
-        dockClass: 'reconnecting',
-        ariaLabel: 'Reconnecting microphone',
-        showMeter: false,
-        showRetry: false,
-        showDismiss: false,
-        speaking: false,
-        level01: 0,
-        deviceLabel
-      };
-    }
-
     if (blocked) {
       return {
         state: MIC_STATES.BLOCKED,
-        label: blockedShortLabel || 'Blocked',
-        subLabel: blockedMessage || 'Allow microphone access and tap Retry Mic',
+        label: blockedShortLabel || 'Mic Blocked',
+        subLabel: blockedMessage || 'Allow microphone access and tap Retry',
         icon: '⚠️',
         dockClass: 'blocked',
         ariaLabel: `${blockedShortLabel || 'Microphone blocked'} — tap to retry`,
         showMeter: false,
         showRetry: true,
-        showDismiss: true,
         speaking: false,
         level01: 0,
         deviceLabel
@@ -537,7 +333,22 @@
         ariaLabel: 'Microphone muted — tap to unmute',
         showMeter: false,
         showRetry: false,
-        showDismiss: false,
+        speaking: false,
+        level01: 0,
+        deviceLabel
+      };
+    }
+
+    if (recovering) {
+      return {
+        state: MIC_STATES.RECONNECTING,
+        label: 'Reconnecting…',
+        subLabel: 'Restoring microphone stream cleanly',
+        icon: '🔄',
+        dockClass: 'reconnecting',
+        ariaLabel: 'Reconnecting microphone',
+        showMeter: false,
+        showRetry: false,
         speaking: false,
         level01: 0,
         deviceLabel
@@ -546,15 +357,14 @@
 
     if (capturing || (rawTrackState !== 'live' && !s.hardwareUnavailableFallback)) {
       return {
-        state: MIC_STATES.RECONNECTING,
-        label: 'Reconnecting',
-        subLabel: 'Starting microphone…',
-        icon: '🔄',
-        dockClass: 'reconnecting',
-        ariaLabel: 'Starting microphone',
+        state: MIC_STATES.CONNECTING,
+        label: 'Connecting…',
+        subLabel: 'Starting voice processing',
+        icon: '🎙️',
+        dockClass: 'connecting',
+        ariaLabel: 'Connecting microphone',
         showMeter: false,
         showRetry: false,
-        showDismiss: false,
         speaking: false,
         level01: 0,
         deviceLabel
@@ -564,31 +374,13 @@
     if (rawTrackMuted) {
       return {
         state: MIC_STATES.RECONNECTING,
-        label: 'Reconnecting',
+        label: 'Mic Paused',
         subLabel: 'Waiting for audio input device…',
         icon: '🔄',
         dockClass: 'reconnecting',
         ariaLabel: 'Microphone hardware paused — recovering',
         showMeter: false,
         showRetry: true,
-        showDismiss: false,
-        speaking: false,
-        level01: 0,
-        deviceLabel
-      };
-    }
-
-    if (!rawTrackEnabled && !s.hardwareUnavailableFallback) {
-      return {
-        state: MIC_STATES.MUTED,
-        label: 'Muted',
-        subLabel: deviceLabel ? `${deviceLabel} · Tap mic to speak` : 'Tap mic to unmute',
-        icon: '🔇',
-        dockClass: 'muted',
-        ariaLabel: 'Microphone muted — tap to unmute',
-        showMeter: false,
-        showRetry: false,
-        showDismiss: false,
         speaking: false,
         level01: 0,
         deviceLabel
@@ -597,20 +389,23 @@
 
     return {
       state: MIC_STATES.LIVE,
-      label: speaking ? 'Speaking' : 'Ready',
+      label: speaking ? 'Speaking' : 'Mic Live',
       subLabel: deviceLabel || 'Echo & Noise Cancel ON',
       icon: '🎙️',
       dockClass: speaking ? 'live speaking' : 'live',
-      ariaLabel: speaking ? 'Microphone speaking — tap to mute' : 'Microphone ready — tap to mute',
+      ariaLabel: speaking ? 'Microphone live — voice detected, tap to mute' : 'Microphone live — tap to mute',
       showMeter: true,
       showRetry: false,
-      showDismiss: false,
       speaking,
       level01,
       deviceLabel
     };
   }
 
+  /**
+   * Tune Opus SDP for smooth, continuous voice without DTX choppiness,
+   * while enabling in-band FEC to conceal minor packet loss.
+   */
   function tuneOpusSdpForSmoothVoice(sdp, hq) {
     if (!sdp || typeof sdp !== 'string') return sdp;
     const m = sdp.match(/a=rtpmap:(\d+) opus\/48000\/2/i);
@@ -638,187 +433,16 @@
     return sdp.replace(m[0], `${m[0]}\r\na=fmtp:${pt} ${desiredParams.join(';')}`);
   }
 
-  function collectVoicePeerUids(room, localUid, opts) {
-    const o = opts && typeof opts === 'object' ? opts : {};
-    const meId = normalizeVoicePeerUid(localUid);
-    if (!room || typeof room !== 'object') return [];
-    const now = Number(o.nowMs || Date.now());
-    const staleMs = Number.isFinite(Number(o.staleMs)) ? Number(o.staleMs) : 300000;
-    const kicked = new Set(Array.isArray(room.kickedUids) ? room.kickedUids.map(normalizeVoicePeerUid).filter(Boolean) : []);
-    const out = new Set();
-
-    const maybeAdd = (uidRaw, entry) => {
-      const id = normalizeVoicePeerUid(uidRaw || (entry && entry.uid) || '');
-      if (!id || id === meId || kicked.has(id)) return;
-      if (/^(bot_|seed_|demo_)/i.test(id)) return;
-      if (entry && entry.connected === false) return;
-      const lastSeen = Number(entry && (entry.lastSeen || entry.joinedAt || 0));
-      if (lastSeen > 0 && staleMs > 0 && (now - lastSeen) > staleMs) return;
-      out.add(id);
-    };
-
-    if (room.seats && typeof room.seats === 'object') {
-      Object.values(room.seats).forEach((s) => {
-        if (s && typeof s === 'object' && s.uid) maybeAdd(s.uid, s);
-      });
-    }
-    if (room.members && typeof room.members === 'object') {
-      Object.entries(room.members).forEach(([k, m]) => {
-        if (m && typeof m === 'object') maybeAdd(m.uid || k, m);
-      });
-    }
-    return [...out];
-  }
-
-  function ensureLocalAudioTracksEnabled(stream, enabled) {
-    if (!stream || typeof stream.getAudioTracks !== 'function') {
-      return { totalCount: 0, liveCount: 0, enabledCount: 0, ok: false };
-    }
-    const want = Boolean(enabled);
-    const tracks = stream.getAudioTracks() || [];
-    let liveCount = 0;
-    let enabledCount = 0;
-    tracks.forEach((t) => {
-      if (!t) return;
-      if (t.readyState !== 'ended') {
-        liveCount++;
-        try { t.enabled = want; } catch {}
-        if (t.enabled === true) enabledCount++;
-      }
-    });
-    return {
-      totalCount: tracks.length,
-      liveCount,
-      enabledCount,
-      ok: want ? (liveCount > 0 && enabledCount === liveCount) : (enabledCount === 0)
-    };
-  }
-
-  function resolveVoiceTransportStatus(ctx) {
-    const c = ctx && typeof ctx === 'object' ? ctx : {};
-    const onMicSeat = Boolean(c.onMicSeat);
-    const desiredLive = Boolean(c.desiredLive);
-    const capturing = Boolean(c.capturing);
-    const recovering = Boolean(c.recovering);
-    const blocked = Boolean(c.blocked);
-    const speaking = Boolean(c.speaking);
-    const speakerOn = c.speakerOn !== false;
-    const trackEnabled = Boolean(c.trackEnabled);
-    const remoteMemberCount = Math.max(0, Number(c.remoteMemberCount || 0));
-    const connectedPeerCount = Math.max(0, Number(c.connectedPeerCount || 0));
-    const connectingPeerCount = Math.max(0, Number(c.connectingPeerCount || 0));
-    const remoteAudioCount = Math.max(0, Number(c.remoteAudioCount || 0));
-    const autoplayBlockedCount = Math.max(0, Number(c.autoplayBlockedCount || 0));
-
-    if (autoplayBlockedCount > 0 && speakerOn) {
-      return {
-        code: 'unlock_audio',
-        tone: 'warn',
-        text: 'Incoming voice ready · Tap to hear audio',
-        showUnlockBtn: true
-      };
-    }
-
-    if (blocked) {
-      return {
-        code: 'blocked',
-        tone: 'error',
-        text: cleanStr(c.blockedShortLabel || 'Mic blocked', 36) + ' · Tap Retry Mic',
-        showUnlockBtn: false
-      };
-    }
-
-    if (capturing || recovering) {
-      return {
-        code: 'connecting_mic',
-        tone: 'warn',
-        text: recovering ? 'Reconnecting microphone…' : 'Starting microphone…',
-        showUnlockBtn: false
-      };
-    }
-
-    if (desiredLive && trackEnabled) {
-      if (remoteMemberCount === 0) {
-        return {
-          code: 'waiting_peers',
-          tone: 'waiting',
-          text: speaking ? 'Mic Live · Speaking (waiting for others to join)' : 'Mic Live · Waiting for another user in room',
-          showUnlockBtn: false
-        };
-      }
-      if (connectedPeerCount > 0) {
-        const peerWord = connectedPeerCount === 1 ? '1 user' : `${connectedPeerCount} users`;
-        return {
-          code: 'transmitting',
-          tone: 'live',
-          text: speaking ? `Speaking · Sending voice to ${peerWord}` : `Mic Live · Sending voice to ${peerWord}`,
-          showUnlockBtn: false
-        };
-      }
-      const waitWord = (connectingPeerCount || remoteMemberCount) === 1 ? '1 user' : `${connectingPeerCount || remoteMemberCount} users`;
-      return {
-        code: 'connecting_peers',
-        tone: 'warn',
-        text: `Mic Live · Connecting voice to ${waitWord}…`,
-        showUnlockBtn: false
-      };
-    }
-
-    if (!speakerOn) {
-      return {
-        code: 'speaker_muted',
-        tone: 'muted',
-        text: onMicSeat ? 'Mic Muted · Room speaker off' : 'Listener · Room speaker off',
-        showUnlockBtn: false
-      };
-    }
-
-    if (remoteAudioCount > 0) {
-      const spkWord = remoteAudioCount === 1 ? '1 speaker' : `${remoteAudioCount} speakers`;
-      return {
-        code: 'listening',
-        tone: 'muted',
-        text: onMicSeat ? `Mic Muted · Hearing ${spkWord}` : `Listening · Hearing ${spkWord}`,
-        showUnlockBtn: false
-      };
-    }
-
-    if (!onMicSeat) {
-      return {
-        code: 'listener',
-        tone: 'muted',
-        text: remoteMemberCount > 0 ? 'Listening · Tap a Mic seat to talk' : 'Listening · Waiting for speakers',
-        showUnlockBtn: false
-      };
-    }
-
-    return {
-      code: 'muted',
-      tone: 'muted',
-      text: remoteMemberCount > 0 ? 'Mic Muted · Tap mic to talk' : 'Mic Muted · Waiting for others or tap mic',
-      showUnlockBtn: false
-    };
-  }
-
   return {
     MIC_STATES,
     RECOVERY_BACKOFF_MS,
     MAX_RECOVERY_ATTEMPTS,
-    normalizeVoicePeerUid,
-    stopMediaStreamCleanly,
-    registerActiveMicOwner,
-    unregisterActiveMicOwner,
-    releaseOtherMicOwners,
-    acquireMicStreamWithFallback,
     buildPreferredMicConstraints,
     classifyMicError,
     shouldAutoRecoverMic,
     computeRecoveryDelayMs,
     computeSmoothedInputLevel,
     resolveMicUiState,
-    tuneOpusSdpForSmoothVoice,
-    collectVoicePeerUids,
-    ensureLocalAudioTracksEnabled,
-    resolveVoiceTransportStatus
+    tuneOpusSdpForSmoothVoice
   };
 });

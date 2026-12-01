@@ -1144,90 +1144,6 @@ const ShowGamesRules = (() => {
     return Math.abs(local - target) > Math.max(0.25, Number(thresholdSec) || 1.5);
   }
 
-  function buildVideoSyncSignature(videoSync) {
-    const vs = normalizeVideoSyncState(videoSync);
-    const src = vs.videoId || vs.videoUrl || String((videoSync && videoSync.searchQuery) || '');
-    return `${vs.kind}:${src}:${vs.seq}:${vs.playing ? 1 : 0}:${Math.round(vs.seekSec * 10)}:${vs.updatedAt}`;
-  }
-
-  function shouldApplyVideoSyncUpdate(prevSig, nextSig, force = false) {
-    if (Boolean(force)) return true;
-    if (!nextSig) return false;
-    return String(prevSig || '') !== String(nextSig);
-  }
-
-  function shouldAutoCorrectVideoDrift(opts = {}) {
-    const o = opts && typeof opts === 'object' ? opts : {};
-    if (!o.isPlaying) return false;
-    if (o.isBuffering || o.isSeeking) return false;
-    // The local user who last controlled playback is the authoritative clock — never auto-rewind them
-    if (o.isLocalController) return false;
-    const nowMs = Number.isFinite(Number(o.nowMs)) ? Number(o.nowMs) : Date.now();
-    const lastCorrectionAt = Number(o.lastCorrectionAt || 0);
-    const cooldownMs = Number.isFinite(Number(o.cooldownMs)) ? Math.max(1000, Number(o.cooldownMs)) : 12000;
-    if (lastCorrectionAt > 0 && nowMs >= lastCorrectionAt && (nowMs - lastCorrectionAt) < cooldownMs) {
-      return false;
-    }
-    const threshold = Number.isFinite(Number(o.driftThresholdSec)) ? Math.max(1.5, Number(o.driftThresholdSec)) : 4.5;
-    const local = Number(o.localSec);
-    const target = Number(o.targetSec);
-    if (!Number.isFinite(local) || !Number.isFinite(target)) return false;
-    return Math.abs(local - target) > threshold;
-  }
-
-  function shouldBroadcastLocalYtScrub(opts = {}) {
-    const o = opts && typeof opts === 'object' ? opts : {};
-    const st = Number(o.playerState);
-    // Only consider deliberate scrubs when actively playing (1) or paused (2) — never while buffering (3)
-    if (st !== 1 && st !== 2) return false;
-    const curSec = Number(o.curSec);
-    const lastSec = Number(o.lastExpectedSec);
-    const lastTs = Number(o.lastExpectedTs);
-    const nowMs = Number.isFinite(Number(o.nowMs)) ? Number(o.nowMs) : Date.now();
-    if (!Number.isFinite(curSec) || !Number.isFinite(lastSec) || lastSec < 0 || lastTs <= 0) return false;
-    const dt = (nowMs - lastTs) / 1000;
-    // Ignore timer-throttled or stalled ticks (> 3.5s) and tiny sub-tick deltas (< 0.25s)
-    if (dt < 0.25 || dt > 3.5) return false;
-    const rate = Number.isFinite(Number(o.playbackRate)) && Number(o.playbackRate) > 0 ? Number(o.playbackRate) : 1;
-    const expected = o.playing ? (lastSec + dt * rate) : lastSec;
-    const threshold = Number.isFinite(Number(o.scrubThresholdSec)) ? Math.max(2, Number(o.scrubThresholdSec)) : 4.5;
-    return Math.abs(curSec - expected) > threshold;
-  }
-
-  function resolveSafeVideoSyncState(prevRoom, incomingRoom, nowMs = Date.now()) {
-    const now = Number.isFinite(Number(nowMs)) ? Number(nowMs) : Date.now();
-    const inc = incomingRoom && typeof incomingRoom === 'object' ? incomingRoom : {};
-    const incVs = normalizeVideoSyncState(inc.videoSync, inc.youtubeId || '');
-    if (inc.videoSync && inc.videoSync.kind === 'yt_search') {
-      incVs.kind = 'yt_search';
-      incVs.searchQuery = String(inc.videoSync.searchQuery || '');
-    }
-    if (!prevRoom || typeof prevRoom !== 'object' || !prevRoom.videoSync) {
-      return { usePrev: false, videoSync: incVs };
-    }
-    const prevVs = normalizeVideoSyncState(prevRoom.videoSync, prevRoom.youtubeId || '');
-    if (prevRoom.videoSync.kind === 'yt_search') {
-      prevVs.kind = 'yt_search';
-      prevVs.searchQuery = String(prevRoom.videoSync.searchQuery || '');
-    }
-    if (prevVs.seq > incVs.seq && (now - prevVs.updatedAt) < 30000) {
-      return { usePrev: true, videoSync: prevVs };
-    }
-    if (prevVs.seq === incVs.seq && prevVs.seq > 0 && prevVs.updatedAt > incVs.updatedAt && (now - prevVs.updatedAt) < 6000) {
-      return { usePrev: true, videoSync: prevVs };
-    }
-    return { usePrev: false, videoSync: incVs };
-  }
-
-  function isHiddenMediaActionLog(msg) {
-    if (!msg || typeof msg !== 'object') return false;
-    if (msg.type !== 'sys') return false;
-    const text = String(msg.text || '').trim();
-    if (!text) return false;
-    // Hide seek/scrub/play/pause system chatter from room chat feed (including legacy vs_* logs)
-    return /\b(?:skipped video to|jumped [+-]?\d+s|skipped [+-]?\d+s|played video at|paused video at|(?:seeked|sought) (?:video|audio) to)\b/i.test(text);
-  }
-
   function formatVideoClock(sec) {
     const total = Math.max(0, Math.floor(Number(sec) || 0));
     const h = Math.floor(total / 3600);
@@ -1412,12 +1328,6 @@ const ShowGamesRules = (() => {
     normalizeVideoSyncState,
     computeTargetVideoTime,
     shouldResyncVideoTime,
-    buildVideoSyncSignature,
-    shouldApplyVideoSyncUpdate,
-    shouldAutoCorrectVideoDrift,
-    shouldBroadcastLocalYtScrub,
-    resolveSafeVideoSyncState,
-    isHiddenMediaActionLog,
     formatVideoClock,
     createViewLifecycleManager,
     canDeleteChatMessage,
