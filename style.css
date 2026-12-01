@@ -25036,19 +25036,21 @@ body.st-viewer-lock{overflow:hidden !important}
 
 
 
+
 /* =====================================================================
-   VR ROOM CLEAN, TRANSPARENT & COMPACT UI (FIXED OVERLAY + NO CP/TOP + DOCK BTNS)
+   VR ROOM CLEAN, LEVEL-BACKGROUND READY & COMPACT LAYOUT (v3)
    ===================================================================== */
 
-/* Keep #partyFsRoot opaque over underlying Home/Arena page so Home never bleeds through,
-   while keeping room background art & inner panels transparent/clean */
+/* Allow JS-driven background (gradients / level themes / custom URL) to show clearly */
 #partyFsRoot {
-  background: var(--bg) !important;
-  background-color: var(--bg) !important;
+  background-color: #090e1c;
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
 }
 
 #partyFsRoot .pfs-bg-art {
-  opacity: 1 !important;
+  opacity: 0.42;
   z-index: 0;
 }
 
@@ -25073,7 +25075,7 @@ body.st-viewer-lock{overflow:hidden !important}
   box-shadow: none !important;
 }
 
-/* Keep upper shell locked while ONLY chat feed scrolls */
+/* Lock outer shell & upper layout; ONLY #pfsChatFeed scrolls */
 #partyFsRoot .pfs-shell.pfs-v14 {
   height: 100dvh;
   max-height: 100dvh;
@@ -25098,28 +25100,81 @@ body.st-viewer-lock{overflow:hidden !important}
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
   padding: 6px 8px;
-  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  border: 1px solid rgba(255, 255, 255, 0.16) !important;
   border-radius: 12px;
 }
 
-/* Minimal Top Bar: keep ONLY 3-dot menu & DP button; hide extra clutter buttons */
+/* Top bar: Room DP + Room Name + Level on left, ONLY 3-dot button on right */
 #partyFsRoot .pfs-top-v14 {
   border: none !important;
   padding: 4px 6px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
 }
 
 #partyFsRoot .pfs-hdr-left > .pfs-hdr-btn,
-#partyFsRoot .pfs-hdr-meta,
+#partyFsRoot .pfs-hdr-id-row,
+#partyFsRoot .pfs-hd-pill,
+#partyFsRoot .pfs-boost-pill,
 #partyFsRoot .pfs-hdr-right > :not([data-pfs-act="open-room-menu"]) {
   display: none !important;
 }
 
+#partyFsRoot .pfs-hdr-info-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: transparent;
+  border: 0;
+  padding: 2px 4px;
+  color: #fff;
+  cursor: pointer;
+  min-width: 0;
+}
+
+#partyFsRoot .pfs-hdr-cov,
 #partyFsRoot .pfs-room-avatar {
   width: 38px;
   height: 38px;
-  border-radius: 50%;
-  border: 1.5px solid rgba(255, 255, 255, 0.55);
-  background: rgba(255, 255, 255, 0.08) !important;
+  min-width: 38px;
+  min-height: 38px;
+  border-radius: 50% !important;
+  border: 1.5px solid rgba(255, 255, 255, 0.65);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 17px;
+  flex-shrink: 0;
+}
+
+#partyFsRoot .pfs-hdr-title-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+#partyFsRoot .pfs-hdr-title-row .pfs-title {
+  font-size: 14px;
+  font-weight: 800;
+  color: #fff;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.75);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#partyFsRoot .pfs-lv-pill {
+  font-size: 10.5px;
+  font-weight: 800;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(255, 211, 107, 0.22);
+  border: 1px solid rgba(255, 211, 107, 0.55);
+  color: #fde047;
+  flex-shrink: 0;
 }
 
 #partyFsRoot [data-pfs-act="open-room-menu"] {
@@ -25127,12 +25182,13 @@ body.st-viewer-lock{overflow:hidden !important}
   width: 34px;
   height: 34px;
   border-radius: 50%;
-  border: 1px solid rgba(255, 255, 255, 0.32) !important;
-  background: rgba(255, 255, 255, 0.08) !important;
+  border: 1px solid rgba(255, 255, 255, 0.35) !important;
+  background: rgba(15, 23, 42, 0.25) !important;
   color: #fff;
+  flex-shrink: 0;
 }
 
-/* Hide extra subbar, rules board, reaction strip, mic bar & extra noise */
+/* Hide noisy extra strips & CP/[TOP]/role badges inside VR room */
 #partyFsRoot .pfs-subbar,
 #partyFsRoot .pfs-rules-board,
 #partyFsRoot .pfs-react-dock,
@@ -25143,11 +25199,7 @@ body.st-viewer-lock{overflow:hidden !important}
 #partyFsRoot .pfs-voice-waves,
 #partyFsRoot .pfs-mic-dot,
 #partyFsRoot .pfs-owner-presence-dot,
-#partyFsRoot .pfs-quick-leave {
-  display: none !important;
-}
-
-/* Hide CP, [TOP], Bestie, and user badge tags inside VR room */
+#partyFsRoot .pfs-quick-leave,
 #partyFsRoot .pfs-user-badges,
 #partyFsRoot .pfs-ubadge,
 #partyFsRoot .pfs-chat-rel-tag,
@@ -25157,7 +25209,7 @@ body.st-viewer-lock{overflow:hidden !important}
   display: none !important;
 }
 
-/* Bottom dock: keep chat input, send, emoji, gift, and chest/box buttons */
+/* Bottom dock: keep chat input, send, emoji, gift, and daily chest buttons */
 #partyFsRoot .pfs-dock-v14 {
   border: none !important;
   padding: 4px 6px;
@@ -25173,13 +25225,13 @@ body.st-viewer-lock{overflow:hidden !important}
   width: 34px;
   height: 34px;
   border-radius: 50%;
-  border: 1px solid rgba(255, 255, 255, 0.24) !important;
-  background: rgba(15, 23, 42, 0.28) !important;
+  border: 1px solid rgba(255, 255, 255, 0.28) !important;
+  background: rgba(15, 23, 42, 0.25) !important;
   color: #fff;
   font-size: 15px;
 }
 
-/* 8 Seats: compact circular DP-sized rings with '+' icon, transparent & clean */
+/* Seats: full round DP-sized circle around '+' icon, transparent */
 #partyFsRoot .pfs-stage {
   border: none !important;
   padding: 4px 2px;
@@ -25211,24 +25263,26 @@ body.st-viewer-lock{overflow:hidden !important}
 #partyFsRoot .pfs-seat.empty .open-ring,
 #partyFsRoot .pfs-seat.empty .open-ring.pfs-frame-side-open,
 #partyFsRoot .pfs-seat.locked .locked-ring {
-  width: 42px !important;
-  height: 42px !important;
-  min-width: 42px;
-  min-height: 42px;
+  width: 44px !important;
+  height: 44px !important;
+  min-width: 44px !important;
+  min-height: 44px !important;
+  aspect-ratio: 1 / 1 !important;
   border-radius: 50% !important;
-  border: 1.5px dashed rgba(255, 255, 255, 0.52) !important;
+  border: 1.5px dashed rgba(255, 255, 255, 0.6) !important;
   background: transparent !important;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 18px;
+  font-size: 19px;
   font-weight: 600;
   color: #fff;
+  flex-shrink: 0;
 }
 
 #partyFsRoot .pfs-seat.occupied .pfs-seat-ring {
   border-style: solid !important;
-  border-color: rgba(255, 255, 255, 0.45) !important;
+  border-color: rgba(255, 255, 255, 0.5) !important;
 }
 
 #partyFsRoot .pfs-seat-ring .av-wrap,
@@ -25240,7 +25294,7 @@ body.st-viewer-lock{overflow:hidden !important}
   border-radius: 50% !important;
 }
 
-/* Strictly hide all extra text/badges/frames on seats; show ONLY name when seated */
+/* Hide extra seat badges/text; show ONLY seated user's name */
 #partyFsRoot .pfs-seat-meta,
 #partyFsRoot .pfs-seat-role,
 #partyFsRoot .pfs-podium-tag,
@@ -25266,22 +25320,16 @@ body.st-viewer-lock{overflow:hidden !important}
   font-size: 10.5px;
   font-weight: 700;
   color: #fff;
-  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.75);
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.8);
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-/* Video Mode: compact 2-line seat layout so YouTube stage gets plenty of space */
-#partyFsRoot.pfs-mode-video .pfs-owner-solo,
-#partyFsRoot.pfs-mode-video .pfs-owner-pair,
-#partyFsRoot.pfs-mode-video .pfs-owner-duo {
-  margin-bottom: 4px;
-}
-
-#partyFsRoot.pfs-mode-video .pfs-seats-4col,
-#partyFsRoot.pfs-mode-video .pfs-seats-6col {
+/* Video mode: compact 2 rows (4 seats per row) so YouTube video gets plenty of space */
+#partyFsRoot.pfs-mode-video .pfs-video-seats-2row {
+  display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
   gap: 3px 4px;
 }
@@ -25289,10 +25337,10 @@ body.st-viewer-lock{overflow:hidden !important}
 #partyFsRoot.pfs-mode-video .pfs-seat-ring,
 #partyFsRoot.pfs-mode-video .pfs-seat.empty .open-ring,
 #partyFsRoot.pfs-mode-video .pfs-seat.empty .open-ring.pfs-frame-side-open {
-  width: 32px !important;
-  height: 32px !important;
-  min-width: 32px;
-  min-height: 32px;
+  width: 34px !important;
+  height: 34px !important;
+  min-width: 34px !important;
+  min-height: 34px !important;
   font-size: 15px;
 }
 
@@ -25305,5 +25353,5 @@ body.st-viewer-lock{overflow:hidden !important}
 }
 
 #partyFsRoot.pfs-mode-video .pfs-yt-frame {
-  max-height: 34dvh;
+  max-height: 32dvh;
 }
