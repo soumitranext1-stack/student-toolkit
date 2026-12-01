@@ -1,12 +1,12 @@
 "use strict";
 /* =====================================================================
-   STUDY GAME — MODULAR PARTY MEDIA & VOICE ENGINE (v75)
+   STUDY GAME — MODULAR PARTY MEDIA & VOICE ENGINE (v76)
    · PartyAudioPlayer: Clean persistent HTML5 <audio> background playback,
      GitHub Pages / mobile Chrome MediaSession, 2-device audioSync
    · PartyVideoSync: Anti-stutter HTML5/YouTube video sync, shared
      MediaSession, per-adder seek ownership, zero seek chat log spam
-   · PartyWebRtcMesh: Rock-solid mic capture & immediate hardware stream
-     release on mute/toggle-off/seat-change/room-exit (zero "Mic Busy")
+   · PartyWebRtcMesh: Rock-solid mic capture, bidirectional peer sync,
+     remote <audio> playback unlock & immediate hardware stream release
    ===================================================================== */
 
 /* ===== 1. Persistent Background Audio Player + MediaSession + 2-Device Sync ===== */
@@ -831,7 +831,6 @@ const PartyAudioPlayer = (() => {
         updateProgressDom();
         if (hasActiveTrackNow()) syncMediaSessionState(true);
       } else if (hasActiveTrackNow()) {
-        // Keep MediaSession crisp when moving to background on GitHub Pages / mobile Chrome — NEVER pause!
         syncMediaSessionMetadata();
         syncMediaSessionState(true);
       }
@@ -1050,7 +1049,6 @@ const PartyVideoSync = (() => {
       localStorage.setItem('sg_party_video_sync_ping', JSON.stringify(msg));
     } catch {}
 
-    // Targeted Firestore update (never overwrites members/seats, never logs seek spam!)
     if (!String(rm.id).startsWith('pr_seed_') && typeof online !== 'undefined' && online && typeof db !== 'undefined' && db && typeof F !== 'undefined' && F && typeof F.updateDoc === 'function') {
       Promise.resolve(F.updateDoc(F.doc(db, 'party_rooms', rm.id), {
         mode: rm.mode,
@@ -1424,7 +1422,7 @@ const PartyWebRtcMesh = (() => {
     { urls: 'stun:stun2.l.google.com:19302' },
     { urls: 'stun:stun.cloudflare.com:3478' }
   ];
-  const SIGNAL_COLLECTION = 'webrtc_signals'; // Matches firestore.rules: match /webrtc_signals/{sigId}
+  const SIGNAL_COLLECTION = 'webrtc_signals';
   const OWNER_ID = 'party_vr_mic';
 
   let rawLocalStream = null;
@@ -1443,13 +1441,14 @@ const PartyWebRtcMesh = (() => {
   let captureEpoch = 0;
   let recoveryAttempts = 0;
   let recoveryTimer = 0;
+  let peerSyncTimer = 0;
   let speakerOn = true;
   let selectedDeviceId = 'default';
   let activeDeviceLabel = '';
-  let blockedInfo = null; // { code, shortLabel, message }
+  let blockedInfo = null;
   let lastHqAudio = false;
 
-  const peers = new Map(); // peerUid -> { pc, audioEl, pendingIce, makingOffer, remoteStream, remoteTrackLive, autoplayBlocked, connected }
+  const peers = new Map();
   const seenSignalIds = new Set();
   let signalUnsub = null;
   let signalRoomId = '';
@@ -1488,15 +1487,32 @@ const PartyWebRtcMesh = (() => {
     }
   }
 
+  function playRemoteAudioElement(entry) {
+    if (!entry || !entry.audioEl) return;
+    entry.audioEl.muted = !speakerOn;
+    entry.audioEl.volume = 1;
+    if (!entry.audioEl.srcObject) return;
+    const p = entry.audioEl.play();
+    if (p && typeof p.then === 'function') {
+      p.then(() => {
+        entry.autoplayBlocked = false;
+        syncMicUiDom();
+      }).catch(() => {
+        entry.autoplayBlocked = speakerOn;
+        syncMicUiDom();
+      });
+    } else {
+      entry.autoplayBlocked = false;
+    }
+  }
+
   function unlockRemoteVoicePlayback() {
-    // 1. Resume any suspended AudioContext on user tap (required on iOS Safari & mobile Chrome)
     const AudioCtx = typeof window !== 'undefined' && (window.AudioContext || window.webkitAudioContext);
     if (AudioCtx && !unlockCtx) {
       try { unlockCtx = new AudioCtx(); } catch {}
     }
     resumeAudioContextsSafe();
 
-    // 2. Play/unmute every remote peer <audio autoplay playsinline> element
     let retried = 0;
     peers.forEach((entry) => {
       if (!entry || !entry.audioEl) return;
@@ -1504,18 +1520,7 @@ const PartyWebRtcMesh = (() => {
       entry.audioEl.volume = 1;
       if (entry.audioEl.srcObject && (entry.audioEl.paused || entry.autoplayBlocked)) {
         retried++;
-        const p = entry.audioEl.play();
-        if (p && typeof p.then === 'function') {
-          p.then(() => {
-            entry.autoplayBlocked = false;
-            syncMicUiDom();
-          }).catch(() => {
-            entry.autoplayBlocked = true;
-            syncMicUiDom();
-          });
-        } else {
-          entry.autoplayBlocked = false;
-        }
+        playRemoteAudioElement(entry);
       }
     });
     if (retried > 0) syncMicUiDom();
@@ -1692,12 +1697,10 @@ const PartyWebRtcMesh = (() => {
       ts: now
     };
 
-    // 1. Primary cross-device transport via Firestore webrtc_signals subcollection
     if (!String(roomId).startsWith('pr_seed_') && typeof online !== 'undefined' && online && typeof db !== 'undefined' && db && typeof F !== 'undefined' && F && typeof F.setDoc === 'function') {
-      Promise.resolve(F.setDoc(F.doc(db, 'party_rooms', roomId, SIGNAL_COLLECTION, sigId), docData)).catch(() => {});
+      Promise.resolve(F.setDoc(F.doc(db, 'party_rooms', roomId, SIGNAL_COLLECTION, sigId), docData, { merge: true })).catch(() => {});
     }
 
-    // 2. Local same-origin BroadcastChannel mirror for multi-tab / local verification
     try {
       if (signalBc) signalBc.postMessage(docData);
     } catch {}
@@ -1727,7 +1730,6 @@ const PartyWebRtcMesh = (() => {
     const stream = getActiveStreamForPeers();
     const track = stream && stream.getAudioTracks ? stream.getAudioTracks().find(t => t && t.readyState !== 'ended') : null;
     if (!track) return;
-    // Guarantee track.enabled === true before transmitting to any peer
     ensureTracksEnabledFlag(stream, true);
 
     const rm = getActiveRoomObj();
@@ -1755,7 +1757,9 @@ const PartyWebRtcMesh = (() => {
 
         if (audioSender) {
           audioSender.replaceTrack(track).then(() => {
-            if (needsRenegotiate && rmId) negotiatePeer(rmId, peerUid);
+            if ((needsRenegotiate || pc.signalingState === 'stable') && rmId) {
+              negotiatePeer(rmId, peerUid);
+            }
           }).catch(() => {
             try { pc.addTrack(track, stream); } catch {}
             if (rmId) negotiatePeer(rmId, peerUid);
@@ -1834,7 +1838,6 @@ const PartyWebRtcMesh = (() => {
     recoveryAttempts = 0;
     blockedInfo = null;
 
-    // Verify every live local audio track has track.enabled === true when unmuted
     ensureTracksEnabledFlag(rawLocalStream, true);
 
     const rawTrack = rawLocalStream.getAudioTracks()[0] || null;
@@ -1882,7 +1885,6 @@ const PartyWebRtcMesh = (() => {
     }, delay);
   }
 
-  // Toggle OFF releases the hardware track cleanly so OS never gets stuck with "Mic Busy"
   function setMicMuted(muted) {
     if (muted) {
       releaseMicStream({ clearBlocked: true });
@@ -1986,8 +1988,6 @@ const PartyWebRtcMesh = (() => {
     };
     peers.set(peerUid, entry);
 
-    // Attach live local audio track(s) with track.enabled === true, OR pre-allocate a sendrecv
-    // audio transceiver so unmuting later works seamlessly and listeners receive remote voice.
     const stream = getActiveStreamForPeers();
     const liveTracks = stream && stream.getAudioTracks
       ? stream.getAudioTracks().filter(t => t && t.readyState !== 'ended')
@@ -2001,6 +2001,12 @@ const PartyWebRtcMesh = (() => {
       try { pc.addTransceiver('audio', { direction: 'sendrecv' }); } catch {}
     }
 
+    pc.onnegotiationneeded = () => {
+      if (pc.signalingState === 'stable' && !entry.makingOffer) {
+        negotiatePeer(roomId, peerUid);
+      }
+    };
+
     pc.ontrack = (ev) => {
       const incomingStream = (ev.streams && ev.streams[0])
         ? ev.streams[0]
@@ -2011,21 +2017,12 @@ const PartyWebRtcMesh = (() => {
       audioEl.srcObject = incomingStream;
       audioEl.autoplay = true;
       audioEl.playsInline = true;
-      audioEl.muted = !speakerOn;
-      audioEl.volume = 1;
       resumeAudioContextsSafe();
 
       if (ev.track) {
         ev.track.onunmute = () => {
           entry.remoteTrackLive = true;
-          audioEl.muted = !speakerOn;
-          audioEl.play().then(() => {
-            entry.autoplayBlocked = false;
-            syncMicUiDom();
-          }).catch(() => {
-            entry.autoplayBlocked = true;
-            syncMicUiDom();
-          });
+          playRemoteAudioElement(entry);
         };
         ev.track.onended = () => {
           entry.remoteTrackLive = false;
@@ -2033,19 +2030,7 @@ const PartyWebRtcMesh = (() => {
         };
       }
 
-      const p = audioEl.play();
-      if (p && typeof p.then === 'function') {
-        p.then(() => {
-          entry.autoplayBlocked = false;
-          syncMicUiDom();
-        }).catch(() => {
-          entry.autoplayBlocked = true;
-          syncMicUiDom();
-        });
-      } else {
-        entry.autoplayBlocked = false;
-        syncMicUiDom();
-      }
+      playRemoteAudioElement(entry);
     };
 
     pc.onicecandidate = (ev) => {
@@ -2059,10 +2044,10 @@ const PartyWebRtcMesh = (() => {
       entry.connected = cs === 'connected' || ice === 'connected' || ice === 'completed';
       if (cs === 'failed' || cs === 'closed') {
         closePeer(peerUid);
-        // Auto-resync once if room is still active
         const liveRm = getActiveRoomObj();
         if (liveRm && liveRm.id === roomId) {
-          setTimeout(() => {
+          clearTimeout(peerSyncTimer);
+          peerSyncTimer = setTimeout(() => {
             const cur = getActiveRoomObj();
             if (cur && cur.id === roomId && !peers.has(peerUid)) syncMicPeers(cur);
           }, 1200);
@@ -2082,7 +2067,7 @@ const PartyWebRtcMesh = (() => {
     const myUid = typeof uid !== 'undefined' ? String(uid || '') : '';
     if (!myUid || d.to !== myUid || d.from === myUid) return;
     if (d.roomId && d.roomId !== roomId) return;
-    if (Date.now() - Number(d.ts || 0) > 35000) return;
+    if (Date.now() - Number(d.ts || 0) > 45000) return;
 
     const dedupeKey = d.sigId || `${d.from}|${d.type}|${d.ts}`;
     if (seenSignalIds.has(dedupeKey)) return;
@@ -2104,14 +2089,13 @@ const PartyWebRtcMesh = (() => {
         if (!entry || !entry.pc) return;
         const pc = entry.pc;
         const offerCollision = entry.makingOffer || pc.signalingState !== 'stable';
-        if (offerCollision && !polite) return; // Impolite peer ignores colliding offer
+        if (offerCollision && !polite) return;
         if (offerCollision && polite) {
           try { await pc.setLocalDescription({ type: 'rollback' }); } catch {}
         }
         await pc.setRemoteDescription({ type: 'offer', sdp: d.sdp });
         await flushPendingIce(entry);
 
-        // Attach local live mic track if unmuted before generating answer
         const stream = getActiveStreamForPeers();
         const liveTrack = desiredLive && stream && stream.getAudioTracks
           ? stream.getAudioTracks().find(t => t && t.readyState !== 'ended')
@@ -2163,7 +2147,6 @@ const PartyWebRtcMesh = (() => {
     if (signalBc) { try { signalBc.close(); } catch {} signalBc = null; }
     signalRoomId = roomId;
 
-    // Local BroadcastChannel transport for same-browser multi-tab testing
     if (typeof BroadcastChannel !== 'undefined') {
       try {
         signalBc = new BroadcastChannel('sg_party_webrtc_sig');
@@ -2208,13 +2191,10 @@ const PartyWebRtcMesh = (() => {
 
     const activeRemoteUids = new Set(peerList);
 
-    // Close peers who left the room
     [...peers.keys()].forEach(pUid => {
       if (!activeRemoteUids.has(pUid)) closePeer(pUid);
     });
 
-    // Connect to EVERY active remote user in the room (listeners + seated + speakers)
-    // Deterministic initiator: lower UID initiates offer so there is zero double-offer glare
     activeRemoteUids.forEach((peerUid) => {
       if (peers.has(peerUid)) return;
       if (myUid && myUid < peerUid) {
@@ -2223,7 +2203,6 @@ const PartyWebRtcMesh = (() => {
       }
     });
 
-    // Ensure local live mic track is attached if unmuted
     if (desiredLive && getActiveStreamForPeers()) {
       attachTrackToExistingPeers();
     }
@@ -2236,13 +2215,7 @@ const PartyWebRtcMesh = (() => {
       if (entry && entry.audioEl) {
         entry.audioEl.muted = !speakerOn;
         if (speakerOn && entry.audioEl.srcObject && entry.audioEl.paused) {
-          entry.audioEl.play().then(() => {
-            entry.autoplayBlocked = false;
-            syncMicUiDom();
-          }).catch(() => {
-            entry.autoplayBlocked = true;
-            syncMicUiDom();
-          });
+          playRemoteAudioElement(entry);
         }
       }
     });
@@ -2281,7 +2254,7 @@ const PartyWebRtcMesh = (() => {
     const trackEnabled = Boolean(rawTrack && rawTrack.readyState === 'live' && rawTrack.enabled === true);
 
     const seatKey = room && typeof findUserSeatKeyInRoom === 'function' ? findUserSeatKeyInRoom(room, myUid) : null;
-    const onMicSeat = seatKey != null && (typeof isMicSeatIndex === 'function' ? isMicSeatIndex(Number(seatKey), room) : Number(seatKey) < 4);
+    const onMicSeat = seatKey != null && (typeof isMicSeatIndex === 'function' ? isMicSeatIndex(Number(seatKey), room) : Number(seatKey) <= 8);
 
     const status = vmr && typeof vmr.resolveVoiceTransportStatus === 'function'
       ? vmr.resolveVoiceTransportStatus({
@@ -2318,7 +2291,7 @@ const PartyWebRtcMesh = (() => {
     const room = getActiveRoomObj(rm);
     const myUid = typeof uid !== 'undefined' ? uid : '';
     const seatKey = room && typeof findUserSeatKeyInRoom === 'function' ? findUserSeatKeyInRoom(room, myUid) : null;
-    const onMicSeat = seatKey != null && (typeof isMicSeatIndex === 'function' ? isMicSeatIndex(Number(seatKey), room) : Number(seatKey) < 4);
+    const onMicSeat = seatKey != null && (typeof isMicSeatIndex === 'function' ? isMicSeatIndex(Number(seatKey), room) : Number(seatKey) <= 8);
     const rawTrack = rawLocalStream && rawLocalStream.getAudioTracks ? rawLocalStream.getAudioTracks()[0] : null;
     const vmr = VMR();
     if (vmr && typeof vmr.resolveMicUiState === 'function') {
@@ -2399,6 +2372,8 @@ const PartyWebRtcMesh = (() => {
   }
 
   function cleanup() {
+    clearTimeout(peerSyncTimer);
+    peerSyncTimer = 0;
     releaseMicStream({ clearBlocked: true });
     [...peers.keys()].forEach(closePeer);
     if (signalUnsub) { try { signalUnsub(); } catch {} signalUnsub = null; }
