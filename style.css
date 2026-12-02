@@ -25677,7 +25677,7 @@ body.st-viewer-lock{overflow:hidden !important}
 .pfs-react-btn:active{transform:scale(.9)}
 
 
-/* ===== v46: Custom Multi-Stage SVG Emoji Animations & Combo FX ===== */
+/* ===== Custom Multi-Stage SVG Emoji Animations & Combo FX ===== */
 .pfs-react-btn.custom-rx-btn{
   display:inline-flex;align-items:center;justify-content:center;
   padding:4px;min-width:38px;min-height:38px;border-radius:12px;
@@ -25717,7 +25717,6 @@ body.st-viewer-lock{overflow:hidden !important}
   animation:vrComboBounce .35s cubic-bezier(.16,1,.3,1);
 }
 
-/* Internal SVG layer animations */
 .rx-spin-ring{transform-origin:40px 42px;animation:spincw 4.2s linear infinite}
 .rx-pulse-wave{transform-origin:40px 42px;animation:vrRingPulse 1.1s ease-out infinite}
 .rx-flame-body{transform-origin:40px 65px;animation:vrFlameFlicker .55s ease-in-out infinite alternate}
