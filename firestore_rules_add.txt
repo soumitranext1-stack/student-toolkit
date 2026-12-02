@@ -1,0 +1,5 @@
+    // Developer-added Room Background assets (Add Background button): everyone reads, only Developer writes
+    match /party_bg_assets/{id} {
+      allow read: if signedIn();
+      allow write: if isDev();
+    }

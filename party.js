@@ -29,6 +29,8 @@ function partyIsDev() {
   } catch { return false; }
 }
 
+window.partyIsDev = partyIsDev;
+
 function sanitizeDevBgImage(raw) {
   const s = String(raw || '').trim();
   if (!s || s.length > 260000) return '';
