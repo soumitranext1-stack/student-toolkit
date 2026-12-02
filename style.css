@@ -25666,3 +25666,120 @@ body.st-viewer-lock{overflow:hidden !important}
   border-color:rgba(255,255,255,.35) !important;
   box-shadow:none !important;
 }
+
+
+/* v45: Ensure bottom dock mic button & emoji reaction bar always work smoothly */
+.pfs-dock-v14{display:flex;align-items:center;gap:6px;width:100%;box-sizing:border-box}
+.pfs-dock-v14 #pfsChatIn{flex:1;min-width:0}
+.pfs-react-dock{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:7px 10px;border-radius:14px;background:rgba(15,23,42,.82);border:1px solid rgba(255,255,255,.16);backdrop-filter:blur(10px);z-index:12}
+.pfs-react-dock[hidden]{display:none !important}
+.pfs-react-btn{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);border-radius:10px;padding:6px 8px;font-size:18px;line-height:1;cursor:pointer;transition:transform .12s ease,background .12s ease}
+.pfs-react-btn:active{transform:scale(.9)}
+
+
+/* ===== v46: Custom Multi-Stage SVG Emoji Animations & Combo FX ===== */
+.pfs-react-btn.custom-rx-btn{
+  display:inline-flex;align-items:center;justify-content:center;
+  padding:4px;min-width:38px;min-height:38px;border-radius:12px;
+  background:radial-gradient(circle at 50% 30%,rgba(255,255,255,.16),rgba(15,23,42,.72));
+  border:1px solid rgba(255,255,255,.18);
+}
+.pfs-react-btn.custom-rx-btn .vr-rx-svg{width:26px;height:26px;display:block}
+.pfs-react-btn.custom-rx-btn:hover{transform:translateY(-2px) scale(1.1);border-color:rgba(255,211,107,.65)}
+
+.pfs-rx-float.pfs-rx-custom{
+  bottom:88px;
+  animation:vrCustomEmojiPath 2.5s cubic-bezier(.16,1,.3,1) forwards;
+  will-change:transform,opacity;
+}
+.pfs-rx-float.pfs-rx-custom.is-mega .pfs-rx-art-box{
+  transform:scale(1.24);
+  filter:drop-shadow(0 0 18px var(--rx-accent,#ffd36b));
+}
+.pfs-rx-art-box{
+  position:relative;width:68px;height:68px;
+  display:flex;align-items:center;justify-content:center;
+  filter:drop-shadow(0 8px 18px rgba(0,0,0,.55));
+}
+.pfs-rx-art-box .vr-rx-svg{width:64px;height:64px;overflow:visible}
+
+.pfs-rx-particle{
+  position:absolute;left:50%;top:50%;font-size:15px;pointer-events:none;
+  animation:vrParticleScatter 1.35s cubic-bezier(.16,1,.3,1) var(--p-delay,0s) forwards;
+}
+.pfs-rx-tag-row{
+  display:inline-flex;align-items:center;gap:4px;margin-top:2px;
+}
+.pfs-rx-combo{
+  padding:1px 7px;border-radius:999px;font-size:11px;font-weight:900;
+  background:linear-gradient(135deg,#f59e0b,#ec4899);color:#fff;
+  border:1px solid #fef08a;box-shadow:0 3px 10px rgba(236,72,153,.55);
+  animation:vrComboBounce .35s cubic-bezier(.16,1,.3,1);
+}
+
+/* Internal SVG layer animations */
+.rx-spin-ring{transform-origin:40px 42px;animation:spincw 4.2s linear infinite}
+.rx-pulse-wave{transform-origin:40px 42px;animation:vrRingPulse 1.1s ease-out infinite}
+.rx-flame-body{transform-origin:40px 65px;animation:vrFlameFlicker .55s ease-in-out infinite alternate}
+.rx-heart-core{transform-origin:40px 40px;animation:vrHeartBeat .5s cubic-bezier(.2,1.4,.4,1) infinite alternate}
+.rx-wobble-face{transform-origin:40px 41px;animation:vrFaceWobble .45s ease-in-out infinite alternate}
+.rx-gem-core{transform-origin:40px 42px;animation:vrGemShine 1.1s ease-in-out infinite alternate}
+.rx-crown-body{transform-origin:40px 48px;animation:vrCrownFloat .7s ease-in-out infinite alternate}
+.rx-bolt-core{transform-origin:40px 40px;animation:vrBoltZap .35s ease-in-out infinite alternate}
+.rx-clap-hands{transform-origin:40px 42px;animation:vrClapPop .4s ease-in-out infinite alternate}
+.rx-spark.s1{animation:vrSparkBlink .7s ease-in-out infinite alternate}
+.rx-spark.s2{animation:vrSparkBlink .7s ease-in-out .22s infinite alternate}
+.rx-spark.s3{animation:vrSparkBlink .7s ease-in-out .44s infinite alternate}
+
+@keyframes vrCustomEmojiPath{
+  0%{opacity:0;transform:translate(-50%,22px) scale(.45) rotate(calc(var(--rx-rot,0deg) * -1))}
+  16%{opacity:1;transform:translate(calc(-50% + var(--rx-dx,0px) * .35),-24px) scale(1.16) rotate(var(--rx-rot,0deg))}
+  65%{opacity:1;transform:translate(calc(-50% + var(--rx-dx,0px) * .85),-155px) scale(1.04) rotate(calc(var(--rx-rot,0deg) * -.5))}
+  100%{opacity:0;transform:translate(calc(-50% + var(--rx-dx,0px)),-235px) scale(.86) rotate(0deg)}
+}
+@keyframes vrParticleScatter{
+  0%{opacity:0;transform:translate(-50%,-50%) rotate(var(--p-ang,0deg)) translateX(4px) scale(.4)}
+  25%{opacity:1}
+  100%{opacity:0;transform:translate(-50%,-50%) rotate(var(--p-ang,0deg)) translateX(44px) scale(1.1)}
+}
+@keyframes vrComboBounce{
+  0%{transform:scale(.4)}
+  70%{transform:scale(1.22)}
+  100%{transform:scale(1)}
+}
+@keyframes vrRingPulse{
+  0%{transform:scale(.75);opacity:.95}
+  100%{transform:scale(1.32);opacity:0}
+}
+@keyframes vrFlameFlicker{
+  from{transform:scaleX(.95) scaleY(.97) skewX(-2deg)}
+  to{transform:scaleX(1.05) scaleY(1.06) skewX(2deg)}
+}
+@keyframes vrHeartBeat{
+  from{transform:scale(.94)}
+  to{transform:scale(1.14)}
+}
+@keyframes vrFaceWobble{
+  from{transform:rotate(-8deg) scale(.97)}
+  to{transform:rotate(8deg) scale(1.06)}
+}
+@keyframes vrGemShine{
+  from{transform:scale(.96);filter:brightness(1)}
+  to{transform:scale(1.08);filter:brightness(1.28)}
+}
+@keyframes vrCrownFloat{
+  from{transform:translateY(2px) scale(.97)}
+  to{transform:translateY(-3px) scale(1.06)}
+}
+@keyframes vrBoltZap{
+  from{transform:scale(.94) rotate(-4deg)}
+  to{transform:scale(1.1) rotate(4deg)}
+}
+@keyframes vrClapPop{
+  from{transform:scale(.92) rotate(-6deg)}
+  to{transform:scale(1.12) rotate(6deg)}
+}
+@keyframes vrSparkBlink{
+  from{opacity:.25;transform:scale(.7)}
+  to{opacity:1;transform:scale(1.3)}
+}
