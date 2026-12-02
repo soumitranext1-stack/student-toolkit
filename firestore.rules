@@ -326,6 +326,18 @@ service cloud.firestore {
                         && (request.time.toMillis() - resource.data.updatedAt) >= 7200000);
     }
 
+    // Developer-managed party room wallpapers & DPs (shared with everyone, auto-expire client-side after 7 days)
+    match /party_bg_assets/{assetId} {
+      allow read: if signedIn();
+      allow create, update: if isDev()
+                            && request.resource.data.id == assetId
+                            && request.resource.data.get('name', '') is string
+                            && request.resource.data.get('name', '').size() <= 40
+                            && request.resource.data.get('imageUrl', '') is string
+                            && request.resource.data.get('imageUrl', '').size() <= 260000;
+      allow delete: if isDev();
+    }
+
     // Default deny
     match /{document=**} {
       allow read, write: if false;

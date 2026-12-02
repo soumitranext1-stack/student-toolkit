@@ -40,7 +40,40 @@ function sanitizeDevBgImage(raw) {
   return '';
 }
 
+const PARTY_DEV_FX = ['none', 'snow', 'sakura', 'sparkle', 'hearts', 'stars', 'bubbles'];
+const PARTY_DEV_FX_LABEL = { none: 'No effect', snow: '❄️ Snow', sakura: '🌸 Sakura petals', sparkle: '✨ Sparkles', hearts: '💗 Floating hearts', stars: '⭐ Twinkle stars', bubbles: '🫧 Bubbles' };
+const PARTY_DEV_MAX_DAYS = 7;
+const PARTY_DAY_MS = 86400000;
+
+/* Every developer-added item (wallpaper or room DP) lives at most 7 days.
+   Dev can re-add / patch again whenever more time is wanted. */
+function devAssetExpiresAt(a) {
+  const created = Number(a && a.createdAt) || 0;
+  if (!created) return 0;
+  const days = Math.max(1, Math.min(PARTY_DEV_MAX_DAYS, Math.round(Number(a && a.days) || PARTY_DEV_MAX_DAYS)));
+  return created + days * PARTY_DAY_MS;
+}
+function isDevAssetExpired(a, nowMs) {
+  const exp = devAssetExpiresAt(a);
+  return exp > 0 && exp <= Number(nowMs || Date.now());
+}
+function devAssetDaysLeft(a, nowMs) {
+  const exp = devAssetExpiresAt(a);
+  if (!exp) return PARTY_DEV_MAX_DAYS;
+  return Math.max(0, Math.ceil((exp - Number(nowMs || Date.now())) / PARTY_DAY_MS));
+}
+function devDpAssetToCover(a) {
+  if (!a || a.kind !== 'dp' || isDevAssetExpired(a)) return null;
+  const img = sanitizeDevBgImage(a.imageUrl);
+  const id = String(a.id || '').replace(/[^a-zA-Z0-9_]/g, '').slice(0, 40);
+  if (!id || !img) return null;
+  return { id, cover: { name: String(a.name || 'New DP').slice(0, 24), bg: `url("${img}") center / cover no-repeat`, glyph: '', devAsset: true, imageUrl: img, daysLeft: devAssetDaysLeft(a) } };
+}
+
 function devBgAssetToMeta(a) {
+  if (a && a.kind === 'dp') return null;
+  if (isDevAssetExpired(a)) return null;
+  const fx = PARTY_DEV_FX.includes(a && a.fx) ? a.fx : 'none';
   const img = sanitizeDevBgImage(a && a.imageUrl);
   const id = String((a && a.id) || '').replace(/[^a-zA-Z0-9_]/g, '').slice(0, 40);
   if (!id || !img) return null;
@@ -51,7 +84,9 @@ function devBgAssetToMeta(a) {
     minLevel: 1,
     coinPrice: price,
     durationDays: price > 0 ? PARTY_PASS_DAYS : 0,
-    animated: false,
+    animated: fx !== 'none',
+    fx,
+    daysLeft: devAssetDaysLeft(a),
     specialShop: true,
     devAsset: true,
     imageUrl: img,
@@ -184,13 +219,33 @@ async function syncDevBgAssetsFromCloud(force) {
   let changed = false;
   try {
     const snap = await F.getDocs(F.collection(db, PARTY_DEV_BG_COLLECTION));
-    const cloud = [];
-    snap.forEach((d) => { const v = d.data(); if (v && v.id) cloud.push(v); });
+    const cloudAll = [];
+    snap.forEach((d) => { const v = d.data(); if (v && v.id) cloudAll.push(v); });
+    // expired (older than 7 days) items vanish for everyone; developer session also cleans the cloud docs
+    const cloud = cloudAll.filter((a) => !isDevAssetExpired(a));
+    if (partyIsDev()) {
+      cloudAll.filter((a) => isDevAssetExpired(a)).forEach((a) => {
+        try { Promise.resolve(F.deleteDoc(F.doc(db, PARTY_DEV_BG_COLLECTION, a.id))).catch(() => {}); } catch {}
+      });
+    }
     const cloudIds = new Set(cloud.map((a) => a.id));
     Object.keys(PARTY_BG_META).forEach((k) => {
       if (PARTY_BG_META[k] && PARTY_BG_META[k].devAsset && !cloudIds.has(k)) { delete PARTY_BG_META[k]; changed = true; }
     });
+    if (typeof PARTY_COVERS !== 'undefined') {
+      Object.keys(PARTY_COVERS).forEach((k) => {
+        if (PARTY_COVERS[k] && PARTY_COVERS[k].devAsset && !cloudIds.has(k)) { delete PARTY_COVERS[k]; changed = true; }
+      });
+    }
     cloud.forEach((a) => {
+      if (a.kind === 'dp') {
+        const dp = devDpAssetToCover(a);
+        if (dp && typeof PARTY_COVERS !== 'undefined') {
+          if (!PARTY_COVERS[dp.id]) changed = true;
+          PARTY_COVERS[dp.id] = dp.cover;
+        }
+        return;
+      }
       const meta = devBgAssetToMeta(a);
       if (!meta) return;
       if (!PARTY_BG_META[meta.id]) changed = true;
@@ -329,9 +384,24 @@ function saveOwnedRoyalBackgroundId(bgId) {
   }
 }
 
+function renderDevFxLayer(fx) {
+  const glyphs = { snow: ['❄', '❅', '•'], sakura: ['🌸', '🌸', '✿'], sparkle: ['✦', '✧', '✨'], hearts: ['💗', '💖', '♥'], stars: ['★', '✦', '☆'], bubbles: ['○', '◌', '◯'] }[fx];
+  if (!glyphs) return '';
+  let out = '';
+  for (let i = 0; i < 16; i++) {
+    const left = (i * 37 + 7) % 100;
+    const size = 10 + ((i * 13) % 16);
+    const dur = 7 + ((i * 5) % 8);
+    const delay = -((i * 3) % 10);
+    out += `<i style="left:${left}%;font-size:${size}px;animation-duration:${dur}s;animation-delay:${delay}s">${glyphs[i % glyphs.length]}</i>`;
+  }
+  return `<div class="vr-dev-fx vr-dev-fx-${esc(fx)}" aria-hidden="true">${out}</div>`;
+}
+
 function renderRoyalBackgroundSvg(bgId) {
   const meta = PARTY_BG_META[bgId] || PARTY_BG_META.club;
   const accent = meta.accent || '#fbbf24';
+  if (meta.devAsset && meta.fx && meta.fx !== 'none') return renderDevFxLayer(meta.fx);
   if (bgId === 'anim_crimson_butterflies') {
     return `
       <div class="vr-bg-ambient" style="--vr-bg-accent:${esc(accent)}"></div>
@@ -393,12 +463,16 @@ function openVrBackgroundShopModal(rm) {
       ${partyIsDev() ? `<button type="button" class="btn sm gold full" data-dev-add-bg="1" data-testid="dev-add-bg-btn" style="margin-bottom:8px">➕ Add Background (Developer only)</button>` : ''}
 
       <div class="vr-bg-sec-label">Room DP &amp; Cover</div>
+      ${partyIsDev() ? `<button type="button" class="btn sm gold full" data-dev-add-dp="1" data-testid="dev-add-dp-btn" style="margin-bottom:8px">➕ Add Room DP (Developer only · max 7 days)</button>` : ''}
       <div class="vr-dp-strip">
         ${Object.entries(PARTY_COVERS).map(([cid, cv]) => `
-          <button type="button" class="vr-dp-chip ${cid === curCover ? 'on' : ''}" data-set-vr-dp="${esc(cid)}">
-            <span class="vr-dp-chip-ico" style="background:${cv.bg}">${cv.glyph}</span>
-            <span>${esc(cv.name)}</span>
-          </button>
+          <span class="vr-dp-wrap">
+            <button type="button" class="vr-dp-chip ${cid === curCover ? 'on' : ''}" data-set-vr-dp="${esc(cid)}">
+              <span class="vr-dp-chip-ico" style="background:${cv.bg}">${cv.glyph}</span>
+              <span>${esc(cv.name)}${cv.devAsset ? ` <small class="vr-dp-days">${Number(cv.daysLeft || 0)}d</small>` : ''}</span>
+            </button>
+            ${partyIsDev() && cv.devAsset ? `<button type="button" class="vr-dp-del" data-dev-del-dp="${esc(cid)}" title="Delete this DP" aria-label="Delete DP">✕</button>` : ''}
+          </span>
         `).join('')}
       </div>
 
@@ -418,7 +492,7 @@ function openVrBackgroundShopModal(rm) {
           return `
             <div class="vr-bg-tile ${isSelected ? 'selected' : ''}" style="background:${bg.css}">
               <div class="vr-bg-tile-meta">
-                <b>${esc(bg.name)}</b>
+                <b>${esc(bg.name)}${bg.devAsset ? ` <small class="vr-dp-days">${Number(bg.daysLeft || 0)}d left</small>` : ''}</b>
                 <span class="vr-bg-price-tag" ${isPass && isBought && !lvLocked ? `data-pass-left="${esc(bg.id)}"` : ''}>${isPass && isBought && !lvLocked ? '⏳ ' : ''}${esc(statusTxt)}</span>
               </div>
               <div class="vr-bg-tile-acts">
@@ -458,6 +532,32 @@ function openVrBackgroundShopModal(rm) {
         m.close();
         openVrBackgroundShopModal(live);
       });
+      return;
+    }
+    const devAddDp = e.target.closest('[data-dev-add-dp]');
+    if (devAddDp) {
+      if (!partyIsDev()) return toast('Developer only tool');
+      openDevAddBackgroundModal(() => {
+        const live = partyRooms.find(r => r && r.id === rm.id) || rm;
+        m.close();
+        openVrBackgroundShopModal(live);
+      }, { kind: 'dp' });
+      return;
+    }
+    const devDelDp = e.target.closest('[data-dev-del-dp]');
+    if (devDelDp && devDelDp.dataset.devDelDp) {
+      if (!partyIsDev()) return toast('Developer only tool');
+      const delId = devDelDp.dataset.devDelDp;
+      if (!confirm('Delete this room DP for everyone?')) return;
+      delete PARTY_COVERS[delId];
+      writeLocalDevBgAssets(readLocalDevBgAssets().filter(a => a.id !== delId));
+      if (typeof F !== 'undefined' && F && typeof db !== 'undefined') {
+        Promise.resolve(F.deleteDoc(F.doc(db, PARTY_DEV_BG_COLLECTION, delId))).catch(() => toast('Cloud delete blocked (check Firestore rules)'));
+      }
+      toast('🗑 DP deleted');
+      const live = partyRooms.find(r => r && r.id === rm.id) || rm;
+      m.close();
+      openVrBackgroundShopModal(live);
       return;
     }
     const devDel = e.target.closest('[data-dev-del-bg]');
@@ -575,19 +675,22 @@ function compressImageFileToDataUrl(file, maxW, maxH, startQ) {
   });
 }
 
-function openDevAddBackgroundModal(onDone) {
+function openDevAddBackgroundModal(onDone, opts) {
   if (!partyIsDev()) return toast('Developer only tool');
+  const kind = opts && opts.kind === 'dp' ? 'dp' : 'bg';
   let imageUrl = '';
-  const m = modal('➕ Add Room Background (Dev)', `
+  const m = modal(kind === 'dp' ? '➕ Add Room DP (Dev)' : '➕ Add Room Background (Dev)', `
     <div class="vr-dev-bg-form" data-testid="dev-add-bg-modal">
-      <label>Name<input id="devBgName" type="text" maxlength="28" placeholder="e.g. Neon Sakura Night"></label>
-      <label>Price (coins) — paid = 7 days only, 0 = free<input id="devBgPrice" type="number" min="0" step="10" value="500"></label>
-      <label>Image URL (https://)<input id="devBgUrl" type="url" placeholder="https://..."></label>
+      <label>Name<input id="devBgName" type="text" maxlength="28" placeholder="${kind === 'dp' ? 'e.g. Cute Panda DP' : 'e.g. Neon Sakura Night'}"></label>
+      ${kind === 'bg' ? `<label>Price (coins) — paid = 7 days only, 0 = free<input id="devBgPrice" type="number" min="0" step="10" value="500"></label>
+      <label>Animation effect<select id="devBgFx">${PARTY_DEV_FX.map(f => `<option value="${f}">${esc(PARTY_DEV_FX_LABEL[f])}</option>`).join('')}</select></label>` : ''}
+      <label>Visible for (days, max ${PARTY_DEV_MAX_DAYS})<input id="devBgDays" type="number" min="1" max="${PARTY_DEV_MAX_DAYS}" step="1" value="${PARTY_DEV_MAX_DAYS}"></label>
+      <label>Image / GIF / WebP URL (https://)<input id="devBgUrl" type="url" placeholder="https://... (animated GIF / WebP works)"></label>
       <div class="vr-dev-bg-or">or</div>
       <label class="btn sm ghost" for="devBgFile">📁 Upload image</label>
       <input id="devBgFile" type="file" accept="image/*" hidden>
-      <div id="devBgPreview" class="vr-dev-bg-preview">Preview</div>
-      <button type="button" class="btn gold full" id="devBgSave">Save Background</button>
+      <div id="devBgPreview" class="vr-dev-bg-preview ${kind === 'dp' ? 'dp' : ''}">Preview</div>
+      <button type="button" class="btn gold full" id="devBgSave">Save ${kind === 'dp' ? 'DP' : 'Background'}</button>
     </div>
   `, 'vr-bg-shop-sheet');
   const prev = m.querySelector('#devBgPreview');
@@ -601,22 +704,34 @@ function openDevAddBackgroundModal(onDone) {
     const f = e.target.files && e.target.files[0];
     if (!f) return;
     try {
-      const out = await compressImageFileToDataUrl(f, 1080, 1920, 0.8);
+      const out = kind === 'dp'
+        ? await compressImageFileToDataUrl(f, 512, 512, 0.85)
+        : await compressImageFileToDataUrl(f, 1080, 1920, 0.8);
       m.querySelector('#devBgUrl').value = '';
       setPreview(out);
     } catch { toast('Could not read that image'); }
   });
   m.querySelector('#devBgSave').addEventListener('click', async () => {
     const name = m.querySelector('#devBgName').value.trim();
-    const price = Math.max(0, Math.round(Number(m.querySelector('#devBgPrice').value || 0)));
-    if (!name) return toast('Enter a background name');
+    const priceEl = m.querySelector('#devBgPrice');
+    const price = kind === 'bg' ? Math.max(0, Math.round(Number(priceEl ? priceEl.value : 0) || 0)) : 0;
+    const fxEl = m.querySelector('#devBgFx');
+    const fx = fxEl && PARTY_DEV_FX.includes(fxEl.value) ? fxEl.value : 'none';
+    const days = Math.max(1, Math.min(PARTY_DEV_MAX_DAYS, Math.round(Number(m.querySelector('#devBgDays').value) || PARTY_DEV_MAX_DAYS)));
+    if (!name) return toast('Enter a name');
     if (!imageUrl) return toast('Add a valid https image URL or upload an image');
-    const id = 'dev_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-    const asset = { id, name, coinPrice: price, imageUrl, accent: '#fbbf24', createdAt: Date.now(), createdBy: (typeof uid !== 'undefined' && uid) || '' };
-    const meta = devBgAssetToMeta(asset);
-    if (!meta) return toast('Invalid image');
-    if (price > 0) meta.durationDays = PARTY_PASS_DAYS;
-    PARTY_BG_META[id] = meta;
+    const id = (kind === 'dp' ? 'dpdev_' : 'dev_') + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    const asset = { id, kind, name, coinPrice: price, imageUrl, fx, days, accent: '#fbbf24', createdAt: Date.now(), createdBy: (typeof uid !== 'undefined' && uid) || '' };
+    if (kind === 'dp') {
+      const dp = devDpAssetToCover(asset);
+      if (!dp) return toast('Invalid image');
+      PARTY_COVERS[dp.id] = dp.cover;
+    } else {
+      const meta = devBgAssetToMeta(asset);
+      if (!meta) return toast('Invalid image');
+      if (price > 0) meta.durationDays = PARTY_PASS_DAYS;
+      PARTY_BG_META[id] = meta;
+    }
     writeLocalDevBgAssets([...readLocalDevBgAssets(), asset]);
     let cloudOk = false;
     try {
@@ -625,7 +740,7 @@ function openDevAddBackgroundModal(onDone) {
         cloudOk = true;
       }
     } catch {}
-    toast(cloudOk ? `✨ "${name}" added for everyone` : `Saved on this device only — allow writes to "${PARTY_DEV_BG_COLLECTION}" in Firestore rules`);
+    toast(cloudOk ? `✨ "${name}" added for everyone (${days}d)` : `Saved on this device only — publish the updated firestore.rules (party_bg_assets)`);
     m.close();
     if (typeof onDone === 'function') onDone();
   });
@@ -642,6 +757,11 @@ const PARTY_COVERS = {
   cover_emerald: { name: 'Emerald Club', bg: 'linear-gradient(135deg,#10b981,#0d9488 55%,#0f172a)', glyph: '💎' },
   cover_cinema: { name: 'Cinema Gold', bg: 'linear-gradient(135deg,#fbbf24,#7c3aed 60%,#0f172a)', glyph: '🎬' }
 };
+
+readLocalDevBgAssets().forEach((a) => {
+  const dp = devDpAssetToCover(a);
+  if (dp) PARTY_COVERS[dp.id] = dp.cover;
+});
 
 const PARTY_TAGS = ['Friends', 'Music', 'Game', 'Chats'];
 const PARTY_LOBBY_CATEGORIES = ['All', 'Friends', 'Music', 'Video', 'Game', 'Chats'];
@@ -998,6 +1118,15 @@ function normalizePartyRoom(rm) {
     musicIsFallback: Boolean(rm.musicIsFallback),
     musicError: String(rm.musicError || ''),
     musicPlaying: Boolean(rm.musicPlaying),
+    musicSync: (rm.musicSync && typeof rm.musicSync === 'object' && Number(rm.musicSync.baseAt) > 0)
+      ? {
+          key: String(rm.musicSync.key || '').slice(0, 300),
+          basePos: Math.max(0, Number(rm.musicSync.basePos) || 0),
+          baseAt: Number(rm.musicSync.baseAt) || 0,
+          playing: Boolean(rm.musicSync.playing),
+          by: String(rm.musicSync.by || '').slice(0, 80)
+        }
+      : null,
     videoTitle: String(rm.videoTitle || ''),
     youtubeId: videoSync.videoId,
     videoSync,
@@ -1152,6 +1281,72 @@ function isVrSessionActive() {
 }
 window.isVrSessionActive = isVrSessionActive;
 
+/* ===== Shared room music timeline =====
+   Everyone in the room (including people who join later) plays the same second of the song.
+   The room stores { key, basePos, baseAt, playing }: "at server-time baseAt the track was at basePos".
+   Listeners compute  now - baseAt + basePos  and jump there. PartyClock removes phone clock differences. */
+const PartyClock = (() => {
+  let offset = 0;
+  function measure() {
+    try {
+      if (typeof fetch !== 'function') return;
+      const t0 = Date.now();
+      fetch(window.location.href.split('#')[0], { method: 'HEAD', cache: 'no-store' }).then((r) => {
+        const t1 = Date.now();
+        const d = r && r.headers && r.headers.get('date');
+        const sv = d ? new Date(d).getTime() : NaN;
+        if (Number.isFinite(sv)) {
+          const est = (sv + 500) - (t0 + t1) / 2; // Date header is truncated to whole seconds
+          if (Math.abs(est) < 6 * 3600 * 1000) offset = est;
+        }
+      }).catch(() => {});
+    } catch {}
+  }
+  measure();
+  setInterval(measure, 10 * 60 * 1000);
+  return { now: () => Date.now() + offset, offset: () => offset };
+})();
+
+function partyMusicKey(rm) {
+  return String((rm && (rm.musicTrackId || rm.musicUrl)) || '');
+}
+
+function getMusicSyncTarget(rm, durSec, loop) {
+  const sy = rm && rm.musicSync;
+  if (!sy || typeof sy !== 'object') return null;
+  const key = partyMusicKey(rm);
+  if (!key || String(sy.key || '') !== key) return null;
+  const baseAt = Number(sy.baseAt || 0);
+  if (!(baseAt > 0)) return null;
+  const basePos = Math.max(0, Number(sy.basePos) || 0);
+  let t = sy.playing ? basePos + Math.max(0, (PartyClock.now() - baseAt) / 1000) : basePos;
+  const dur = Number(durSec) || 0;
+  if (dur > 5 && t >= dur) t = loop ? (t % dur) : Math.max(0, dur - 1);
+  return { targetSec: t, baseAt, playing: Boolean(sy.playing) };
+}
+
+function stampMusicSync(rm, posSec, playing) {
+  if (!rm) return;
+  rm.musicSync = {
+    key: partyMusicKey(rm),
+    basePos: Math.max(0, Math.round((Number(posSec) || 0) * 10) / 10),
+    baseAt: PartyClock.now(),
+    playing: Boolean(playing),
+    by: (typeof uid !== 'undefined' && uid) || ''
+  };
+}
+
+/* Position (sec) of the shared timeline right now, falling back to what this device is playing. */
+function currentSharedMusicPos(rm) {
+  const t = getMusicSyncTarget(rm, Number(rm && rm.musicDurationSec) || 0, false);
+  if (t) return t.targetSec;
+  try {
+    const st = PartyAudioPlayer.getState();
+    if (st && st.url && rm && st.url === rm.musicUrl) return Number(st.progress && st.progress.currentSec) || 0;
+  } catch {}
+  return 0;
+}
+
 /* ===== Cross-Tab & Multi-Window Live Room Sync Channel (Chat + Reactions + Lifecycle) ===== */
 let partyRoomBc = null;
 const partyBcMsgsByRoom = new Map();
@@ -1302,6 +1497,47 @@ const PartyAudioPlayer = (() => {
   let lastError = null;
   let isAudioScrubbing = false;
   let progressIv = 0;
+  let pendingSeekSec = 0;
+  let pendingSeekAt = 0;
+  let gestureResyncArmed = false;
+  let lastAppliedSyncAt = 0;
+
+  function takePendingSeek() {
+    if (!(pendingSeekSec > 0.5)) { pendingSeekSec = 0; return 0; }
+    const t = pendingSeekSec + Math.max(0, (Date.now() - pendingSeekAt) / 1000);
+    pendingSeekSec = 0;
+    return t;
+  }
+
+  /* Browsers block autoplay without a tap. A late joiner would then sit silent forever,
+     so we wait for the first tap anywhere and re-sync to the live room position. */
+  function armGestureResync() {
+    if (gestureResyncArmed || typeof document === 'undefined') return;
+    gestureResyncArmed = true;
+    try { if (typeof toast === 'function') toast('🎵 Tap anywhere to start the room music'); } catch {}
+    const evs = ['pointerdown', 'touchend', 'click', 'keydown'];
+    const go = () => {
+      evs.forEach((e) => document.removeEventListener(e, go, true));
+      gestureResyncArmed = false;
+      try {
+        const rm = (typeof partyRooms !== 'undefined' ? partyRooms : []).find(r => r && r.id === activePartyRoomId);
+        if (!rm || !rm.musicPlaying) return;
+        const t = getMusicSyncTarget(rm, expectedDurationSec, wantLoop);
+        explicitUserPause = false;
+        wantPlaying = true;
+        if (activeEngine === 'html5' && el) {
+          if (t && Math.abs((el.currentTime || 0) - t.targetSec) > 1.5) { try { el.currentTime = t.targetSec; } catch {} }
+          el.play().catch(() => {});
+        } else if (activeEngine === 'yt_audio' && ytPlayer && ytReady) {
+          if (t) { try { ytPlayer.seekTo(t.targetSec, true); } catch {} }
+          try { ytPlayer.playVideo(); } catch {}
+        } else {
+          syncFromRoom(rm);
+        }
+      } catch {}
+    };
+    evs.forEach((e) => document.addEventListener(e, go, true));
+  }
 
   function syncMediaSessionMetadata(metaOverride) {
     if (metaOverride && typeof metaOverride === 'object') {
@@ -1965,6 +2201,10 @@ const PartyAudioPlayer = (() => {
                   return;
                 }
               }
+              if (pendingSeekSec > 0.5) {
+                const jumpTo = takePendingSeek();
+                if (jumpTo > 0) { try { ytPlayer.seekTo(jumpTo, true); } catch {} }
+              }
               bindMediaSessionHandlers();
               syncMediaSessionMetadata();
               syncMediaSessionState('playing');
@@ -2176,6 +2416,10 @@ const PartyAudioPlayer = (() => {
       const target = ytAudioId
         ? { type: 'video', videoId: ytAudioId }
         : { type: 'search', query: ytSearchQ };
+      if (changed && Number(o.startAtSec) > 0.5) {
+        pendingSeekSec = Number(o.startAtSec);
+        pendingSeekAt = Date.now();
+      }
       playHiddenYtTarget(target, changed);
       startKeepAliveAudio();
       syncMediaSessionState('playing');
@@ -2199,6 +2443,19 @@ const PartyAudioPlayer = (() => {
     if (!sameSrc || o.forceReload) {
       audio.src = clean;
       try { audio.currentTime = 0; } catch {}
+      const startAt = Number(o.startAtSec) || 0;
+      if (startAt > 0.5) {
+        pendingSeekSec = startAt;
+        pendingSeekAt = Date.now();
+        const applyStart = () => {
+          const t = takePendingSeek();
+          if (t > 0) {
+            const d = Number(audio.duration);
+            try { audio.currentTime = (Number.isFinite(d) && d > 1) ? Math.min(t, Math.max(0, d - 0.5)) : t; } catch {}
+          }
+        };
+        audio.addEventListener('loadedmetadata', applyStart, { once: true });
+      }
     }
     if (partySpeakerOn) {
       // Avoid disrupting already-playing HTML5 audio on routine room snapshots while backgrounded
@@ -2208,7 +2465,9 @@ const PartyAudioPlayer = (() => {
           p.then(() => {
             syncMediaSessionState('playing');
             syncMediaSessionPosition(true);
-          }).catch(() => {});
+          }).catch((err) => {
+            if (err && (err.name === 'NotAllowedError' || err.name === 'AbortError')) armGestureResync();
+          });
         }
       }
       syncMediaSessionState('playing');
@@ -2305,6 +2564,7 @@ const PartyAudioPlayer = (() => {
     expectedDurationSec = Math.max(0, durSec);
     if (rm.musicPlaying) {
       const changed = currentUrl !== rm.musicUrl || currentTrackId !== String(rm.musicTrackId || '');
+      const shared = getMusicSyncTarget(rm, durSec, shouldLoop);
       playUrl(rm.musicUrl, rm.musicTitle, {
         trackId: rm.musicTrackId || '',
         artist: trackArtist,
@@ -2312,8 +2572,15 @@ const PartyAudioPlayer = (() => {
         artworkUrl: trackArtwork,
         durationSec: durSec,
         loop: shouldLoop,
-        forceReload: changed
+        forceReload: changed,
+        startAtSec: changed && shared ? shared.targetSec : 0
       });
+      // Someone seeked / resumed: follow the new shared position when we drifted away
+      if (!changed && shared && shared.baseAt !== lastAppliedSyncAt) {
+        const cur = getProgress().currentSec;
+        if (Math.abs(cur - shared.targetSec) > 2.5) seekTo(shared.targetSec);
+      }
+      if (shared) lastAppliedSyncAt = shared.baseAt;
     } else {
       bindMediaSessionHandlers();
       syncMediaSessionMetadata({
@@ -6855,6 +7122,10 @@ function renderFullScreenPartyRoom() {
         </button>
       </div>
       <div class="pfs-hdr-right">
+        <button type="button" class="pfs-hdr-btn pfs-people-btn" data-pfs-act="open-people" data-testid="vr-hdr-people-btn" title="Who is in the room" aria-label="View room members">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg>
+          <b class="pfs-people-n tabular-nums">${Math.max(1, activeCount)}</b>
+        </button>
         <button type="button" class="pfs-hdr-btn" data-pfs-act="open-create-pk" data-testid="vr-hdr-pk-btn" title="Create PvP / PK" aria-label="Create PvP or PK">PK</button>
         <button type="button" class="pfs-hdr-btn" data-pfs-act="open-invite" data-testid="vr-hdr-invite-btn" title="Invite Friends" aria-label="Invite to Room">+</button>
         <button type="button" class="pfs-hdr-btn ${rm.isOwnedRoom ? 'gold-ring' : ''}" data-pfs-act="open-room-menu" data-testid="vr-hdr-menu-btn" title="Room Mode &amp; Functions" aria-label="Room Menu">⋯</button>
@@ -7229,6 +7500,11 @@ function applyPartyMusicPatch(rm, patch, chatNote) {
       text: chatNote,
       ts: Date.now()
     }].slice(-45);
+  }
+  {
+    const key = partyMusicKey(rm);
+    const sameTrack = Boolean(rm.musicSync && rm.musicSync.key === key);
+    stampMusicSync(rm, sameTrack ? currentSharedMusicPos(rm) : 0, Boolean(rm.musicPlaying));
   }
   PartyAudioPlayer.syncFromRoom(rm);
   persistPartyRoom(rm);
@@ -9499,6 +9775,98 @@ function openPartyAdvancedPanel(rm, initialTab) {
 }
 window.openPartyAdvancedPanel = openPartyAdvancedPanel;
 
+/* ===== Room people list (top-corner eye icon): everyone present, seated or not, with kick for Owner/Admin ===== */
+function getRoomPeopleList(rm) {
+  const rules = PRR();
+  const now = Date.now();
+  let list = [];
+  try {
+    list = rules && typeof rules.getOrderedActiveMembers === 'function'
+      ? rules.getOrderedActiveMembers(rm, now, rules.DEFAULT_STALE_MS).slice()
+      : [];
+  } catch { list = []; }
+  const seen = new Set(list.map(m => m.uid));
+  Object.keys(rm.seats || {}).forEach((k) => {
+    const occ = rm.seats[k];
+    if (occ && occ.uid && !seen.has(occ.uid)) {
+      seen.add(occ.uid);
+      list.push({ uid: occ.uid, name: occ.name, avatar: occ.avatar, frame: occ.frame, seatIdx: Number(k), joinedAt: Number(occ.joinedAt || 0) });
+    }
+  });
+  if (uid && !seen.has(uid)) {
+    list.push({ uid, name: (typeof me !== 'undefined' && me && me.name) || 'You', avatar: (typeof me !== 'undefined' && me && me.avatar) || 'av_b1', frame: (typeof me !== 'undefined' && me && me.frame) || 'none', seatIdx: null, joinedAt: now });
+  }
+  return list;
+}
+
+function kickPartyMemberByUid(rm, targetUid, targetName) {
+  if (!assertRoomPerm(rm, 'kick_member')) return false;
+  if (!targetUid || targetUid === uid) return false;
+  if (isSingleOwner(rm, targetUid)) { toast('Room Owner cannot be removed'); return false; }
+  if (isRoomAdmin(rm, targetUid) && !isSingleOwner(rm, uid)) { toast('Only the Owner can remove an Admin'); return false; }
+  const seatKey = findUserSeatKeyInRoom(rm, targetUid);
+  if (seatKey != null && rm.seats) delete rm.seats[String(seatKey)];
+  if (rm.members && rm.members[targetUid]) delete rm.members[targetUid];
+  rm.kickedUids = [...new Set([...(rm.kickedUids || []), targetUid])];
+  rm.chat = [...(rm.chat || []), { id: 'k_' + Date.now().toString(36), type: 'sys', text: `${targetName || 'A guest'} was removed by ${(me && me.name) || 'Admin'}`, ts: Date.now() }].slice(-45);
+  persistPartyRoom(rm, { fullReplace: true });
+  return true;
+}
+
+function openPartyPeopleModal(rm) {
+  if (!rm) return;
+  const buildHtml = (room) => {
+    const people = getRoomPeopleList(room);
+    const amMod = canModerateRoom(room);
+    const onMic = people.filter(p => p.seatIdx != null && Number.isFinite(Number(p.seatIdx))).length;
+    const rows = people.map((p) => {
+      const isMe = p.uid === uid;
+      const isOwn = isSingleOwner(room, p.uid);
+      const isAdm = !isOwn && isRoomAdmin(room, p.uid);
+      const seated = p.seatIdx != null && Number.isFinite(Number(p.seatIdx));
+      const role = isOwn ? '👑 Owner' : (isAdm ? '🛡️ Admin' : '');
+      const where = seated ? `🎙️ Seat ${Number(p.seatIdx) === 0 ? 'Host' : Number(p.seatIdx)}` : '👂 Listening (no seat)';
+      const canKick = amMod && !isMe && !isOwn && (!isAdm || isSingleOwner(room, uid));
+      return `
+        <div class="ppl-row" data-ppl-uid="${esc(p.uid)}">
+          <button type="button" class="ppl-main" data-ppl-prof="${esc(p.uid)}">
+            <span class="ppl-av">${av({ avatar: p.avatar, frame: p.frame, name: p.name }, 38)}</span>
+            <span class="ppl-meta"><b>${esc(p.name || 'Guest')}${isMe ? ' (You)' : ''}</b><small>${esc(role ? role + ' · ' : '')}${esc(where)}</small></span>
+          </button>
+          ${canKick ? `<button type="button" class="ppl-kick" data-ppl-kick="${esc(p.uid)}" data-ppl-name="${esc(p.name || 'Guest')}">Kick</button>` : ''}
+        </div>`;
+    }).join('');
+    return `
+      <div class="ppl-shell" data-testid="vr-people-modal">
+        <div class="ppl-summary"><span><b>${people.length}</b> in room</span><span><b>${onMic}</b> on seats</span><span><b>${Math.max(0, people.length - onMic)}</b> listening</span></div>
+        <div class="ppl-list">${rows || '<div class="ppl-empty">Nobody here yet</div>'}</div>
+        ${amMod ? '<small class="ppl-hint">Owner / Admin can remove guests who join but never take a seat.</small>' : ''}
+      </div>`;
+  };
+  const m = modal('👁 People in Room', buildHtml(rm), 'ppl-modal');
+  m.addEventListener('click', (e) => {
+    const live = partyRooms.find(r => r && r.id === rm.id) || rm;
+    const kb = e.target.closest('[data-ppl-kick]');
+    if (kb) {
+      const tUid = kb.dataset.pplKick;
+      const tName = kb.dataset.pplName;
+      if (!confirm(`Remove ${tName} from the room?`)) return;
+      if (kickPartyMemberByUid(live, tUid, tName)) {
+        toast(`${tName} removed`);
+        const row = kb.closest('.ppl-row');
+        if (row) row.remove();
+      }
+      return;
+    }
+    const pb = e.target.closest('[data-ppl-prof]');
+    if (pb && pb.dataset.pplProf) {
+      m.close();
+      if (typeof openPublicProfile === 'function') openPublicProfile(pb.dataset.pplProf);
+    }
+  });
+}
+window.openPartyPeopleModal = openPartyPeopleModal;
+
 function bindPartyRootDelegation(root) {
   if (!root || root.dataset.pfsBound === '1') return;
   root.dataset.pfsBound = '1';
@@ -9601,12 +9969,19 @@ function bindPartyRootDelegation(root) {
       if (extras) extras.openPartyWhosWinnerModal(rm);
     } else if (act === 'open-volume') {
       if (extras) extras.openRoomVolumeModal(rm);
+    } else if (act === 'toggle-music-drawer') {
+      rm._musicDrawerOpen = !rm._musicDrawerOpen;
+      renderFullScreenPartyRoom();
+    } else if (act === 'open-people') {
+      openPartyPeopleModal(rm);
     } else if (act === 'toggle-emoji-dock') {
       const dock = $('#pfsReactDock', root);
       if (dock) dock.hidden = !dock.hidden;
     } else if (act === 'audio-toggle') {
       if (!assertRoomPerm(rm, 'control_playlist')) return;
+      const posNow = currentSharedMusicPos(rm);
       rm.musicPlaying = !rm.musicPlaying;
+      stampMusicSync(rm, posNow, rm.musicPlaying);
       PartyAudioPlayer.setPlaying(rm.musicPlaying);
       persistPartyRoom(rm);
     } else if (act === 'audio-prev') {
@@ -9758,6 +10133,13 @@ function bindPartyRootDelegation(root) {
     if (!scrub) return;
     PartyAudioPlayer.setScrubbing(false);
     PartyAudioPlayer.seekTo(Number(scrub.value) || 0);
+    {
+      const liveRm = partyRooms.find(r => r && r.id === activePartyRoomId);
+      if (liveRm && liveRm.musicUrl && assertRoomPerm(liveRm, 'control_playlist', { silent: true })) {
+        stampMusicSync(liveRm, Number(scrub.value) || 0, Boolean(liveRm.musicPlaying));
+        persistPartyRoom(liveRm, { silentRender: true });
+      }
+    }
   });
 
   root.addEventListener('keydown', e => {

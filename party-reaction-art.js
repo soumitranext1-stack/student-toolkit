@@ -7,11 +7,14 @@
   const HEART = 'M0 3L-5-2A3 3 0 0 1 0-4A3 3 0 0 1 5-2Z';
   const STAR = 'M0-5L1.5-1.5 5-1.2 2.3 1 3.1 4.6 0 2.6-3.1 4.6-2.3 1-5-1.2-1.5-1.5Z';
   const SKINS = {
-    yellow: ['#FDE047', '#CA8A04'],
-    cyan: ['#67E8F9', '#0891B2'],
-    red: ['#FCA5A5', '#B91C1C'],
-    green: ['#BEF264', '#65A30D'],
-    pink: ['#FBCFE8', '#DB2777']
+    yellow: ['#FFEB99', '#F2B84B'],
+    cyan: ['#B5EBFF', '#4CB7D9'],
+    red: ['#FFC2C2', '#E56B6B'],
+    green: ['#D9F7B0', '#8CCB4E'],
+    pink: ['#FFD6EA', '#F287B7'],
+    peach: ['#FFE0CC', '#F2A27A'],
+    brown: ['#E8C9A5', '#B98756'],
+    lilac: ['#E6D9FF', '#A78BDA']
   };
 
   const EYES = {
@@ -40,6 +43,7 @@
     tongue: () => `<path d="M16 30q8 7 16 0" fill="none" stroke="${INK}" stroke-width="2.5" stroke-linecap="round"/><path d="M20.5 33.5v5q3.5 3.5 7 0v-5z" fill="#F87171" stroke="${INK}" stroke-width="1"/>`,
     flat: () => `<path d="M17 34h14" stroke="${INK}" stroke-width="2.5" stroke-linecap="round"/>`,
     smirk: () => `<path d="M17 35q8 3 14-4" fill="none" stroke="${INK}" stroke-width="2.5" stroke-linecap="round"/>`,
+    cat: () => `<path d="M17.5 32q3.2 4 6.5 0q3.3 4 6.5 0" fill="none" stroke="${INK}" stroke-width="2.2" stroke-linecap="round"/>`,
     smallSmile: () => `<path d="M19 33q5 4 10 0" fill="none" stroke="${INK}" stroke-width="2.3" stroke-linecap="round"/>`
   };
 
@@ -59,6 +63,11 @@
     steam: () => `<path class="rxa-rise r1" d="M12 8q-3-3 0-6" fill="none" stroke="#FCA5A5" stroke-width="2" stroke-linecap="round"/><path class="rxa-rise r2" d="M36 8q3-3 0-6" fill="none" stroke="#FCA5A5" stroke-width="2" stroke-linecap="round"/>`,
     confetti: () => `<g class="rxa-conf"><rect x="6" y="4" width="3" height="5" fill="#F43F5E" transform="rotate(25 7 6)"/><rect x="40" y="6" width="3" height="5" fill="#38BDF8" transform="rotate(-25 41 8)"/><circle cx="14" cy="3" r="1.8" fill="#FACC15"/><circle cx="34" cy="3" r="1.8" fill="#A78BFA"/><rect x="24" y="1" width="3" height="5" fill="#34D399"/></g>`,
     sparkle: () => `<path class="rxa-twinkle" d="${STAR}" transform="translate(40 8) scale(.9)" fill="#FACC15"/><path class="rxa-twinkle t2" d="${STAR}" transform="translate(8 9) scale(.65)" fill="#FDE68A"/>`,
+    earsCat: () => `<path d="M9 14L8 3l10 6z" fill="#FFD6EA" stroke="#F287B7" stroke-width="1.6" stroke-linejoin="round"/><path d="M39 14l1-11-10 6z" fill="#FFD6EA" stroke="#F287B7" stroke-width="1.6" stroke-linejoin="round"/><path d="M11 10l-.5-4 4 2.4zM37 10l.5-4-4 2.4z" fill="#F9A8D4"/>`,
+    earsBear: () => `<circle cx="9" cy="10" r="5" fill="#E8C9A5" stroke="#B98756" stroke-width="1.6"/><circle cx="39" cy="10" r="5" fill="#E8C9A5" stroke="#B98756" stroke-width="1.6"/><circle cx="9" cy="10" r="2.2" fill="#F5DFC4"/><circle cx="39" cy="10" r="2.2" fill="#F5DFC4"/>`,
+    bow: () => `<g class="rxa-pop"><path d="M24 7L17 3v8zM24 7l7-4v8z" fill="#FB7185" stroke="#E11D48" stroke-width="1.2" stroke-linejoin="round"/><circle cx="24" cy="7" r="2" fill="#FDA4AF" stroke="#E11D48" stroke-width="1"/></g>`,
+    nose: () => `<path d="M22.5 28.5h3l-1.5 1.8z" fill="#8B5E3C"/>`,
+    whiskers: () => `<path d="M5 25l7 1.2M5 30l7-1M43 25l-7 1.2M43 30l-7-1" stroke="#F287B7" stroke-width="1.2" stroke-linecap="round" fill="none"/>`,
     heartOne: () => `<path class="rxa-rise r1" d="${HEART}" transform="translate(37 20) scale(.8)" fill="#F43F5E"/>`
   };
 
@@ -72,7 +81,7 @@
     ['rx_kiss', 'Kiss', 'pink', 'wink', 'smallO', ['heartOne', 'blush'], 'nod'],
     ['rx_cool', 'Cool', 'yellow', 'shades', 'smirk', [], 'bounce'],
     ['rx_shock', 'Shocked', 'yellow', 'wide', 'O', ['exclaim'], 'jump'],
-    ['rx_angry', 'Angry', 'red', 'angry', 'frown', ['flames', 'steam'], 'tremble'],
+    ['rx_angry', 'Pout', 'red', 'angry', 'frown', ['steam', 'blush'], 'tremble'],
     ['rx_confuse', 'Confused', 'cyan', 'dot', 'wavy', ['question'], 'sway'],
     ['rx_sleepy', 'Sleepy', 'cyan', 'closed', 'smallO', ['zzz'], 'float'],
     ['rx_dizzy', 'Dizzy', 'yellow', 'x', 'wavy', ['stars'], 'sway'],
@@ -87,7 +96,12 @@
     ['rx_thanks', 'Thanks', 'yellow', 'happy', 'smile', ['sparkle', 'blush'], 'nod'],
     ['rx_sick', 'Unwell', 'green', 'x', 'wavy', ['sweat'], 'sway'],
     ['rx_starry', 'Star struck', 'yellow', 'star', 'grin', ['sparkle'], 'pulse'],
-    ['rx_please', 'Please', 'cyan', 'puppy', 'smallSmile', ['sparkle'], 'pulse']
+    ['rx_please', 'Please', 'cyan', 'puppy', 'smallSmile', ['sparkle'], 'pulse'],
+    ['rx_kitty', 'Kitty', 'pink', 'puppy', 'cat', ['earsCat', 'whiskers', 'sparkle', 'blush'], 'bounce'],
+    ['rx_bear', 'Teddy', 'brown', 'dot', 'smallSmile', ['earsBear', 'nose', 'hearts', 'blush'], 'sway'],
+    ['rx_cutie', 'Cutie', 'peach', 'puppy', 'smallSmile', ['bow', 'sparkle', 'blush'], 'pulse'],
+    ['rx_hug', 'Hugs', 'lilac', 'happy', 'smile', ['hearts', 'blush'], 'pulse'],
+    ['rx_lovestruck', 'Blushing', 'pink', 'heart', 'smallSmile', ['hearts', 'blush'], 'bounce']
   ];
 
   const DANCER = (skin) => `<g class="rxa-body"><circle cx="24" cy="11" r="7.5" fill="${skin[0]}" stroke="${skin[1]}" stroke-width="1.6"/><circle cx="21.5" cy="10.5" r="1.1" fill="${DARK}"/><circle cx="26.5" cy="10.5" r="1.1" fill="${DARK}"/><path d="M21 13.5q3 3 6 0" fill="none" stroke="${INK}" stroke-width="1.5" stroke-linecap="round"/><path d="M24 19v13" stroke="#8B5CF6" stroke-width="5" stroke-linecap="round"/><g class="rxa-armL"><path d="M24 22l-9 7" stroke="#8B5CF6" stroke-width="3.6" stroke-linecap="round"/></g><g class="rxa-armR"><path d="M24 22l9-7" stroke="#8B5CF6" stroke-width="3.6" stroke-linecap="round"/></g><g class="rxa-legL"><path d="M24 32l-6 11" stroke="#5B21B6" stroke-width="3.8" stroke-linecap="round"/></g><g class="rxa-legR"><path d="M24 32l6 11" stroke="#5B21B6" stroke-width="3.8" stroke-linecap="round"/></g></g>`;
@@ -104,7 +118,7 @@
     if (anim === 'dance') {
       inner = DANCER(SKINS.yellow);
     } else {
-      inner = `<g class="rxa-body"><circle cx="24" cy="24" r="17" fill="${skin[0]}" stroke="${skin[1]}" stroke-width="2"/><g class="rxa-eyes">${EYES[eyes]()}</g><g class="rxa-mouth">${MOUTHS[mouth]()}</g>${extras.includes('blush') ? `<g class="rxa-cheek">${EXTRAS.blush()}</g>` : ''}</g>`;
+      inner = `<g class="rxa-body"><circle cx="24" cy="24" r="17" fill="${skin[0]}" stroke="${skin[1]}" stroke-width="2"/><g class="rxa-eyes">${EYES[eyes]()}</g><g class="rxa-mouth">${MOUTHS[mouth]()}</g>${(extras.includes('blush') || !['shades', 'x', 'sad'].includes(eyes)) ? `<g class="rxa-cheek">${EXTRAS.blush()}</g>` : ''}</g>`;
     }
     const ex = extras.filter((x) => x !== 'blush').map((x) => EXTRAS[x]()).join('');
     return `<svg class="rxa rxa-${anim} rxa-m-${id.slice(3)}" viewBox="0 0 48 48" aria-hidden="true">${inner}${ex}</svg>`;
@@ -154,6 +168,10 @@
 .rxa-m-smirk .rxa-mouth{animation:rxaSmirk 1.4s ease-in-out infinite}
 .rxa-m-please .rxa-eyes{animation:rxaPuppy .8s ease-in-out infinite}
 .rxa-m-music .rxa-mouth,.rxa-m-thanks .rxa-mouth,.rxa-m-wink .rxa-mouth,.rxa-m-cool .rxa-mouth{animation:rxaWide .6s ease-in-out infinite}
+.rxa-m-kitty .rxa-eyes,.rxa-m-cutie .rxa-eyes,.rxa-m-bear .rxa-eyes{animation:rxaPuppy 1s ease-in-out infinite}
+.rxa-m-kitty .rxa-mouth,.rxa-m-hug .rxa-mouth{animation:rxaWide .7s ease-in-out infinite}
+.rxa-m-lovestruck .rxa-eyes{animation:rxaBeat .9s ease-in-out infinite}
+.rxa-m-kitty .rxa-cheek,.rxa-m-bear .rxa-cheek,.rxa-m-cutie .rxa-cheek,.rxa-m-hug .rxa-cheek,.rxa-m-lovestruck .rxa-cheek,.rxa-m-angry .rxa-cheek{animation:rxaCheek 1.4s ease-in-out infinite}
 @media (prefers-reduced-motion:reduce){.rxa *{animation-duration:2s !important}}
 `;
   function injectCss() {

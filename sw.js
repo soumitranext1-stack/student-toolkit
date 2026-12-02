@@ -4,7 +4,7 @@
  */
 'use strict';
 
-const CACHE_NAME = 'study-game-v73';
+const CACHE_NAME = 'study-game-v74';
 const CORE_SHELL = [
   './',
   './index.html',
@@ -16,6 +16,7 @@ const CORE_SHELL = [
   './icon-maskable-512.png',
   './apple-touch-icon.png',
   './style.css',
+  './party-upgrade.css',
   './fx-pack.css',
   './launcher-show.css',
   './story.css',
