@@ -865,6 +865,7 @@
       videoSrc: b.videoSrc,
       poster: b.poster,
       durationDays: VIDEO_BG_PASS_DAYS,
+      devAsset: Boolean(b.devAsset),
       owned: isVideoBackgroundOwned(room, b.id),
       expired: isVideoBackgroundExpired(room, b.id),
       expiresAt: getVideoBackgroundExpiresAt(room, b.id),

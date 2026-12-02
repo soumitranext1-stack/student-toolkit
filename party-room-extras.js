@@ -992,6 +992,7 @@
                   </div>
                   <div class="rlv-vbg-meta"><b>${esc(v.name)}</b><small>${esc(v.desc)}</small></div>
                   <button type="button" class="btn sm ghost rlv-vbg-btn" data-rlv-vbg-preview="${esc(v.id)}" data-testid="rlv-vbg-preview-${esc(v.id)}">👁 Preview</button>
+                  ${(v.devAsset && typeof window.partyIsDev === 'function' && window.partyIsDev()) ? `<button type="button" class="btn sm red rlv-vbg-btn" data-rlv-vbg-devdel="${esc(v.id)}">🗑 Delete (dev)</button>` : ''}
                   ${action}
                 </div>`;
               }).join('')}
@@ -1078,6 +1079,14 @@
         return;
       }
 
+      const vbgDevDel = e.target.closest('[data-rlv-vbg-devdel]');
+      if (vbgDevDel && typeof window.partyDeleteDevVideoWallpaper === 'function') {
+        if (!window.confirm('Delete this live wallpaper for everyone?')) return;
+        window.partyDeleteDevVideoWallpaper(vbgDevDel.dataset.rlvVbgDevdel);
+        toast('🗑 Live wallpaper deleted');
+        renderTab();
+        return;
+      }
       const vbgPrev = e.target.closest('[data-rlv-vbg-preview]');
       if (vbgPrev && vbgPrev.dataset.rlvVbgPreview) {
         openVbgPreview(vbgPrev.dataset.rlvVbgPreview, m);

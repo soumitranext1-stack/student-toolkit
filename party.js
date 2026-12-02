@@ -71,7 +71,7 @@ function devDpAssetToCover(a) {
 }
 
 function devBgAssetToMeta(a) {
-  if (a && a.kind === 'dp') return null;
+  if (a && (a.kind === 'dp' || a.kind === 'vbg')) return null;
   if (isDevAssetExpired(a)) return null;
   const fx = PARTY_DEV_FX.includes(a && a.fx) ? a.fx : 'none';
   const img = sanitizeDevBgImage(a && a.imageUrl);
@@ -97,6 +97,83 @@ function devBgAssetToMeta(a) {
   };
 }
 
+/* ===== Developer-added LIVE VIDEO wallpapers (max 7 days, Developer only) =====
+   Stored in the same shared collection as other dev assets (kind: 'vbg') and registered
+   into PartyRoomRules.ROOM_BACKGROUNDS so buy / apply / 7-day pass all work unchanged. */
+function sanitizeDevVideoUrl(raw) {
+  const s = String(raw || '').trim();
+  if (!s || s.length > 1200) return '';
+  if (/[\r\n"'<>()\\\s]/.test(s)) return '';
+  return /^https:\/\/[^\s]+\.(mp4|webm|m4v)(\?[^\s]*)?$/i.test(s) ? s : '';
+}
+
+function devVideoAssetToBackground(a) {
+  if (!a || a.kind !== 'vbg' || isDevAssetExpired(a)) return null;
+  const video = sanitizeDevVideoUrl(a.videoUrl);
+  const poster = sanitizeDevBgImage(a.imageUrl);
+  const id = String(a.id || '').replace(/[^a-zA-Z0-9_]/g, '').slice(0, 40);
+  if (!id || !video || !poster) return null;
+  const price = Math.max(0, Math.min(1000000, Math.round(Number(a.coinPrice || 0))));
+  const scrim = 'linear-gradient(180deg, rgba(8, 10, 20, .28) 0%, rgba(8, 10, 20, .5) 100%)';
+  const css = `${scrim}, url("${poster}") center / cover no-repeat`;
+  return {
+    id,
+    name: String(a.name || 'Live Wallpaper').slice(0, 28),
+    type: 'video',
+    price,
+    minLevel: 1,
+    ownedUnlock: false,
+    category: 'Live Video',
+    accent: String(a.accent || '#fbbf24'),
+    desc: `Dev drop · ${devAssetDaysLeft(a)}d left in shop`,
+    videoSrc: video,
+    poster,
+    css,
+    lightCss: css,
+    devAsset: true
+  };
+}
+
+function registerDevVideoWallpaper(a) {
+  const rules = window.PartyRoomRules;
+  const list = rules && Array.isArray(rules.ROOM_BACKGROUNDS) ? rules.ROOM_BACKGROUNDS : null;
+  const bg = devVideoAssetToBackground(a);
+  if (!list || !bg) return false;
+  const i = list.findIndex((b) => b && b.id === bg.id);
+  if (i >= 0) list[i] = bg; else list.push(bg);
+  return true;
+}
+
+function unregisterDevVideoWallpaper(id) {
+  const rules = window.PartyRoomRules;
+  const list = rules && Array.isArray(rules.ROOM_BACKGROUNDS) ? rules.ROOM_BACKGROUNDS : null;
+  if (!list) return false;
+  const i = list.findIndex((b) => b && b.id === id && b.devAsset);
+  if (i < 0) return false;
+  list.splice(i, 1);
+  return true;
+}
+
+function pruneExpiredDevVideoWallpapers() {
+  const rules = window.PartyRoomRules;
+  const list = rules && Array.isArray(rules.ROOM_BACKGROUNDS) ? rules.ROOM_BACKGROUNDS : [];
+  const live = new Map(readLocalDevBgAssets().filter((a) => a && a.kind === 'vbg').map((a) => [String(a.id), a]));
+  list.slice().forEach((b) => {
+    if (b && b.devAsset && (!live.has(b.id) || isDevAssetExpired(live.get(b.id)))) unregisterDevVideoWallpaper(b.id);
+  });
+}
+
+function deleteDevVideoWallpaper(id) {
+  if (!partyIsDev()) return false;
+  unregisterDevVideoWallpaper(id);
+  writeLocalDevBgAssets(readLocalDevBgAssets().filter((a) => a.id !== id));
+  if (typeof F !== 'undefined' && F && typeof db !== 'undefined') {
+    Promise.resolve(F.deleteDoc(F.doc(db, PARTY_DEV_BG_COLLECTION, id))).catch(() => toast('Cloud delete blocked (check Firestore rules)'));
+  }
+  return true;
+}
+window.partyDeleteDevVideoWallpaper = deleteDevVideoWallpaper;
+
 function readLocalDevBgAssets() {
   try {
     const raw = JSON.parse(localStorage.getItem(PARTY_DEV_BG_STORAGE_KEY) || '[]');
@@ -107,6 +184,8 @@ function readLocalDevBgAssets() {
 function writeLocalDevBgAssets(list) {
   try { localStorage.setItem(PARTY_DEV_BG_STORAGE_KEY, JSON.stringify(list)); } catch {}
 }
+
+readLocalDevBgAssets().forEach((a) => { if (a && a.kind === 'vbg') registerDevVideoWallpaper(a); });
 
 const PARTY_BG_META = (() => {
   const baseList = (typeof window !== 'undefined' && window.PartyRoomRules && Array.isArray(window.PartyRoomRules.ROOM_BACKGROUNDS))
@@ -237,7 +316,18 @@ async function syncDevBgAssetsFromCloud(force) {
         if (PARTY_COVERS[k] && PARTY_COVERS[k].devAsset && !cloudIds.has(k)) { delete PARTY_COVERS[k]; changed = true; }
       });
     }
+    // Live video wallpapers: add new, drop deleted/expired
+    const cloudVbgIds = new Set(cloud.filter((a) => a.kind === 'vbg').map((a) => a.id));
+    const rulesList = (window.PartyRoomRules && Array.isArray(window.PartyRoomRules.ROOM_BACKGROUNDS)) ? window.PartyRoomRules.ROOM_BACKGROUNDS : [];
+    rulesList.slice().forEach((b) => {
+      if (b && b.devAsset && !cloudVbgIds.has(b.id)) { unregisterDevVideoWallpaper(b.id); changed = true; }
+    });
     cloud.forEach((a) => {
+      if (a.kind === 'vbg') {
+        const had = rulesList.some((b) => b && b.id === a.id);
+        if (registerDevVideoWallpaper(a) && !had) changed = true;
+        return;
+      }
       if (a.kind === 'dp') {
         const dp = devDpAssetToCover(a);
         if (dp && typeof PARTY_COVERS !== 'undefined') {
@@ -266,6 +356,7 @@ async function syncDevBgAssetsFromCloud(force) {
   return changed;
 }
 setTimeout(() => { syncDevBgAssetsFromCloud(); }, 2500);
+setInterval(() => { try { pruneExpiredDevVideoWallpapers(); } catch {} }, 600000);
 
 function getRoomEffectiveBgId(rm) {
   const id = rm && rm.background;
@@ -460,7 +551,8 @@ function openVrBackgroundShopModal(rm) {
         <span>Room Level: <b>Lv.${roomLv}</b></span>
         <span>Coins: <b id="vrBgShopCoins">${Number((typeof me !== 'undefined' && me && me.coins) || 0).toLocaleString()} 🪙</b></span>
       </div>
-      ${partyIsDev() ? `<button type="button" class="btn sm gold full" data-dev-add-bg="1" data-testid="dev-add-bg-btn" style="margin-bottom:8px">➕ Add Background (Developer only)</button>` : ''}
+      ${partyIsDev() ? `<button type="button" class="btn sm gold full" data-dev-add-bg="1" data-testid="dev-add-bg-btn" style="margin-bottom:8px">➕ Add Background (Developer only)</button>
+      <button type="button" class="btn sm gold full" data-dev-add-vbg="1" data-testid="dev-add-vbg-btn" style="margin-bottom:8px">🎬 Add Live Video Wallpaper (Developer only · max 7 days)</button>` : ''}
 
       <div class="vr-bg-sec-label">Room DP &amp; Cover</div>
       ${partyIsDev() ? `<button type="button" class="btn sm gold full" data-dev-add-dp="1" data-testid="dev-add-dp-btn" style="margin-bottom:8px">➕ Add Room DP (Developer only · max 7 days)</button>` : ''}
@@ -532,6 +624,16 @@ function openVrBackgroundShopModal(rm) {
         m.close();
         openVrBackgroundShopModal(live);
       });
+      return;
+    }
+    const devAddVbg = e.target.closest('[data-dev-add-vbg]');
+    if (devAddVbg) {
+      if (!partyIsDev()) return toast('Developer only tool');
+      openDevAddBackgroundModal(() => {
+        const live = partyRooms.find(r => r && r.id === rm.id) || rm;
+        m.close();
+        openVrBackgroundShopModal(live);
+      }, { kind: 'vbg' });
       return;
     }
     const devAddDp = e.target.closest('[data-dev-add-dp]');
@@ -677,20 +779,22 @@ function compressImageFileToDataUrl(file, maxW, maxH, startQ) {
 
 function openDevAddBackgroundModal(onDone, opts) {
   if (!partyIsDev()) return toast('Developer only tool');
-  const kind = opts && opts.kind === 'dp' ? 'dp' : 'bg';
+  const kind = opts && (opts.kind === 'dp' || opts.kind === 'vbg') ? opts.kind : 'bg';
   let imageUrl = '';
-  const m = modal(kind === 'dp' ? '➕ Add Room DP (Dev)' : '➕ Add Room Background (Dev)', `
+  const m = modal(kind === 'dp' ? '➕ Add Room DP (Dev)' : (kind === 'vbg' ? '🎬 Add Live Video Wallpaper (Dev)' : '➕ Add Room Background (Dev)'), `
     <div class="vr-dev-bg-form" data-testid="dev-add-bg-modal">
-      <label>Name<input id="devBgName" type="text" maxlength="28" placeholder="${kind === 'dp' ? 'e.g. Cute Panda DP' : 'e.g. Neon Sakura Night'}"></label>
+      <label>Name<input id="devBgName" type="text" maxlength="28" placeholder="${kind === 'dp' ? 'e.g. Cute Panda DP' : (kind === 'vbg' ? 'e.g. Neon Rain Loop' : 'e.g. Neon Sakura Night')}"></label>
+      ${kind === 'vbg' ? `<label>Price (coins) — buyers get 7 days, 0 = free<input id="devBgPrice" type="number" min="0" step="10" value="750"></label>
+      <label>Video URL (https://…mp4 / webm, short seamless loop)<input id="devBgVideo" type="url" placeholder="https://.../loop.mp4"></label>` : ''}
       ${kind === 'bg' ? `<label>Price (coins) — paid = 7 days only, 0 = free<input id="devBgPrice" type="number" min="0" step="10" value="500"></label>
       <label>Animation effect<select id="devBgFx">${PARTY_DEV_FX.map(f => `<option value="${f}">${esc(PARTY_DEV_FX_LABEL[f])}</option>`).join('')}</select></label>` : ''}
       <label>Visible for (days, max ${PARTY_DEV_MAX_DAYS})<input id="devBgDays" type="number" min="1" max="${PARTY_DEV_MAX_DAYS}" step="1" value="${PARTY_DEV_MAX_DAYS}"></label>
-      <label>Image / GIF / WebP URL (https://)<input id="devBgUrl" type="url" placeholder="https://... (animated GIF / WebP works)"></label>
+      <label>${kind === 'vbg' ? 'Poster image URL (shown while video loads)' : 'Image / GIF / WebP URL (https://)'}<input id="devBgUrl" type="url" placeholder="https://... (animated GIF / WebP works)"></label>
       <div class="vr-dev-bg-or">or</div>
       <label class="btn sm ghost" for="devBgFile">📁 Upload image</label>
       <input id="devBgFile" type="file" accept="image/*" hidden>
       <div id="devBgPreview" class="vr-dev-bg-preview ${kind === 'dp' ? 'dp' : ''}">Preview</div>
-      <button type="button" class="btn gold full" id="devBgSave">Save ${kind === 'dp' ? 'DP' : 'Background'}</button>
+      <button type="button" class="btn gold full" id="devBgSave">Save ${kind === 'dp' ? 'DP' : (kind === 'vbg' ? 'Live Wallpaper' : 'Background')}</button>
     </div>
   `, 'vr-bg-shop-sheet');
   const prev = m.querySelector('#devBgPreview');
@@ -714,15 +818,20 @@ function openDevAddBackgroundModal(onDone, opts) {
   m.querySelector('#devBgSave').addEventListener('click', async () => {
     const name = m.querySelector('#devBgName').value.trim();
     const priceEl = m.querySelector('#devBgPrice');
-    const price = kind === 'bg' ? Math.max(0, Math.round(Number(priceEl ? priceEl.value : 0) || 0)) : 0;
+    const price = (kind === 'bg' || kind === 'vbg') ? Math.max(0, Math.round(Number(priceEl ? priceEl.value : 0) || 0)) : 0;
     const fxEl = m.querySelector('#devBgFx');
     const fx = fxEl && PARTY_DEV_FX.includes(fxEl.value) ? fxEl.value : 'none';
     const days = Math.max(1, Math.min(PARTY_DEV_MAX_DAYS, Math.round(Number(m.querySelector('#devBgDays').value) || PARTY_DEV_MAX_DAYS)));
     if (!name) return toast('Enter a name');
-    if (!imageUrl) return toast('Add a valid https image URL or upload an image');
-    const id = (kind === 'dp' ? 'dpdev_' : 'dev_') + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-    const asset = { id, kind, name, coinPrice: price, imageUrl, fx, days, accent: '#fbbf24', createdAt: Date.now(), createdBy: (typeof uid !== 'undefined' && uid) || '' };
-    if (kind === 'dp') {
+    if (!imageUrl) return toast(kind === 'vbg' ? 'Add a poster image (URL or upload)' : 'Add a valid https image URL or upload an image');
+    const videoEl = m.querySelector('#devBgVideo');
+    const videoUrl = kind === 'vbg' ? sanitizeDevVideoUrl(videoEl ? videoEl.value : '') : '';
+    if (kind === 'vbg' && !videoUrl) return toast('Enter a valid https video URL ending in .mp4 / .webm');
+    const id = (kind === 'dp' ? 'dpdev_' : (kind === 'vbg' ? 'vbgdev_' : 'dev_')) + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    const asset = { id, kind, name, coinPrice: price, imageUrl, videoUrl, fx, days, accent: '#fbbf24', createdAt: Date.now(), createdBy: (typeof uid !== 'undefined' && uid) || '' };
+    if (kind === 'vbg') {
+      if (!registerDevVideoWallpaper(asset)) return toast('Invalid video or poster');
+    } else if (kind === 'dp') {
       const dp = devDpAssetToCover(asset);
       if (!dp) return toast('Invalid image');
       PARTY_COVERS[dp.id] = dp.cover;
@@ -8014,6 +8123,18 @@ function renderQueueAdderAvatarHtml(item, rm) {
   return `<span class="pm-q-adder-avatar" title="Added by ${esc(profile.name)}">${av(profile.userForAvatar, 28)}</span>`;
 }
 
+/* Who may seek (scrub / back / forward) the active MP3: Room Owner, Admin, or the member who
+   added that track (rules live in party-queue-rules.js; falls back to Owner/Admin only). */
+function canSeekActiveMp3(rm, actorUid) {
+  if (!rm) return false;
+  const who = String(actorUid || uid || '');
+  const pqr = typeof window !== 'undefined' ? window.PartyQueueRules : null;
+  if (pqr && typeof pqr.canUserSeekTrack === 'function') {
+    return Boolean(pqr.canUserSeekTrack(rm, null, who).allowed);
+  }
+  return isRoomPlaylistModerator(rm);
+}
+
 /* Remove the current user's MP3s, or a single authorized MP3.
    In video mode this only updates queue metadata; it never pauses/destroys video. */
 function removeRoomMp3QueueItems(rm, actorUid, itemId) {
@@ -8173,6 +8294,11 @@ if (typeof document !== 'undefined' && !window.__sgMp3QueuePolicyBound) {
   const lockMp3MediaSessionSeek = () => {
     if (!navigator || !navigator.mediaSession ||
         typeof navigator.mediaSession.setActionHandler !== 'function') return;
+    {
+      const lockRmId = getCurrentVrRoomId();
+      const lockRm = lockRmId && partyRooms.find(room => room && room.id === lockRmId);
+      if (lockRm && canSeekActiveMp3(lockRm)) return; // adder / admin / owner keep lock-screen seek
+    }
     ['seekbackward', 'seekforward', 'seekto'].forEach(action => {
       try { navigator.mediaSession.setActionHandler(action, null); } catch {}
     });
@@ -8196,9 +8322,11 @@ if (typeof document !== 'undefined' && !window.__sgMp3QueuePolicyBound) {
     const rmId = getCurrentVrRoomId();
     const rm = rmId && partyRooms.find(room => room && room.id === rmId);
     if (!rm || (rm.mediaPlayMode === 'video' && rm.mode === 'video')) return;
+    if (canSeekActiveMp3(rm)) return; // allowed: adder / Admin / Owner
 
     event.preventDefault();
     event.stopImmediatePropagation();
+    if (typeof toast === 'function' && event.type === 'change') toast('You can only seek songs you added');
     const progress = PartyAudioPlayer.getProgress();
     scrub.value = String(Math.floor(progress.currentSec || 0));
   }, true);
@@ -8212,9 +8340,11 @@ if (typeof document !== 'undefined' && !window.__sgMp3QueuePolicyBound) {
     const rmId = getCurrentVrRoomId();
     const rm = rmId && partyRooms.find(room => room && room.id === rmId);
     if (!rm || (rm.mediaPlayMode === 'video' && rm.mode === 'video')) return;
+    if (canSeekActiveMp3(rm)) return; // allowed: adder / Admin / Owner
 
     event.preventDefault();
     event.stopImmediatePropagation();
+    if (typeof toast === 'function' && event.type === 'change') toast('You can only seek songs you added');
     const progress = PartyAudioPlayer.getProgress();
     scrub.value = String(Math.floor(progress.currentSec || 0));
   }, true);
@@ -10415,7 +10545,7 @@ function bindPartyRootDelegation(root) {
     PartyAudioPlayer.seekTo(Number(scrub.value) || 0);
     {
       const liveRm = partyRooms.find(r => r && r.id === activePartyRoomId);
-      if (liveRm && liveRm.musicUrl && assertRoomPerm(liveRm, 'control_playlist', { silent: true })) {
+      if (liveRm && liveRm.musicUrl && (assertRoomPerm(liveRm, 'control_playlist', { silent: true }) || canSeekActiveMp3(liveRm))) {
         stampMusicSync(liveRm, Number(scrub.value) || 0, Boolean(liveRm.musicPlaying));
         persistPartyRoom(liveRm, { silentRender: true });
       }
