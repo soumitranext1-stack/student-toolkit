@@ -7542,7 +7542,8 @@ function addOrPlayRoomTrack(rm, trackInput, opts) {
   const res = cat.enqueueTrack(rm, trackInput, {
     playNow,
     playMode,
-    addedBy: who
+    addedBy: who,
+    addedByUid: String(uid || '')
   });
   if (!res || !res.ok) {
     if (typeof toast === 'function') toast(res?.error || 'Unable to add track');
@@ -7825,7 +7826,8 @@ function orderPartySongById(rm, songId, opts) {
   const res = cat.orderSongIntoQueue(rm, songId, {
     playNow,
     playMode,
-    addedBy: (typeof me !== 'undefined' && me?.name) || 'Player'
+    addedBy: (typeof me !== 'undefined' && me?.name) || 'Player',
+    addedByUid: String(uid || '')
   });
   if (!res || !res.ok) {
     if (typeof toast === 'function') toast(res?.error || 'Unable to load song');
@@ -7867,7 +7869,8 @@ function orderPartyCustomUrl(rm, rawUrl, customTitle) {
   if (!assertRoomPerm(rm, 'control_playlist')) return null;
   const res = cat.orderCustomUrlIntoQueue(rm, rawUrl, customTitle, {
     playMode: rm.mediaPlayMode || 'audio',
-    addedBy: (typeof me !== 'undefined' && me?.name) || 'Player'
+    addedBy: (typeof me !== 'undefined' && me?.name) || 'Player',
+    addedByUid: String(uid || '')
   });
   if (!res || !res.ok) {
     if (typeof toast === 'function') toast(res?.error || 'Enter a valid https:// audio or YouTube URL');
@@ -7956,26 +7959,303 @@ function renderLiveSearchItemsHtml(items, liveRm, queue, attrPrefix) {
   }).join('');
 }
 
+function isRoomMp3Track(item) {
+  return Boolean(item && item.kind === 'audio');
+}
+
+function isRoomPlaylistModerator(rm) {
+  return Boolean(rm && canModerateRoom(rm));
+}
+
+function canRemoveRoomPlaylistTrack(rm, item, actorUid) {
+  if (!rm || !item) return false;
+
+  // Preserve the existing owner/admin-only handling for video queue entries.
+  if (!isRoomMp3Track(item)) return isRoomPlaylistModerator(rm);
+
+  const who = String(actorUid || uid || '');
+  return isRoomPlaylistModerator(rm) ||
+    Boolean(who && item.addedByUid && item.addedByUid === who);
+}
+
+function resolveQueueAdderProfile(item, rm) {
+  const adderUid = String(item && item.addedByUid || '');
+  if (!adderUid) return null;
+
+  const roomMember = rm && rm.members && rm.members[adderUid];
+  const roomSeat = rm && rm.seats
+    ? Object.values(rm.seats).find(seat => seat && seat.uid === adderUid)
+    : null;
+  const liveUser = adderUid === uid && typeof me !== 'undefined'
+    ? me
+    : (typeof allUsers === 'function'
+        ? allUsers().find(user => user && String(user.uid || '') === adderUid)
+        : null);
+
+  return resolvePartyUserProfile({
+    ...(roomMember || {}),
+    ...(roomSeat || {}),
+    ...(liveUser || {}),
+    uid: adderUid,
+    name: (liveUser && liveUser.name) || (roomMember && roomMember.name) ||
+      (roomSeat && roomSeat.name) || item.addedBy || 'Player',
+    avatar: (liveUser && liveUser.avatar) || (roomMember && roomMember.avatar) ||
+      (roomSeat && roomSeat.avatar) || 'av_b1',
+    frame: (liveUser && liveUser.frame) || (roomMember && roomMember.frame) ||
+      (roomSeat && roomSeat.frame) || 'none'
+  });
+}
+
+function renderQueueAdderAvatarHtml(item, rm) {
+  const profile = resolveQueueAdderProfile(item, rm);
+  if (!profile) {
+    return '<span class="pm-q-adder-avatar" aria-hidden="true">♪</span>';
+  }
+  return `<span class="pm-q-adder-avatar" title="Added by ${esc(profile.name)}">${av(profile.userForAvatar, 28)}</span>`;
+}
+
+/* Remove the current user's MP3s, or a single authorized MP3.
+   In video mode this only updates queue metadata; it never pauses/destroys video. */
+function removeRoomMp3QueueItems(rm, actorUid, itemId) {
+  const cat = PMC();
+  if (!rm || !cat) return false;
+
+  const who = String(actorUid || uid || '');
+  if (!who) return false;
+
+  const queue = cat.getRoomQueue(rm);
+  if (!queue.length) return false;
+
+  const isModerator = isRoomPlaylistModerator(rm);
+  const oldIndex = cat.getRoomQueueIndex(rm, queue.length);
+  const oldActive = queue[oldIndex] || null;
+
+  const shouldRemove = item => {
+    if (!isRoomMp3Track(item)) return false;
+    if (itemId && item.id !== itemId) return false;
+    return isModerator || Boolean(item.addedByUid && item.addedByUid === who);
+  };
+
+  const nextQueue = queue.filter(item => !shouldRemove(item));
+  if (nextQueue.length === queue.length) return false;
+
+  const videoMode = rm.mediaPlayMode === 'video' && rm.mode === 'video';
+
+  if (videoMode) {
+    const activeStillQueued = oldActive && nextQueue.some(item => item.id === oldActive.id);
+    const nextIndex = activeStillQueued
+      ? nextQueue.findIndex(item => item.id === oldActive.id)
+      : Math.min(Math.max(0, oldIndex), Math.max(0, nextQueue.length - 1));
+
+    rm.queue = nextQueue;
+    rm.musicQueue = nextQueue;
+    rm.queueIndex = nextQueue.length ? nextIndex : -1;
+    rm.musicQueueIndex = rm.queueIndex;
+    persistPartyRoom(rm, { silentRender: true });
+    if (activePartyRoomId === rm.id) renderFullScreenPartyRoom();
+    return true;
+  }
+
+  if (!nextQueue.length) {
+    applyPartyMusicPatch(rm, cat.clearMusicQueue().patch);
+    return true;
+  }
+
+  const activeStillQueued = oldActive && nextQueue.some(item => item.id === oldActive.id);
+  const nextIndex = activeStillQueued
+    ? nextQueue.findIndex(item => item.id === oldActive.id)
+    : Math.min(Math.max(0, oldIndex), nextQueue.length - 1);
+
+  const selected = cat.selectQueueIndex({
+    ...rm,
+    queue: nextQueue,
+    musicQueue: nextQueue,
+    queueIndex: nextIndex,
+    musicQueueIndex: nextIndex
+  }, nextIndex);
+
+  if (!selected || !selected.ok) return false;
+
+  applyPartyMusicPatch(rm, {
+    ...selected.patch,
+    musicPlaying: Boolean(rm.musicPlaying)
+  });
+  return true;
+}
+
+function refreshRoomPlaylistModalRows(root) {
+  if (!root || !root.isConnected) return;
+
+  const rmId = getCurrentVrRoomId();
+  const rm = rmId && partyRooms.find(room => room && room.id === rmId);
+  if (!rm) return;
+
+  const queue = getRoomPlaylist(rm);
+  const songList = root.querySelector('#pmSongList');
+  const playlistList = root.querySelector('#pldList');
+
+  if (songList && songList.querySelector('[data-pm-qplay], [data-pm-qdel]')) {
+    songList.innerHTML = queue.length
+      ? renderPlaylistRowsHtml(queue, rm, '', 'pm')
+      : '<div class="pm-empty">Playlist is empty.</div>';
+  }
+
+  if (playlistList && playlistList.querySelector('[data-pld-qplay], [data-pld-qdel]')) {
+    playlistList.innerHTML = queue.length
+      ? renderPlaylistRowsHtml(queue, rm, '', 'pld')
+      : '<div class="pm-empty">Playlist is empty.</div>';
+  }
+}
+
+/* Capture-phase MP3 queue guards: the existing modal click handlers remain untouched
+   for video and all non-queue UI. */
+if (typeof document !== 'undefined' && !window.__sgMp3QueuePolicyBound) {
+  window.__sgMp3QueuePolicyBound = true;
+
+  document.addEventListener('click', event => {
+    const target = event.target;
+    if (!target || typeof target.closest !== 'function') return;
+
+    const row = target.closest('[data-pm-qplay], [data-pld-qplay], [data-pm-qdel], [data-pld-qdel]');
+    const clearButton = target.closest('#pmClearTopBtn, #pldClearBtn');
+    if (!row && !clearButton) return;
+
+    const rmId = getCurrentVrRoomId();
+    const rm = rmId && partyRooms.find(room => room && room.id === rmId);
+    if (!rm) return;
+
+    // Keep video-mode behavior with its existing playlist permissions.
+    if (rm.mediaPlayMode === 'video' && rm.mode === 'video') return;
+
+    if (row && (row.matches('[data-pm-qplay]') || row.matches('[data-pld-qplay]'))) {
+      if (!isRoomPlaylistModerator(rm)) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        if (typeof toast === 'function') toast('Only Room Owner or Admin can play a playlist track');
+      }
+      return;
+    }
+
+    if (row && (row.matches('[data-pm-qdel]') || row.matches('[data-pld-qdel]'))) {
+      const cat = PMC();
+      const index = Number(row.dataset.pmQdel ?? row.dataset.pldQdel);
+      const item = cat && getRoomPlaylist(rm)[index];
+      if (!item || !isRoomMp3Track(item)) return;
+
+      if (!canRemoveRoomPlaylistTrack(rm, item, uid)) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        if (typeof toast === 'function') toast('You can only remove MP3 tracks you added');
+        return;
+      }
+
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      removeRoomMp3QueueItems(rm, uid, item.id);
+      refreshRoomPlaylistModalRows(row.closest('.modal, [role="dialog"]') || document);
+      return;
+    }
+
+    if (clearButton) {
+      if (isRoomPlaylistModerator(rm)) return;
+
+      event.preventDefault();
+      event.stopImmediatePropagation();
+
+      const removed = removeRoomMp3QueueItems(rm, uid);
+      if (!removed && typeof toast === 'function') {
+        toast('You have no MP3 tracks in this playlist');
+      }
+      refreshRoomPlaylistModalRows(clearButton.closest('.modal, [role="dialog"]') || document);
+    }
+  }, true);
+
+  const lockMp3MediaSessionSeek = () => {
+    if (!navigator || !navigator.mediaSession ||
+        typeof navigator.mediaSession.setActionHandler !== 'function') return;
+    ['seekbackward', 'seekforward', 'seekto'].forEach(action => {
+      try { navigator.mediaSession.setActionHandler(action, null); } catch {}
+    });
+  };
+
+  const bgAudio = typeof document !== 'undefined'
+    ? document.getElementById('bgAudioPlayer')
+    : null;
+
+  if (bgAudio) {
+    bgAudio.addEventListener('play', lockMp3MediaSessionSeek);
+    bgAudio.addEventListener('playing', lockMp3MediaSessionSeek);
+  }
+
+  document.addEventListener('input', event => {
+    const scrub = event.target && event.target.closest
+      ? event.target.closest('[data-audio-scrub]')
+      : null;
+    if (!scrub) return;
+
+    const rmId = getCurrentVrRoomId();
+    const rm = rmId && partyRooms.find(room => room && room.id === rmId);
+    if (!rm || (rm.mediaPlayMode === 'video' && rm.mode === 'video')) return;
+
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    const progress = PartyAudioPlayer.getProgress();
+    scrub.value = String(Math.floor(progress.currentSec || 0));
+  }, true);
+
+  document.addEventListener('change', event => {
+    const scrub = event.target && event.target.closest
+      ? event.target.closest('[data-audio-scrub]')
+      : null;
+    if (!scrub) return;
+
+    const rmId = getCurrentVrRoomId();
+    const rm = rmId && partyRooms.find(room => room && room.id === rmId);
+    if (!rm || (rm.mediaPlayMode === 'video' && rm.mode === 'video')) return;
+
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    const progress = PartyAudioPlayer.getProgress();
+    scrub.value = String(Math.floor(progress.currentSec || 0));
+  }, true);
+}
+
 function renderPlaylistRowsHtml(queue, liveRm, _searchQuery, attrPrefix) {
   if (!queue.length) {
-    return `<div class="pm-empty">Temporary room playlist is empty. Search any song or video above and tap <b>+</b> or <b>Play</b>!</div>`;
+    return `<div class="pm-empty">Temporary room playlist is empty. Search any song above and tap <b>+</b> to queue it!</div>`;
   }
-  const activeIdx = Number.isFinite(Number(liveRm.queueIndex)) ? Number(liveRm.queueIndex) : Number(liveRm.musicQueueIndex ?? -1);
+
+  const activeIdx = Number.isFinite(Number(liveRm.queueIndex))
+    ? Number(liveRm.queueIndex)
+    : Number(liveRm.musicQueueIndex ?? -1);
   const isPlaying = Boolean(liveRm.musicPlaying || (liveRm.mode === 'video' && liveRm.videoSync?.playing));
+  const isModerator = isRoomPlaylistModerator(liveRm);
+
   return queue.map((item, realIdx) => {
-    const isCurrent = realIdx === activeIdx && (Boolean(liveRm.musicUrl) || Boolean(liveRm.youtubeId) || Boolean(liveRm.videoSync?.searchQuery));
-    const isAudioItem = item.kind === 'audio' || item.source === 'itunes' || item.source === 'audius';
+    const isCurrent = realIdx === activeIdx &&
+      (Boolean(liveRm.musicUrl) || Boolean(liveRm.youtubeId) || Boolean(liveRm.videoSync?.searchQuery));
+    const isAudioItem = isRoomMp3Track(item);
+    const canPlay = isModerator;
+    const canRemove = isAudioItem
+      ? canRemoveRoomPlaylistTrack(liveRm, item, uid)
+      : isModerator;
+
     return `
       <div class="pm-song-row ${isCurrent ? 'active' : ''}" data-testid="${attrPrefix}-ordered-row">
         <span class="pm-q-num">${realIdx + 1}</span>
+        ${isAudioItem ? renderQueueAdderAvatarHtml(item, liveRm) : ''}
         ${item.thumbnail ? `<img class="pm-q-thumb ${isAudioItem ? 'sq' : ''}" src="${esc(item.thumbnail)}" alt="" loading="lazy">` : ''}
         <div class="pm-song-info">
           <b class="pm-song-title">${esc(item.title)}</b>
           <small class="pm-song-sub">${esc(item.artist || item.channel || 'Room Media')}${item.addedBy ? ` · Added by ${esc(item.addedBy)}` : ''}${item.duration ? ` · ${esc(item.duration)}` : ''}</small>
         </div>
         <div class="pm-row-acts">
-          <button type="button" class="btn sm ${isCurrent && isPlaying ? 'gold' : 'ok'} pm-order-btn" data-${attrPrefix}-qplay="${realIdx}" aria-label="Play ${esc(item.title)}">${isCurrent && isPlaying ? 'Playing' : 'Play'}</button>
-          <button type="button" class="pm-icon-btn" data-${attrPrefix}-qdel="${realIdx}" aria-label="Remove ${esc(item.title)} from playlist" title="Remove">✕</button>
+          ${canPlay
+            ? `<button type="button" class="btn sm ${isCurrent && isPlaying ? 'gold' : 'ok'} pm-order-btn" data-${attrPrefix}-qplay="${realIdx}" aria-label="Play ${esc(item.title)}">${isCurrent && isPlaying ? 'Playing' : 'Play'}</button>`
+            : ''}
+          ${canRemove
+            ? `<button type="button" class="pm-icon-btn" data-${attrPrefix}-qdel="${realIdx}" aria-label="Remove ${esc(item.title)} from playlist" title="Remove">✕</button>`
+            : ''}
         </div>
       </div>
     `;

@@ -1511,6 +1511,7 @@
       isFallback: false,
       searchQuery: rawSearchQuery || cleanStr(`${title} ${artist} full song`),
       addedBy: cleanStr(raw.addedBy) || '',
+      addedByUid: cleanStr(raw.addedByUid || raw.ownerUid || ''),
       addedAt: Number(raw.addedAt || 0) || Date.now()
     };
   }
@@ -1589,6 +1590,7 @@
     const o = opts || {};
     const now = Number(o.nowMs || Date.now());
     const addedBy = cleanStr(o.addedBy) || 'Player';
+    const addedByUid = cleanStr(o.addedByUid || (trackInput && (trackInput.addedByUid || trackInput.ownerUid)));
     const playNow = Boolean(o.playNow);
     const currentQueue = getRoomQueue(roomState);
     const currentMode = o.playMode || (roomState && roomState.mediaPlayMode === 'video' ? 'video' : 'audio');
@@ -1596,6 +1598,7 @@
     const norm = normalizeQueueItem({
       ...(trackInput || {}),
       addedBy,
+      addedByUid,
       addedAt: now
     }, currentQueue.length);
 
@@ -1612,11 +1615,16 @@
     let nextQueue;
     let itemIdx;
     if (existingIdx >= 0) {
+      const existing = currentQueue[existingIdx];
       nextQueue = currentQueue.slice();
       nextQueue[existingIdx] = {
-        ...nextQueue[existingIdx],
+        ...existing,
         ...norm,
-        id: currentQueue[existingIdx].id
+        id: existing.id,
+        // A duplicate add must not transfer ownership of an existing queue entry.
+        addedBy: existing.addedBy || norm.addedBy,
+        addedByUid: existing.addedByUid || norm.addedByUid,
+        addedAt: existing.addedAt || norm.addedAt
       };
       itemIdx = existingIdx;
     } else {
@@ -1845,6 +1853,7 @@
       playNow: o.playNow !== false,
       playMode: o.playMode || (roomState && roomState.mediaPlayMode) || 'audio',
       addedBy: o.addedBy,
+      addedByUid: o.addedByUid,
       nowMs: o.nowMs
     });
     if (!res.ok) return res;

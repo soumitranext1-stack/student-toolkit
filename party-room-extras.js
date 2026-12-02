@@ -970,7 +970,7 @@
             <div class="rlv-bg-head" style="margin-top:4px" data-testid="rlv-vbg-head">
               <div>
                 <b>Live Video Wallpapers</b>
-                <small>Looping animated backdrops · buy once with coins, yours forever in this room</small>
+                <small>Looping animated backdrops · each pass lasts 7 days, renew anytime</small>
               </div>
               <span class="rlv-active-pill tabular-nums" data-testid="rlv-vbg-coins">🪙 ${myCoinsNow.toLocaleString()}</span>
             </div>
@@ -981,9 +981,9 @@
                 if (v.owned) {
                   action = isSel
                     ? '<span class="rlv-vbg-btn on">✓ Active</span>'
-                    : `<button type="button" class="btn sm gold rlv-vbg-btn" data-rlv-vbg-apply="${esc(v.id)}" ${amAdmin ? '' : 'disabled'} data-testid="rlv-vbg-apply-${esc(v.id)}">Apply</button>`;
+                    : `<button type="button" class="btn sm gold rlv-vbg-btn" data-rlv-vbg-apply="${esc(v.id)}" ${amAdmin ? '' : 'disabled'} data-testid="rlv-vbg-apply-${esc(v.id)}">Apply · ${v.daysLeft}d left</button>`;
                 } else {
-                  action = `<button type="button" class="btn sm gold rlv-vbg-btn" data-rlv-vbg-buy="${esc(v.id)}" data-price="${v.price}" ${canBuyVbg ? '' : 'disabled'} data-testid="rlv-vbg-buy-${esc(v.id)}">🪙 ${v.price.toLocaleString()} · Buy</button>`;
+                  action = `<button type="button" class="btn sm gold rlv-vbg-btn" data-rlv-vbg-buy="${esc(v.id)}" data-price="${v.price}" ${canBuyVbg ? '' : 'disabled'} data-testid="rlv-vbg-buy-${esc(v.id)}">🪙 ${v.price.toLocaleString()} · ${v.expired ? 'Renew' : 'Buy'} · 7d</button>`;
                 }
                 return `<div class="rlv-vbg-card ${isSel ? 'selected' : ''}" data-testid="rlv-vbg-${esc(v.id)}">
                   <div class="rlv-vbg-thumb" data-pr-vbg-preview data-rlv-vbg-preview="${esc(v.id)}" style="background-image:url('${esc(v.poster)}')">
@@ -1073,7 +1073,7 @@
         const bought = buyRoomVideoWallpaper(getLive(), vId);
         if (!bought.ok) toast(bought.error || 'Could not buy wallpaper');
         else if (bought.applied && !bought.applied.ok) toast(bought.applied.error || 'Bought, but could not apply');
-        else toast(bought.alreadyOwned ? `Background: ${bought.bg.name}` : `🎬 ${bought.bg.name} unlocked for ${bought.cost.toLocaleString()} 🪙`);
+        else toast(bought.alreadyOwned ? `Background: ${bought.bg.name}` : `🎬 ${bought.bg.name} unlocked for 7 days · ${bought.cost.toLocaleString()} 🪙`);
         renderTab();
         return;
       }
@@ -2268,7 +2268,12 @@
       ? prr.getRoomBackgroundById(rm.background)
       : null;
     const existing = document.querySelector('.pr-vbg-layer');
-    if (!bg || !vbgMotionAllowed()) {
+    const vbgExpired = Boolean(bg && prr.isVideoBackgroundExpired(rm, bg.id));
+    if (vbgExpired && typeof canModerateRoom === 'function' && canModerateRoom(rm) && rm.background === bg.id) {
+      rm.background = 'club'; // expired 7-day pass: Owner/Admin client resets it for everyone
+      try { persistPartyRoom(rm); } catch (_) {}
+    }
+    if (!bg || vbgExpired || !vbgMotionAllowed()) {
       if (existing) removeVbgLayers();
       return;
     }
@@ -2347,6 +2352,24 @@
   /* Ownership is stored in 3 places (room doc, my profile, this device) so a purchase can't
      be lost if the room/profile save drops an unknown field. They're merged on every read. */
   const VBG_OWNED_LS_KEY = 'sg_party_owned_video_bgs_v1';
+  const VBG_EXPIRY_LS_KEY = 'sg_party_owned_video_bg_expiry_v1';
+
+  function mergeVbgExpiry(...maps) {
+    const prr = global.PartyRoomRules;
+    const out = {};
+    maps.forEach(m => {
+      const n = prr && typeof prr.normalizeOwnedBackgroundExpiry === 'function' ? prr.normalizeOwnedBackgroundExpiry(m) : {};
+      Object.keys(n).forEach(id => { out[id] = Math.max(out[id] || 0, n[id]); }); // latest pass wins
+    });
+    return out;
+  }
+
+  function loadMyVideoBgExpiry() {
+    let local = {};
+    try { local = typeof ls !== 'undefined' ? ls.get(VBG_EXPIRY_LS_KEY, {}) : {}; } catch (_) {}
+    const prof = typeof me !== 'undefined' && me ? me.ownedRoomBackgroundExpiry : {};
+    return mergeVbgExpiry(local, prof);
+  }
 
   function loadMyOwnedVideoBgs() {
     const prr = global.PartyRoomRules;
@@ -2357,19 +2380,31 @@
     return prr.normalizeOwnedBackgrounds([...(Array.isArray(local) ? local : []), ...(Array.isArray(prof) ? prof : [])]);
   }
 
-  function saveMyOwnedVideoBgs(list) {
+  function saveMyOwnedVideoBgs(list, expiryMap) {
     const prr = global.PartyRoomRules;
     if (!prr || typeof me === 'undefined' || !me) return;
-    const merged = prr.normalizeOwnedBackgrounds([...loadMyOwnedVideoBgs(), ...(list || [])]);
+    const mergedExpiry = mergeVbgExpiry(loadMyVideoBgExpiry(), expiryMap);
+    const pruned = prr.pruneExpiredOwnedBackgrounds({
+      ownedBackgrounds: [...loadMyOwnedVideoBgs(), ...(list || [])],
+      ownedBackgroundExpiry: mergedExpiry
+    });
+    const merged = pruned.ownedBackgrounds;
     me.ownedRoomBackgrounds = merged;
-    try { if (typeof ls !== 'undefined') ls.set(VBG_OWNED_LS_KEY, merged); } catch (_) {}
+    me.ownedRoomBackgroundExpiry = pruned.ownedBackgroundExpiry;
+    try {
+      if (typeof ls !== 'undefined') {
+        ls.set(VBG_OWNED_LS_KEY, merged);
+        ls.set(VBG_EXPIRY_LS_KEY, pruned.ownedBackgroundExpiry);
+      }
+    } catch (_) {}
     if (typeof saveMe === 'function') saveMe();
     try {
+      const patch = { ownedRoomBackgrounds: merged, ownedRoomBackgroundExpiry: pruned.ownedBackgroundExpiry };
       if (typeof patchUser === 'function' && typeof base === 'function' && typeof uid !== 'undefined') {
-        patchUser(uid, { ...base(), ownedRoomBackgrounds: merged });
+        patchUser(uid, { ...base(), ...patch });
       }
       if (typeof dbOp === 'function' && typeof F !== 'undefined' && typeof userRef === 'function' && typeof base === 'function' && typeof uid !== 'undefined') {
-        dbOp(() => F.setDoc(userRef(uid), { ...base(), ownedRoomBackgrounds: merged }, { merge: true }));
+        dbOp(() => F.setDoc(userRef(uid), { ...base(), ...patch }, { merge: true }));
       }
     } catch (_) {}
   }
@@ -2379,9 +2414,26 @@
     const prr = global.PartyRoomRules;
     if (!rm || !prr || typeof prr.isRoomOwner !== 'function' || typeof uid === 'undefined') return;
     if (!prr.isRoomOwner(rm, uid)) return;
-    const merged = prr.normalizeOwnedBackgrounds([...(prr.normalizeOwnedBackgrounds(rm.ownedBackgrounds)), ...loadMyOwnedVideoBgs()]);
-    const cur = prr.normalizeOwnedBackgrounds(rm.ownedBackgrounds);
-    if (merged.length !== cur.length) rm.ownedBackgrounds = merged;
+    const now = Date.now();
+    const ids = prr.normalizeOwnedBackgrounds([...(prr.normalizeOwnedBackgrounds(rm.ownedBackgrounds)), ...loadMyOwnedVideoBgs()]);
+    const expiry = mergeVbgExpiry(rm.ownedBackgroundExpiry, loadMyVideoBgExpiry());
+    // Wallpapers bought before the 7-day limit existed get their 7 days starting now.
+    ids.forEach(id => { if (!expiry[id]) expiry[id] = now + prr.VIDEO_BG_PASS_DAYS * 86400000; });
+    const pruned = prr.pruneExpiredOwnedBackgrounds({ ownedBackgrounds: ids, ownedBackgroundExpiry: expiry }, now);
+    const curIds = prr.normalizeOwnedBackgrounds(rm.ownedBackgrounds);
+    const curExp = prr.normalizeOwnedBackgroundExpiry(rm.ownedBackgroundExpiry);
+    const changed = pruned.ownedBackgrounds.length !== curIds.length
+      || JSON.stringify(pruned.ownedBackgroundExpiry) !== JSON.stringify(curExp);
+    if (changed) {
+      rm.ownedBackgrounds = pruned.ownedBackgrounds;
+      rm.ownedBackgroundExpiry = pruned.ownedBackgroundExpiry;
+    }
+    // If the room is still showing an expired live wallpaper, put it back to the default.
+    if (pruned.expiredIds.includes(String(rm.background || ''))
+      || (prr.isVideoBackground(rm.background) && prr.isVideoBackgroundExpired(rm, rm.background, now))) {
+      rm.background = 'club';
+      if (typeof persistPartyRoom === 'function') persistPartyRoom(rm);
+    }
   }
 
   function spendRoomCoins(cost) {
@@ -2419,7 +2471,7 @@
     vid.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:0;';
     ov.appendChild(vid);
     const owned = Boolean(v.owned);
-    const wantBtn = owned ? 'Apply this wallpaper' : `Buy · ${Number(v.price || 0).toLocaleString()} 🪙`;
+    const wantBtn = owned ? 'Apply this wallpaper' : `${v.expired ? 'Renew' : 'Buy'} · ${Number(v.price || 0).toLocaleString()} 🪙 · 7 days`;
     const bar = document.createElement('div');
     bar.style.cssText = 'position:relative;z-index:1;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:calc(env(safe-area-inset-top,0px) + 12px) 14px 30px;background:linear-gradient(180deg,rgba(0,0,0,.65),transparent);color:#fff;';
     bar.innerHTML = `<b style="font-size:15px">${esc(v.name)} <small style="opacity:.75;font-weight:600">· Preview</small></b><button type="button" data-pv-close style="border:1px solid rgba(255,255,255,.35);background:rgba(0,0,0,.45);color:#fff;border-radius:999px;padding:6px 14px;font-weight:800">✕ Close</button>`;
@@ -2481,8 +2533,9 @@
     if (!res.alreadyOwned) {
       if (!spendRoomCoins(res.cost)) return { ok: false, error: `Need ${res.cost.toLocaleString()} coins` };
       rm.ownedBackgrounds = res.ownedBackgrounds;
-      saveMyOwnedVideoBgs(res.ownedBackgrounds);
-      logRoomOperation(rm, 'Bought Wallpaper', `${res.bg.name} · ${res.cost} coins`);
+      rm.ownedBackgroundExpiry = res.ownedBackgroundExpiry;
+      saveMyOwnedVideoBgs(res.ownedBackgrounds, res.ownedBackgroundExpiry);
+      logRoomOperation(rm, res.renewed ? 'Renewed Wallpaper' : 'Bought Wallpaper', `${res.bg.name} · ${res.cost} coins · ${res.durationDays || 7} days`);
       if (rm.isOwnedRoom && typeof syncOwnedRoomProfileSnapshot === 'function') syncOwnedRoomProfileSnapshot(rm);
       persistPartyRoom(rm);
     }

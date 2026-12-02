@@ -698,6 +698,7 @@
       cover: String(o.cover || 'cover_crown'),
       background: String(o.background || 'club'),
       ownedBackgrounds: [],
+      ownedBackgroundExpiry: {},
       roomTheme: normalizeRoomTheme(o.roomTheme || 'default'),
       password: String(o.password || '').trim().slice(0, 20),
       admins: [],
@@ -800,8 +801,57 @@
     return [...new Set(list.map((x) => String(x || '').trim()))].filter((id) => isVideoBackground(id));
   }
 
+  /* Live video wallpapers are rentals: each purchase lasts VIDEO_BG_PASS_DAYS (7) days.
+     Expiry timestamps live in room.ownedBackgroundExpiry = { [bgId]: expiresAtMs }.
+     An id with no timestamp (bought before this limit existed) counts as owned until the
+     client stamps it with now + 7 days (see hydrateOwnedBackgrounds). */
+  const VIDEO_BG_PASS_DAYS = 7;
+  const VIDEO_BG_DAY_MS = 86400000;
+
+  function normalizeOwnedBackgroundExpiry(map) {
+    const out = {};
+    if (!map || typeof map !== 'object' || Array.isArray(map)) return out;
+    Object.keys(map).forEach((k) => {
+      const id = String(k || '').trim();
+      const ts = Math.floor(Number(map[k]));
+      if (id && isVideoBackground(id) && Number.isFinite(ts) && ts > 0) out[id] = ts;
+    });
+    return out;
+  }
+
+  function getVideoBackgroundExpiresAt(room, bgId) {
+    const id = String(bgId || '').trim();
+    const map = normalizeOwnedBackgroundExpiry(room && room.ownedBackgroundExpiry);
+    return map[id] || 0;
+  }
+
+  function isVideoBackgroundExpired(room, bgId, nowMs) {
+    const exp = getVideoBackgroundExpiresAt(room, bgId);
+    return exp > 0 && exp <= Number(nowMs || Date.now());
+  }
+
+  function getVideoBackgroundDaysLeft(room, bgId, nowMs) {
+    const exp = getVideoBackgroundExpiresAt(room, bgId);
+    if (!exp) return VIDEO_BG_PASS_DAYS;
+    return Math.max(0, Math.ceil((exp - Number(nowMs || Date.now())) / VIDEO_BG_DAY_MS));
+  }
+
   function isVideoBackgroundOwned(room, bgId) {
-    return normalizeOwnedBackgrounds(room && room.ownedBackgrounds).includes(String(bgId || '').trim());
+    const id = String(bgId || '').trim();
+    return normalizeOwnedBackgrounds(room && room.ownedBackgrounds).includes(id)
+      && !isVideoBackgroundExpired(room, id);
+  }
+
+  /** Drops expired passes. Returns the cleaned lists plus which ids just expired. */
+  function pruneExpiredOwnedBackgrounds(room, nowMs) {
+    const now = Number(nowMs || Date.now());
+    const owned = normalizeOwnedBackgrounds(room && room.ownedBackgrounds);
+    const expiry = normalizeOwnedBackgroundExpiry(room && room.ownedBackgroundExpiry);
+    const expiredIds = owned.filter((id) => expiry[id] > 0 && expiry[id] <= now);
+    const nextOwned = owned.filter((id) => !expiredIds.includes(id));
+    const nextExpiry = {};
+    nextOwned.forEach((id) => { if (expiry[id]) nextExpiry[id] = expiry[id]; });
+    return { ownedBackgrounds: nextOwned, ownedBackgroundExpiry: nextExpiry, expiredIds };
   }
 
   /** Shop list for the Backgrounds tab: price, owned flag, video + poster URLs. */
@@ -814,7 +864,11 @@
       accent: b.accent,
       videoSrc: b.videoSrc,
       poster: b.poster,
-      owned: isVideoBackgroundOwned(room, b.id)
+      durationDays: VIDEO_BG_PASS_DAYS,
+      owned: isVideoBackgroundOwned(room, b.id),
+      expired: isVideoBackgroundExpired(room, b.id),
+      expiresAt: getVideoBackgroundExpiresAt(room, b.id),
+      daysLeft: isVideoBackgroundOwned(room, b.id) ? getVideoBackgroundDaysLeft(room, b.id) : 0
     }));
   }
 
@@ -831,10 +885,17 @@
     if (!perm.allowed) return { ok: false, error: 'Only the Room Owner can buy room wallpapers' };
 
     const curCoins = Math.max(0, Math.trunc(Number(profile && profile.coins || 0)));
+    const nowMs = Number(o.nowMs || Date.now());
     const owned = normalizeOwnedBackgrounds(room && room.ownedBackgrounds);
-    if (owned.includes(bg.id)) {
-      return { ok: true, alreadyOwned: true, cost: 0, remainingCoins: curCoins, ownedBackgrounds: owned, bg };
+    const expiryMap = normalizeOwnedBackgroundExpiry(room && room.ownedBackgroundExpiry);
+    if (owned.includes(bg.id) && !isVideoBackgroundExpired(room, bg.id, nowMs)) {
+      return {
+        ok: true, alreadyOwned: true, cost: 0, remainingCoins: curCoins,
+        ownedBackgrounds: owned, ownedBackgroundExpiry: expiryMap,
+        expiresAt: expiryMap[bg.id] || 0, bg
+      };
     }
+    const newExpiresAt = nowMs + VIDEO_BG_PASS_DAYS * VIDEO_BG_DAY_MS;
     if (curCoins < bg.price) {
       const missing = bg.price - curCoins;
       return {
@@ -849,8 +910,12 @@
       ok: true,
       alreadyOwned: false,
       cost: bg.price,
+      renewed: owned.includes(bg.id),
       remainingCoins: curCoins - bg.price,
-      ownedBackgrounds: [...owned, bg.id],
+      ownedBackgrounds: [...new Set([...owned, bg.id])],
+      ownedBackgroundExpiry: { ...expiryMap, [bg.id]: newExpiresAt },
+      expiresAt: newExpiresAt,
+      durationDays: VIDEO_BG_PASS_DAYS,
       bg
     };
   }
@@ -861,9 +926,12 @@
       if (isVideoBackgroundOwned(room, bg.id)) {
         return { allowed: true, reason: '', minLevel: bg.minLevel, unlockedByOwned: false, needsPurchase: false, price: bg.price };
       }
+      const wasExpired = isVideoBackgroundExpired(room, bg.id);
       return {
         allowed: false,
-        reason: `Buy ${bg.name} for ${bg.price} coins to use it`,
+        reason: wasExpired
+          ? `${bg.name} expired · renew for ${bg.price} coins (${VIDEO_BG_PASS_DAYS} days)`
+          : `Buy ${bg.name} for ${bg.price} coins (${VIDEO_BG_PASS_DAYS} days) to use it`,
         minLevel: bg.minLevel,
         unlockedByOwned: false,
         needsPurchase: true,
@@ -888,7 +956,9 @@
 
   function resolveRoomBackdropCss(room, themeOverride) {
     const theme = normalizeRoomTheme(themeOverride || (room && room.roomTheme) || 'default');
-    const bgId = room && room.background ? String(room.background) : 'club';
+    let bgId = room && room.background ? String(room.background) : 'club';
+    // An expired 7-day live wallpaper falls back to the default club backdrop for everyone.
+    if (isVideoBackground(bgId) && isVideoBackgroundExpired(room, bgId)) bgId = 'club';
     const bg = getRoomBackgroundById(bgId);
     if (bg.id === 'custom') {
       const safeUrl = sanitizeCustomBackgroundUrl(room && room.customBackgroundUrl);
@@ -1680,6 +1750,12 @@
     isVideoBackground,
     isVideoBackgroundOwned,
     normalizeOwnedBackgrounds,
+    normalizeOwnedBackgroundExpiry,
+    isVideoBackgroundExpired,
+    getVideoBackgroundExpiresAt,
+    getVideoBackgroundDaysLeft,
+    pruneExpiredOwnedBackgrounds,
+    VIDEO_BG_PASS_DAYS,
     getVideoBackgroundCatalog,
     purchaseVideoBackground,
     resolveRoomBackdropCss,
