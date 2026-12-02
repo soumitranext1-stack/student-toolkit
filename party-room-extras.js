@@ -300,48 +300,71 @@
     if (!rm) return;
     const live = partyRooms.find(r => r && r.id === rm.id) || rm;
     const modeIcons = { normal: '🎙️', acquaint: '💞', auction: '🔨', video: '🎬', games: '🎮' };
+    const modeColors = {
+      normal: ['#6e7eff', '#22d3ee'], acquaint: ['#f472b6', '#fb7185'], auction: ['#f59e0b', '#f97316'],
+      video: ['#ef4444', '#a855f7'], games: ['#22c55e', '#14b8a6']
+    };
+    const tagIcons = { Friends: '👥', Music: '🎧', Game: '🎮', Chats: '💬' };
+    // [fn id, icon, short label, full name (aria/title), color 1, color 2]
+    const fnTile = (id, ico, lbl, full, c1, c2, extra) => `
+      <button type="button" class="rmd-fn-item rmd2-fn ${extra || ''}" data-rmd-fn="${id}" data-testid="rmd-fn-${id}" aria-label="${esc(full)}" title="${esc(full)}" style="--c1:${c1};--c2:${c2}">
+        <b class="rmd2-bub"><span>${ico}</span></b><em>${esc(lbl)}</em>
+      </button>`;
+    const swTile = (id, on, icoOn, icoOff, lbl, full, c1, c2) => `
+      <button type="button" class="rmd-fn-item rmd2-sw ${on ? 'on' : ''}" data-rmd-fn="${id}" data-testid="rmd-fn-${id}" role="switch" aria-checked="${on ? 'true' : 'false'}" aria-label="${esc(full)}" title="${esc(full)}" data-ico-on="${icoOn}" data-ico-off="${icoOff}" style="--c1:${c1};--c2:${c2}">
+        <b class="rmd2-bub"><span>${on ? icoOn : icoOff}</span></b><em>${esc(lbl)}</em><i class="rmd2-knob" aria-hidden="true"></i>
+      </button>`;
     const m = modal('Room Mode & Function', `
-      <div class="rmd-shell" data-testid="vr-room-menu-drawer">
-        <div class="rmd-sec">
-          <div class="rmd-sec-title">Room Mode</div>
-          <div class="rmd-mode-grid">
-            ${Object.values(PARTY_MODES_META).map(md => `
-              <button type="button" class="rmd-mode-tile ${live.mode === md.id ? 'active' : ''}" data-rmd-mode="${esc(md.id)}" data-testid="rmd-mode-${esc(md.id)}">
-                <span class="rmd-tile-ico" aria-hidden="true">${modeIcons[md.id] || '✨'}</span>
-                <span class="rmd-tile-lbl">${esc(md.name)}</span>
-              </button>
-            `).join('')}
+      <div class="rmd-shell rmd2" data-testid="vr-room-menu-drawer">
+        <div class="rmd-mode-grid rmd2-modes" role="group" aria-label="Room mode">
+          ${Object.values(PARTY_MODES_META).map(md => {
+            const col = modeColors[md.id] || ['#6e7eff', '#22d3ee'];
+            return `
+            <button type="button" class="rmd-mode-tile rmd2-mode ${live.mode === md.id ? 'active' : ''}" data-rmd-mode="${esc(md.id)}" data-testid="rmd-mode-${esc(md.id)}" aria-pressed="${live.mode === md.id ? 'true' : 'false'}" aria-label="${esc(md.name)} mode" style="--c1:${col[0]};--c2:${col[1]}">
+              <b class="rmd2-bub"><span class="rmd-tile-ico" aria-hidden="true">${modeIcons[md.id] || '✨'}</span></b>
+              <span class="rmd-tile-lbl">${esc(md.name)}</span>
+              <i class="rmd2-check" aria-hidden="true">✓</i>
+            </button>`;
+          }).join('')}
+        </div>
+
+        <div class="rmd-tag-row rmd2-tags" role="group" aria-label="Room tag">
+          ${PARTY_TAGS.map(t => `
+            <button type="button" class="rmd-tag-btn ${live.tag === t ? 'active' : ''}" data-rmd-tag="${esc(t)}" data-testid="rmd-tag-${esc(t.toLowerCase())}"><span aria-hidden="true">${tagIcons[t] || '🏷️'}</span>${esc(t)}</button>
+          `).join('')}
+        </div>
+
+        <div class="rmd2-switches">
+          ${swTile('gift-sounds', live.giftSoundsOn !== false, '🔔', '🔕', 'Gifts', 'Gift Sounds', '#fbbf24', '#f59e0b')}
+          ${swTile('rally', live.rallyReceiveOn !== false, '📣', '📣', 'Rally', 'Rally Receive', '#fb7185', '#f97316')}
+          ${swTile('music-icon', live.musicIconEnabled !== false, '🎵', '🚫', 'Music', 'Music Icon', '#f472b6', '#a855f7')}
+        </div>
+
+        <div class="rmd2-group">
+          <div class="rmd2-gt">Room</div>
+          <div class="rmd-fn-grid rmd2-grid">
+            ${fnTile('level', '📈', 'Level', 'Level & Perks', '#22d3ee', '#6e7eff')}
+            ${fnTile('backgrounds', '🎨', 'Wallpaper', 'Backgrounds', '#a855f7', '#ec4899')}
+            ${fnTile('invite', '👥', 'Invite', 'Invite Friends', '#38bdf8', '#6e7eff')}
+            ${fnTile('perks', '👑', 'Perks', 'Room Perks', '#fbbf24', '#f59e0b')}
+            ${fnTile('settings', '⚙️', 'Settings', 'Settings', '#94a3b8', '#64748b')}
+            ${fnTile('volume', '🎚️', 'Volume', 'Volume', '#34d399', '#22d3ee')}
           </div>
         </div>
 
-        <div class="rmd-sec">
-          <div class="rmd-sec-title">Room Tag</div>
-          <div class="rmd-tag-row">
-            ${PARTY_TAGS.map(t => `
-              <button type="button" class="rmd-tag-btn ${live.tag === t ? 'active' : ''}" data-rmd-tag="${esc(t)}" data-testid="rmd-tag-${esc(t.toLowerCase())}">${esc(t)}</button>
-            `).join('')}
+        <div class="rmd2-group">
+          <div class="rmd2-gt">Fun</div>
+          <div class="rmd-fn-grid rmd2-grid rmd2-grid4">
+            ${fnTile('music', '♪', 'Add Song', 'Add Song', '#f472b6', '#a855f7')}
+            ${fnTile('pk', '⚔️', 'PvP', 'Create PvP', '#ef4444', '#f97316')}
+            ${fnTile('wtw', '🏆', 'Winner', "Who's Winner", '#fbbf24', '#f97316')}
+            ${fnTile('daily', '🧰', 'Daily', 'Daily Task', '#22c55e', '#84cc16')}
           </div>
         </div>
 
-        <div class="rmd-sec">
-          <div class="rmd-sec-title">Room Function</div>
-          <div class="rmd-fn-grid">
-            <button type="button" class="rmd-fn-item" data-rmd-fn="level" data-testid="rmd-fn-level"><span>📈</span><em>Level &amp; Perks</em></button>
-            <button type="button" class="rmd-fn-item" data-rmd-fn="backgrounds" data-testid="rmd-fn-backgrounds"><span>🎨</span><em>Backgrounds</em></button>
-            <button type="button" class="rmd-fn-item" data-rmd-fn="invite" data-testid="rmd-fn-invite"><span>👥</span><em>Invite Friends</em></button>
-            <button type="button" class="rmd-fn-item ${live.giftSoundsOn !== false ? 'on' : ''}" data-rmd-fn="gift-sounds" data-testid="rmd-fn-gift-sounds"><span>${live.giftSoundsOn !== false ? '🔔' : '🔕'}</span><em>Gift Sounds</em></button>
-            <button type="button" class="rmd-fn-item" data-rmd-fn="report" data-testid="rmd-fn-report"><span>🚩</span><em>Report Room</em></button>
-            <button type="button" class="rmd-fn-item danger" data-rmd-fn="exit" data-testid="rmd-fn-exit"><span>🚪</span><em>Exit</em></button>
-            <button type="button" class="rmd-fn-item ${live.rallyReceiveOn !== false ? 'on' : ''}" data-rmd-fn="rally" data-testid="rmd-fn-rally"><span>📣</span><em>Rally Receive</em></button>
-            <button type="button" class="rmd-fn-item" data-rmd-fn="settings" data-testid="rmd-fn-settings"><span>⚙️</span><em>Settings</em></button>
-            <button type="button" class="rmd-fn-item" data-rmd-fn="volume" data-testid="rmd-fn-volume"><span>🎚️</span><em>Volume</em></button>
-            <button type="button" class="rmd-fn-item" data-rmd-fn="daily" data-testid="rmd-fn-daily"><span>🧰</span><em>Daily Task</em></button>
-            <button type="button" class="rmd-fn-item" data-rmd-fn="pk" data-testid="rmd-fn-pk"><span>⚔️</span><em>Create PvP</em></button>
-            <button type="button" class="rmd-fn-item" data-rmd-fn="wtw" data-testid="rmd-fn-wtw"><span>🏆</span><em>Who's Winner</em></button>
-            <button type="button" class="rmd-fn-item" data-rmd-fn="music" data-testid="rmd-fn-music"><span>♪</span><em>Add Song</em></button>
-            <button type="button" class="rmd-fn-item ${live.musicIconEnabled !== false ? 'on' : ''}" data-rmd-fn="music-icon" data-testid="rmd-fn-music-icon"><span>${live.musicIconEnabled !== false ? '🎵' : '🚫'}</span><em>Music Icon ${live.musicIconEnabled !== false ? 'ON' : 'OFF'}</em></button>
-            <button type="button" class="rmd-fn-item" data-rmd-fn="perks" data-testid="rmd-fn-perks"><span>👑</span><em>Room Perks</em></button>
-          </div>
+        <div class="rmd2-foot">
+          <button type="button" class="rmd-fn-item rmd2-report" data-rmd-fn="report" data-testid="rmd-fn-report" aria-label="Report Room"><span>🚩</span><em>Report</em></button>
+          <button type="button" class="rmd-fn-item danger rmd2-exit" data-rmd-fn="exit" data-testid="rmd-fn-exit" aria-label="Exit room"><span>🚪</span><em>Exit</em></button>
         </div>
       </div>
     `, 'rmd-sheet-modal');
@@ -387,6 +410,7 @@
       } else if (fn === 'gift-sounds') {
         cur.giftSoundsOn = cur.giftSoundsOn === false;
         fnBtn.classList.toggle('on', cur.giftSoundsOn !== false);
+        fnBtn.setAttribute('aria-checked', cur.giftSoundsOn !== false ? 'true' : 'false');
         fnBtn.querySelector('span').textContent = cur.giftSoundsOn !== false ? '🔔' : '🔕';
         persistPartyRoom(cur);
         toast(cur.giftSoundsOn ? '🔔 Gift Sounds ON' : '🔕 Gift Sounds OFF');
@@ -399,6 +423,7 @@
       } else if (fn === 'rally') {
         cur.rallyReceiveOn = cur.rallyReceiveOn === false;
         fnBtn.classList.toggle('on', cur.rallyReceiveOn !== false);
+        fnBtn.setAttribute('aria-checked', cur.rallyReceiveOn !== false ? 'true' : 'false');
         persistPartyRoom(cur);
         toast(cur.rallyReceiveOn ? '📣 Rally Receive enabled' : 'Rally Receive muted');
       } else if (fn === 'settings') {
@@ -423,10 +448,9 @@
         cur.musicIconEnabled = cur.musicIconEnabled === false;
         cur._musicDrawerOpen = false;
         fnBtn.classList.toggle('on', cur.musicIconEnabled !== false);
+        fnBtn.setAttribute('aria-checked', cur.musicIconEnabled !== false ? 'true' : 'false');
         const icoEl = fnBtn.querySelector('span');
-        const lblEl = fnBtn.querySelector('em');
         if (icoEl) icoEl.textContent = cur.musicIconEnabled !== false ? '🎵' : '🚫';
-        if (lblEl) lblEl.textContent = `Music Icon ${cur.musicIconEnabled !== false ? 'ON' : 'OFF'}`;
         persistPartyRoom(cur);
         toast(cur.musicIconEnabled !== false ? '🎵 Music icon ON' : '🚫 Music icon OFF');
       } else if (fn === 'perks') {
