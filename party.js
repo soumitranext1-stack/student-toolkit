@@ -133,14 +133,10 @@ function getWallpaperPassRemainingMs(bgId, nowMs = Date.now()) {
   return Math.max(0, Number(map[bgId] || 0) - nowMs);
 }
 
-function isWallpaperPassActive(bgId, nowMs = Date.now(), rm = null) {
+function isWallpaperPassActive(bgId, nowMs = Date.now()) {
   const meta = PARTY_BG_META[bgId];
   if (!meta || !meta.durationDays) return true;
-  const now = Number(nowMs || Date.now());
-  if (getWallpaperPassRemainingMs(bgId, now) > 0) return true;
-  const activeRm = rm || (typeof partyRooms !== 'undefined' && typeof activePartyRoomId !== 'undefined' ? partyRooms.find(r => r && r.id === activePartyRoomId) : null);
-  const roomExp = Number(activeRm && activeRm.wallpaperPassExpires && activeRm.wallpaperPassExpires[bgId] || 0);
-  return roomExp > now;
+  return getWallpaperPassRemainingMs(bgId, nowMs) > 0;
 }
 
 function formatWallpaperPassLeft(bgId, nowMs = Date.now()) {
@@ -6262,7 +6258,9 @@ function renderSeatTile(rm, idx) {
   const isOwnerSideSlot = Number(idx) === 9;
   const micEligible = isMicSeatIndex(idx, rm);
   const isPartnerSlot = Number(idx) === 1 && Boolean(rm.partnerSeat);
-  const roleTag = micEligible ? `Mic #${idx + 1}` : 'Listener';
+  const roleTag = isOwnerSideSlot
+    ? '⭐ Side Mic'
+    : (isPartnerSlot ? '💞 Partner' : (micEligible ? `Mic #${idx + 1}` : 'Listener'));
   const isLocked = Array.isArray(rm.lockedSeats) && rm.lockedSeats.includes(Number(idx));
   const rules = PRR();
 
@@ -6328,9 +6326,9 @@ function renderSeatTile(rm, idx) {
   const occ = s && !isSingleOwner(rm, s.uid) ? s : null;
   if (!occ) {
     return `<div class="pfs-seat-wrap compact ${isOwnerSideSlot ? 'is-owner-side-wrap' : ''}">
-      <button type="button" class="pfs-seat empty compact ${isLocked ? 'is-locked' : ''}" data-sit="${idx}" data-testid="vr-seat-${idx}" aria-label="${isOwnerSideSlot ? 'Owner Side Seat' : `Seat ${idx}`} (${isLocked ? 'Locked' : roleTag})">
-        <div class="pfs-seat-ring open-ring"><span>${isLocked ? '🔒' : '+'}</span></div>
-        <div class="pfs-seat-name">${isLocked ? 'Closed' : `Seat ${idx}`}</div>
+      <button type="button" class="pfs-seat empty compact ${isLocked ? 'is-locked' : ''} ${isPartnerSlot ? 'is-partner' : ''} ${isOwnerSideSlot ? 'is-owner-side' : ''}" data-sit="${idx}" data-testid="vr-seat-${idx}" aria-label="${isOwnerSideSlot ? 'Owner Side Seat' : `Seat ${idx}`} (${isLocked ? 'Locked' : roleTag})">
+        <div class="pfs-seat-ring open-ring ${isOwnerSideSlot ? 'pfs-frame-side-open' : (isPartnerSlot ? 'pfs-frame-partner-open' : '')}"><span>${isLocked ? '🔒' : (isOwnerSideSlot ? '⭐' : (isPartnerSlot ? '💞' : '+'))}</span></div>
+        <div class="pfs-seat-name">${isLocked ? 'Closed' : (isOwnerSideSlot ? 'Side Seat' : (isPartnerSlot ? 'Partner' : `Seat ${idx}`))}</div>
         <small class="pfs-seat-role">${isLocked ? 'Locked' : roleTag}</small>
       </button>
     </div>`;
@@ -6358,7 +6356,13 @@ function renderSeatTile(rm, idx) {
 
   const roleFrameCls = guestProfile.hasCustomFrame
     ? 'pfs-user-framed'
-    : (isAdm ? 'pfs-frame-admin' : (micEligible ? 'pfs-frame-mic' : 'pfs-frame-listener'));
+    : (isAdm
+      ? 'pfs-frame-admin'
+      : (isOwnerSideSlot
+        ? 'pfs-frame-side'
+        : (isPartnerSlot
+          ? 'pfs-frame-partner'
+          : (micEligible ? 'pfs-frame-mic' : 'pfs-frame-listener'))));
   const wavesHtml = speaking
     ? `<span class="pfs-voice-waves" data-testid="vr-voice-wave-${idx}" aria-hidden="true"><i class="pfs-vw w1"></i><i class="pfs-vw w2"></i></span>`
     : '';
@@ -7314,10 +7318,8 @@ function orderPartySongById(rm, songId, opts) {
       });
     }
     if (typeof toast === 'function') {
-    if (typeof toast === 'function') {
       toast(`♪ Playing: ${res.track.title}`);
     }
-    rm._musicDrawerOpen = false;
   } else {
     applyPartyMusicPatch(
       rm,
@@ -9316,10 +9318,7 @@ function bindPartyRootDelegation(root) {
     const act = actBtn.dataset.pfsAct;
     const extras = window.PartyRoomExtras || null;
 
-    if (act === 'toggle-music-drawer') {
-      rm._musicDrawerOpen = !Boolean(rm._musicDrawerOpen);
-      renderFullScreenPartyRoom();
-    } else if (act === 'exit-room' || act === 'close') {
+    if (act === 'exit-room' || act === 'close') {
       closePartyRoom();
     } else if (act === 'minimize') {
       minimizePartyRoom();
