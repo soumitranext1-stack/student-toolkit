@@ -61,6 +61,12 @@
 .fx>fxl{position:absolute;display:block;pointer-events:none}
 .fx>.la,.fx>.lb,.fx>.lc,.fx>.ld{inset:0;border-radius:50%}
 
+/* ---------- Uploaded image frames (animated WebP / APNG / GIF, transparent) ---------- */
+.fx.fx-up>img{
+  position:absolute;inset:0;width:100%;height:100%;
+  object-fit:contain;pointer-events:none;user-select:none;-webkit-user-drag:none;
+}
+
 .fx>.la{
   background:var(--g);
   -webkit-mask:var(--ring);mask:var(--ring);

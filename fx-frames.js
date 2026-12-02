@@ -147,6 +147,52 @@ const isRankExclusiveKey=k=>LB_EXCLUSIVE_KEYS.has(String(k||''));
 const FX_MAP=Object.fromEntries(FX_FRAMES.map(f=>[f.id,f]));
 const isFxFrame=id=>!!FX_MAP[id];
 
+/* =====================================================================
+   UPLOADED FRAMES (no code needed for new frames)
+   Admin store item: {kind:'frame', value:'up_lion', fileUrl:'https://...webp', name, basePrice}
+   registerUploadedFrames() puts such items into FX_MAP + profile frame lists,
+   so av() / mic seats / profile / chat all show them automatically.
+   ===================================================================== */
+const UP_FRAME_IDS=new Set();
+const _upEsc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+function _syncUploadedLists(){
+  const targets=[];
+  if(typeof FX_USER_LISTS!=='undefined'&&FX_USER_LISTS&&Array.isArray(FX_USER_LISTS.frame))targets.push(FX_USER_LISTS.frame);
+  if(typeof USER_FRAMES!=='undefined'&&Array.isArray(USER_FRAMES))targets.push(USER_FRAMES);
+  targets.forEach(arr=>{
+    for(let i=arr.length-1;i>=0;i--){if(arr[i]&&arr[i]._up)arr.splice(i,1)}
+  });
+  UP_FRAME_IDS.forEach(id=>{
+    const row=[id,FX_MAP[id].name];row._up=1;
+    targets.forEach(arr=>arr.push(row));
+  });
+}
+
+/* returns true when something changed (caller can re-render) */
+function registerUploadedFrames(items){
+  const list=Array.isArray(items)?items:[];
+  const next=new Map();
+  list.forEach(it=>{
+    if(!it||it.kind!=='frame')return;
+    const id=String(it.value||'').trim();
+    const url=String(it.fileUrl||'').trim();
+    if(!/^[a-z0-9_-]{2,40}$/i.test(id)||!/^https:\/\//i.test(url))return;
+    if(FX_MAP[id]&&!UP_FRAME_IDS.has(id))return; /* never override a built-in frame */
+    next.set(id,{id,name:String(it.name||id),rarity:'epic',price:Number(it.basePrice)||0,motion:'none',mods:'',
+      desc:String(it.description||'Animated frame'),upload:url,inset:Number(it.fileInset)||0});
+  });
+  let changed=false;
+  UP_FRAME_IDS.forEach(id=>{if(!next.has(id)){delete FX_MAP[id];UP_FRAME_IDS.delete(id);changed=true}});
+  next.forEach((d,id)=>{
+    const old=FX_MAP[id];
+    if(!old||old.upload!==d.upload||old.inset!==d.inset||old.name!==d.name||old.price!==d.price)changed=true;
+    FX_MAP[id]=d;UP_FRAME_IDS.add(id);
+  });
+  if(changed)_syncUploadedLists();
+  return changed;
+}
+
 function getFrameMotionProfile(frameId){
   const id=String(frameId||'none').trim()||'none';
   if(id==='none'){
@@ -266,6 +312,11 @@ const FX_SVG={
 function fxFrameHtml(id,size){
   const d=FX_MAP[id];if(!d)return '';
   const lite=(size||44)<=40?' lite':'';
+  if(d.upload){
+    const st=d.inset>0?` style="inset:-${Math.min(d.inset,60)}%"`:'';
+    return `<fxl class="fx fx-up${lite}" data-frame-id="${_upEsc(id)}" data-motion="none" aria-hidden="true"${st}>`+
+      `<img src="${_upEsc(d.upload)}" alt="" decoding="async" draggable="false" referrerpolicy="no-referrer"></fxl>`;
+  }
   const mp=getFrameMotionProfile(id);
   return `<fxl class="fx ${id.replace(/_/g,'-')} ${d.mods||''} ${mp.classes}${lite}" data-frame-id="${id}" data-motion="${mp.primary}" aria-hidden="true">`+
     '<fxl class="la"></fxl><fxl class="lb"></fxl><fxl class="lc"></fxl><fxl class="ld"></fxl><fxl class="le"></fxl>'+
@@ -310,7 +361,11 @@ const FX_USER_LISTS={
   msg:FX_MSGS.map(m=>[m[0],m[1].replace(' Flow Border','')])
 };
 
+/* Cached store items (localStorage) so uploaded frames show instantly, before Firestore loads */
+try{registerUploadedFrames(JSON.parse(localStorage.getItem('sg_store_custom')||'[]'))}catch{}
+
 const FxFrameEngine={
+  registerUploadedFrames,
   FX_RARITY,
   FX_MOTION_STYLES,
   FX_FRAMES,
@@ -330,6 +385,7 @@ if(typeof window!=='undefined'){
   window.getFrameMotionProfile=getFrameMotionProfile;
   window.getFrameMeta=getFrameMeta;
   window.syncFrameToRooms=syncFrameToRooms;
+  window.registerUploadedFrames=registerUploadedFrames;
 }
 if(typeof module!=='undefined'&&module.exports){
   module.exports=FxFrameEngine;

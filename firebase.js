@@ -370,6 +370,8 @@ async function initFirebase(){
     S.onSnapshot(S.collection(db,'store_items'),snap=>{
       customItems=snap.docs.map(d=>({id:d.id,...d.data()})).filter(c=>!DEFAULT_ITEMS.some(x=>x.id===c.id) && !(typeof isRankExclusiveKey==='function'&&isRankExclusiveKey(`${c.kind}:${c.value}`)));
       ls.set('sg_store_custom',customItems);storeItems=[...DEFAULT_ITEMS,...customItems];
+      /* uploaded animated frames (kind:'frame' + fileUrl) -> register, then redraw avatars if anything changed */
+      if(typeof registerUploadedFrames==='function'&&registerUploadedFrames(customItems)&&typeof renderAll==='function')renderAll();
       if(typeof markTabsDirty==='function')markTabsDirty('store');
       else renderStore();
     },()=>{});
