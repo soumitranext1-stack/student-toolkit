@@ -493,6 +493,8 @@ function renderRoyalBackgroundSvg(bgId) {
   const meta = PARTY_BG_META[bgId] || PARTY_BG_META.club;
   const accent = meta.accent || '#fbbf24';
   if (meta.devAsset && meta.fx && meta.fx !== 'none') return renderDevFxLayer(meta.fx);
+  // Polished SVG art (party-wallpaper-art.js). Old emoji layers below stay as a fallback only.
+  if (window.PartyWallpaperArt && window.PartyWallpaperArt.has(bgId)) return window.PartyWallpaperArt.render(bgId);
   if (bgId === 'anim_crimson_butterflies') {
     return `
       <div class="vr-bg-ambient" style="--vr-bg-accent:${esc(accent)}"></div>
@@ -619,6 +621,23 @@ function partyDeleteDevAsset(id, kind) {
   }
   return true;
 }
+
+/** LOCAL-ONLY preview data for a wallpaper id: { css, artHtml }. Never touches the real room or persists anything. */
+function partyPreviewBackdrop(bgId, themeId) {
+  const meta = PARTY_BG_META[bgId];
+  if (!meta) return { css: PARTY_BG_META.club.css, artHtml: '' };
+  let css = meta.css || '';
+  try {
+    const fake = { id: '__preview__', background: bgId, roomXp: 1e9, roomTheme: themeId || 'default' };
+    const out = resolvePartyRoomBackdrop(fake, themeId || 'default');
+    if (out) css = out;
+  } catch { /* fall back to meta.css */ }
+  let artHtml = '';
+  try { artHtml = renderRoyalBackgroundSvg(bgId) || ''; } catch { artHtml = ''; }
+  // plain scenes without their own art only get the soft ambient glow — skip it so the preview matches the room exactly
+  return { css, artHtml };
+}
+window.partyPreviewBackdrop = partyPreviewBackdrop;
 
 window.partyBuyCoinWallpaper = partyBuyCoinWallpaper;
 window.partyApplyCoinWallpaper = partyApplyCoinWallpaper;
@@ -897,8 +916,13 @@ function openDevAddBackgroundModal(onDone, opts) {
       <div class="vr-dev-bg-or">or</div>
       <label class="btn sm ghost" for="devBgFile">📁 Upload image</label>
       <input id="devBgFile" type="file" accept="image/*" hidden>
-      <div id="devBgPreview" class="vr-dev-bg-preview ${kind === 'dp' ? 'dp' : ''}">Preview</div>
-      <button type="button" class="btn gold full" id="devBgSave">Save ${kind === 'dp' ? 'DP' : (kind === 'vbg' ? 'Live Wallpaper' : 'Background')}</button>
+      <div id="devBgPreview" class="vr-dev-bg-preview ${kind === 'dp' ? 'dp' : ''}">Thumbnail</div>
+      <div class="vr-dev-bg-steps">
+        <button type="button" class="btn sm ghost" id="devBgPvRoom" data-testid="dev-preview-room">👁 Preview in room</button>
+        <button type="button" class="btn sm ghost" id="devBgPvMem" data-testid="dev-preview-members">👥 Preview as member</button>
+      </div>
+      <div class="vr-dev-bg-hint" id="devBgHint">Preview both views to unlock Publish. Auto-expires in max ${PARTY_DEV_MAX_DAYS} days.</div>
+      <button type="button" class="btn gold full" id="devBgSave" data-testid="dev-publish" disabled>Publish ${kind === 'dp' ? 'DP' : (kind === 'vbg' ? 'Live Wallpaper' : 'Background')}</button>
     </div>
   `, 'vr-bg-shop-sheet');
   const prev = m.querySelector('#devBgPreview');
@@ -907,7 +931,57 @@ function openDevAddBackgroundModal(onDone, opts) {
     prev.style.background = imageUrl ? `url("${imageUrl}") center / cover no-repeat` : '';
     prev.textContent = imageUrl ? '' : 'Preview';
   };
-  m.querySelector('#devBgUrl').addEventListener('input', (e) => setPreview(e.target.value));
+  const viewed = { room: false, members: false };
+  const pvRoomBtn = m.querySelector('#devBgPvRoom');
+  const pvMemBtn = m.querySelector('#devBgPvMem');
+  const saveBtn = m.querySelector('#devBgSave');
+  const syncGate = () => {
+    const ok = Boolean(window.PartyWallpaperPreview && window.PartyWallpaperPreview.canPublish(viewed));
+    saveBtn.disabled = !ok;
+    pvRoomBtn.classList.toggle('done', viewed.room);
+    pvMemBtn.classList.toggle('done', viewed.members);
+    pvRoomBtn.textContent = viewed.room ? '✓ Room previewed' : '👁 Preview in room';
+    pvMemBtn.textContent = viewed.members ? '✓ Member view previewed' : '👥 Preview as member';
+  };
+  const resetViewed = () => { viewed.room = false; viewed.members = false; syncGate(); };
+  ['#devBgName', '#devBgPrice', '#devBgFx', '#devBgVideo', '#devBgUrl'].forEach((sel) => {
+    const el = m.querySelector(sel);
+    if (el) { el.addEventListener('input', resetViewed); el.addEventListener('change', resetViewed); }
+  });
+  const daysEl = m.querySelector('#devBgDays');
+  daysEl.addEventListener('change', () => {
+    daysEl.value = String(Math.max(1, Math.min(PARTY_DEV_MAX_DAYS, Math.round(Number(daysEl.value) || PARTY_DEV_MAX_DAYS))));
+  });
+  const openDraftPreview = (mode) => {
+    const P = window.PartyWallpaperPreview;
+    if (!P) return toast('Preview not loaded');
+    const name = m.querySelector('#devBgName').value.trim() || 'New item';
+    if (!imageUrl) return toast(kind === 'vbg' ? 'Add a poster image first' : 'Add a valid image first');
+    const scrim = 'linear-gradient(180deg, rgba(8, 10, 20, .28) 0%, rgba(8, 10, 20, .5) 100%)';
+    const spec = { kind, name, roomName: 'My Party Room', me: { name: (typeof me !== 'undefined' && me && me.name) || 'You', avatar: (typeof me !== 'undefined' && me && me.avatar) || '' } };
+    if (kind === 'dp') {
+      spec.dpBg = `url("${imageUrl}") center / cover no-repeat`;
+      spec.bgCss = PARTY_BG_META.club.css;
+    } else if (kind === 'vbg') {
+      const v = sanitizeDevVideoUrl((m.querySelector('#devBgVideo') || {}).value);
+      if (!v) return toast('Enter a valid https video URL ending in .mp4 / .webm first');
+      spec.videoSrc = v; spec.poster = imageUrl;
+      spec.bgCss = `${scrim}, url("${imageUrl}") center / cover no-repeat`;
+    } else {
+      const fxEl2 = m.querySelector('#devBgFx');
+      const fx2 = fxEl2 && PARTY_DEV_FX.includes(fxEl2.value) ? fxEl2.value : 'none';
+      spec.bgCss = `${scrim}, url("${imageUrl}") center / cover no-repeat`;
+      spec.artHtml = fx2 !== 'none' ? renderDevFxLayer(fx2) : '';
+    }
+    P.open(spec, {
+      mode,
+      cta: { type: 'none' },
+      onMode: (md) => { viewed[md === 'members' ? 'members' : 'room'] = true; syncGate(); }
+    });
+  };
+  pvRoomBtn.addEventListener('click', () => openDraftPreview('room'));
+  pvMemBtn.addEventListener('click', () => openDraftPreview('members'));
+  m.querySelector('#devBgUrl').addEventListener('input', (e) => { setPreview(e.target.value); resetViewed(); });
   m.querySelector('#devBgFile').addEventListener('change', async (e) => {
     const f = e.target.files && e.target.files[0];
     if (!f) return;
@@ -917,9 +991,12 @@ function openDevAddBackgroundModal(onDone, opts) {
         : await compressImageFileToDataUrl(f, 1080, 1920, 0.8);
       m.querySelector('#devBgUrl').value = '';
       setPreview(out);
+      resetViewed();
     } catch { toast('Could not read that image'); }
   });
   m.querySelector('#devBgSave').addEventListener('click', async () => {
+    if (!partyIsDev()) return toast('Developer only tool');
+    if (!(window.PartyWallpaperPreview && window.PartyWallpaperPreview.canPublish(viewed))) return toast('Preview in room AND as member first');
     const name = m.querySelector('#devBgName').value.trim();
     const priceEl = m.querySelector('#devBgPrice');
     const price = (kind === 'bg' || kind === 'vbg') ? Math.max(0, Math.round(Number(priceEl ? priceEl.value : 0) || 0)) : 0;

@@ -4,7 +4,7 @@
  */
 'use strict';
 
-const CACHE_NAME = 'study-game-v75';
+const CACHE_NAME = 'study-game-v76';
 const CORE_SHELL = [
   './',
   './index.html',
@@ -54,9 +54,11 @@ const CORE_SHELL = [
   './social.js',
   './couple-home.js',
   './bff-tab.js',
+  './party-wallpaper-art.js',
   './party.js',
   './party-mode-stages.js',
   './party-room-extras.js',
+  './party-wallpaper-preview.js',
   './party-wallpaper-store.js',
   './launcher-ui.js',
   './room-lobby.js',

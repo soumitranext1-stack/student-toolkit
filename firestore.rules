@@ -331,10 +331,19 @@ service cloud.firestore {
       allow read: if signedIn();
       allow create, update: if isDev()
                             && request.resource.data.id == assetId
+                            && request.resource.data.kind in ['bg', 'dp', 'vbg']
                             && request.resource.data.get('name', '') is string
                             && request.resource.data.get('name', '').size() <= 40
                             && request.resource.data.get('imageUrl', '') is string
-                            && request.resource.data.get('imageUrl', '').size() <= 260000;
+                            && request.resource.data.get('imageUrl', '').size() <= 260000
+                            && request.resource.data.get('videoUrl', '') is string
+                            && request.resource.data.get('videoUrl', '').size() <= 1200
+                            && request.resource.data.get('days', 7) is number
+                            && request.resource.data.get('days', 7) >= 1
+                            && request.resource.data.get('days', 7) <= 7
+                            && request.resource.data.get('coinPrice', 0) is number
+                            && request.resource.data.get('coinPrice', 0) >= 0
+                            && request.resource.data.get('coinPrice', 0) <= 1000000;
       allow delete: if isDev();
     }
 

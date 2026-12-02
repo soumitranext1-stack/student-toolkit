@@ -1,6 +1,6 @@
 "use strict";
 /* =====================================================================
-   STUDY GAME — UNIFIED WALLPAPER STORE (v1 · Task A)
+   STUDY GAME — UNIFIED WALLPAPER STORE (v2 · Tasks A + B + D)
    One full-screen store for every room wallpaper / DP:
      Free · Coin Shop (7-day passes) · Live Video (7-day room passes) · Room DP
    Opened from: Edit Room button, room "Theme" button, Room Info → Backgrounds.
@@ -204,6 +204,38 @@
     return out;
   }
 
+  /**
+   * Turns one store item into the spec the local Preview screen needs. Pure (no DOM).
+   * ctx = { backdropFor(id) -> {css, artHtml}, current: {css, artHtml}, roomName, me }
+   */
+  function buildPreviewSpec(it, ctx) {
+    const c = ctx || {};
+    const base = { kind: it.kind, name: it.name, roomName: c.roomName || 'My Party Room', me: c.me || { name: 'You' } };
+    if (it.kind === 'video') {
+      return { ...base, videoSrc: it.videoSrc || '', poster: it.poster || '', bgCss: it.thumb || '' };
+    }
+    if (it.kind === 'dp') {
+      const cur = c.current || { css: '', artHtml: '' };
+      return { ...base, dpBg: it.thumb || '', dpGlyph: it.glyph || '', bgCss: cur.css || '', artHtml: cur.artHtml || '' };
+    }
+    const b = typeof c.backdropFor === 'function' ? (c.backdropFor(it.id) || {}) : {};
+    return { ...base, bgCss: b.css || it.thumb || '', artHtml: b.artHtml || '' };
+  }
+
+  /** CTA the preview bottom bar uses: same rules as the card button (buy / apply / equipped / locked). */
+  function previewCta(it) {
+    const cta = (it.ui && it.ui.cta) || { type: 'apply', text: 'Apply' };
+    if (cta.type === 'buy') return { type: 'buy', price: cta.price, text: cta.text, disabled: cta.disabled, reason: cta.reason };
+    return { type: cta.type, text: cta.text, disabled: cta.disabled, reason: cta.reason };
+  }
+
+  /** Developer Studio list: only developer-published items, soonest-to-expire first. */
+  function devOwnItems(items) {
+    const out = [];
+    ['free', 'coin', 'video', 'dp'].forEach((t) => (items[t] || []).forEach((it) => { if (it.devAsset) out.push(it); }));
+    return out.sort((a, b) => (Number(a.devDaysLeft) || 0) - (Number(b.devDaysLeft) || 0));
+  }
+
   /** Which tab holds the currently equipped wallpaper (so the store opens on it). */
   function pickStartTab(items) {
     for (const t of ['video', 'coin', 'free']) {
@@ -291,6 +323,13 @@
     };
   }
 
+  /** Frozen (non-animated) snapshot of the art wallpaper for the card thumbnail — no running animations in the grid. */
+  function staticArt(it) {
+    const A = global.PartyWallpaperArt;
+    if (!A || it.kind !== 'coin' || !A.has(it.id)) return '';
+    return A.render(it.id).replace('class="pwa-art ', 'class="pwa-art pwa-static ');
+  }
+
   function cardHtml(it) {
     const ui = it.ui;
     const cta = ui.cta;
@@ -299,15 +338,14 @@
     if (it.kind === 'video') tags.push('<span class="pws-tag live">▶ LIVE</span>');
     else if (it.animated) tags.push('<span class="pws-tag anim">✦ Animated</span>');
     if (it.devAsset) tags.push('<span class="pws-tag dev">DEV</span>');
-    const preview = it.kind === 'video'
-      ? `<button type="button" class="btn sm ghost pws-btn" data-pws-preview="${escS(it.id)}" data-testid="pws-preview-${escS(it.id)}">👁 Preview</button>`
-      : '';
+    const preview = `<button type="button" class="btn sm ghost pws-btn" data-pws-preview="${escS(it.id)}" data-pws-kind="${escS(it.kind)}" data-testid="pws-preview-${escS(it.id)}">👁 Preview</button>`;
     const del = (isDev() && it.devAsset)
       ? `<button type="button" class="btn sm red pws-btn pws-del" data-pws-devdel="${escS(it.id)}" data-pws-kind="${escS(it.kind)}" title="Delete for everyone" aria-label="Delete">🗑</button>`
       : '';
     return `
       <article class="pws-card ${escS(ui.state)}${it.equipped ? ' on' : ''}" data-testid="pws-card-${escS(it.id)}" style="--pws-accent:${escS(it.accent)}">
         <div class="pws-thumb pws-thumb-${escS(it.kind)}" style="background:${escS(it.thumb)}">
+          ${staticArt(it)}
           ${it.kind === 'dp' ? `<span class="pws-dp-glyph">${escS(it.glyph || '')}</span>` : ''}
           <div class="pws-tags">${tags.join('')}</div>
           <span class="pws-badge ${escS(ui.state)}">${escS(ui.badge)}</span>
@@ -358,12 +396,13 @@
         </div>
         ${dev ? `
         <div class="pws-dev" data-testid="pws-dev-strip">
-          <small>Developer tools · every item auto-expires in max 7 days</small>
+          <small>🛠 Developer Studio · every item needs a room + member preview, and auto-expires in max 7 days</small>
           <div class="pws-dev-row">
             <button type="button" class="btn sm gold" data-pws-dev="bg" data-testid="pws-dev-add-bg">➕ Wallpaper</button>
             <button type="button" class="btn sm gold" data-pws-dev="vbg" data-testid="pws-dev-add-vbg">🎬 Live Video</button>
             <button type="button" class="btn sm gold" data-pws-dev="dp" data-testid="pws-dev-add-dp">🖼 Room DP</button>
           </div>
+          ${(() => { const mine = devOwnItems(items); return mine.length ? `<div class="pws-dev-list" data-testid="pws-dev-list">${mine.map((x) => `<div class="pws-dev-item"><b>${escS(x.name)}</b><small>${escS(x.kind === 'video' ? 'Live' : (x.kind === 'dp' ? 'DP' : 'Wallpaper'))} · ${Number(x.devDaysLeft) || 0}d left</small><button type="button" class="btn sm red pws-btn pws-del" data-pws-devdel="${escS(x.id)}" data-pws-kind="${escS(x.kind)}" aria-label="Delete ${escS(x.name)}">🗑</button></div>`).join('')}</div>` : '<small>No published items yet.</small>'; })()}
         </div>` : ''}
         <div class="pws-tabs" role="tablist" aria-label="Wallpaper store sections">
           ${TABS.map((t) => `<button type="button" role="tab" aria-selected="${st.tab === t.id}" class="pws-tab${st.tab === t.id ? ' on' : ''}" data-pws-tab="${t.id}" data-testid="pws-tab-${t.id}"><span>${t.icon} ${t.label}</span><i>${(items[t.id] || []).length}</i></button>`).join('')}
@@ -469,11 +508,23 @@
 
     const prev = e.target.closest('[data-pws-preview]');
     if (prev) {
-      const extras = extrasOf();
-      const id = prev.dataset.pwsPreview;
-      if (!extras || typeof extras.openVbgPreview !== 'function') return say('Preview not available');
-      extras.openVbgPreview(id, null, {
-        onGo: (owned) => { clearPending(st); runAction(st, 'video', owned ? 'apply' : 'buy', id); }
+      clearPending(st);
+      const P = global.PartyWallpaperPreview;
+      if (!P || typeof P.open !== 'function') return say('Preview not available');
+      const all = [].concat(st.items.free, st.items.coin, st.items.video, st.items.dp);
+      const it = all.find((x) => x.id === prev.dataset.pwsPreview && x.kind === prev.dataset.pwsKind);
+      if (!it) return say('Preview not available');
+      const rm = liveRoom(st);
+      const env = gatherEnv(rm);
+      const backdropFor = (id) => (typeof global.partyPreviewBackdrop === 'function' ? global.partyPreviewBackdrop(id, 'default') : {});
+      let meInfo = { name: 'You' };
+      try { if (typeof me !== 'undefined' && me) meInfo = { name: me.name || 'You', avatar: me.avatar || '' }; } catch (_) { /* ignore */ }
+      const spec = buildPreviewSpec(it, { backdropFor, current: backdropFor(env.activeBgId), roomName: rm && rm.name, me: meInfo });
+      const cta = previewCta(it);
+      P.open(spec, {
+        mode: 'room',
+        cta,
+        onGo: () => { if (cta.type === 'buy' || cta.type === 'apply') runAction(st, it.kind, cta.type, it.id); }
       });
       return;
     }
@@ -509,6 +560,7 @@
   }
 
   function close() {
+    try { if (global.PartyWallpaperPreview) global.PartyWallpaperPreview.close(); } catch (_) { /* ignore */ }
     if (current && current.m && current.m.isConnected) {
       try { current.m.close(); } catch (_) { /* ignore */ }
     }
@@ -525,6 +577,7 @@
     current = st;
     m.addEventListener('click', (e) => onClick(st, e));
     m.onclose = () => {
+      try { if (global.PartyWallpaperPreview) global.PartyWallpaperPreview.close(); } catch (_) { /* ignore */ }
       clearInterval(st.tick);
       clearTimeout(st.pendingTimer);
       if (current === st) current = null;
@@ -545,6 +598,6 @@
     open,
     close,
     TABS,
-    _test: { formatTimeLeft, classifyItem, buildItems, pickStartTab }
+    _test: { formatTimeLeft, classifyItem, buildItems, pickStartTab, buildPreviewSpec, previewCta, devOwnItems }
   };
 })(typeof window !== 'undefined' ? window : globalThis);
