@@ -7320,6 +7320,7 @@ function orderPartySongById(rm, songId, opts) {
     if (typeof toast === 'function') {
       toast(`♪ Playing: ${res.track.title}`);
     }
+    rm._musicDrawerOpen = false;
   } else {
     applyPartyMusicPatch(
       rm,
@@ -9318,7 +9319,10 @@ function bindPartyRootDelegation(root) {
     const act = actBtn.dataset.pfsAct;
     const extras = window.PartyRoomExtras || null;
 
-    if (act === 'exit-room' || act === 'close') {
+    if (act === 'toggle-music-drawer') {
+      rm._musicDrawerOpen = !Boolean(rm._musicDrawerOpen);
+      renderFullScreenPartyRoom();
+    } else if (act === 'exit-room' || act === 'close') {
       closePartyRoom();
     } else if (act === 'minimize') {
       minimizePartyRoom();
