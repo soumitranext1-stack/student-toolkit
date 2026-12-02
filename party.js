@@ -5587,6 +5587,13 @@ function subscribeActiveRoomDoc(roomId) {
           }
         });
         data.videoViewerStates = mergedViewerStates;
+        // Stale-snapshot guard: an older snapshot must not undo MY fresh pause/play/seek (MP3)
+        const pqrKeep = window.PartyQueueRules;
+        if (pqrKeep && typeof pqrKeep.shouldKeepLocalMusicState === 'function'
+            && pqrKeep.shouldKeepLocalMusicState(prev, data, PartyClock.now(), uid)) {
+          data.musicPlaying = prev.musicPlaying;
+          data.musicSync = prev.musicSync;
+        }
       }
       const idx = partyRooms.findIndex(r => r && r.id === roomId);
       if (idx >= 0) partyRooms[idx] = data;
@@ -5723,6 +5730,12 @@ function ingestPartyRooms(list) {
           }
         });
         rm.videoViewerStates = mergedViewerStates;
+        const pqrKeep = window.PartyQueueRules;
+        if (pqrKeep && typeof pqrKeep.shouldKeepLocalMusicState === 'function'
+            && pqrKeep.shouldKeepLocalMusicState(prev, rm, PartyClock.now(), uid)) {
+          rm.musicPlaying = prev.musicPlaying;
+          rm.musicSync = prev.musicSync;
+        }
       }
       return rm;
     });
@@ -6950,6 +6963,7 @@ function openPartyRoom(roomId, opts) {
       const curId = getCurrentVrRoomId();
       const curRm = curId ? partyRooms.find(r => r && r.id === curId) : null;
       if (curRm) {
+        if (canModerateRoom(curRm)) stampMusicSync(curRm, currentSharedMusicPos(curRm), true);
         curRm.musicPlaying = true;
         PartyAudioPlayer.setPlaying(true);
         if (canModerateRoom(curRm)) persistPartyRoom(curRm);
@@ -6962,6 +6976,7 @@ function openPartyRoom(roomId, opts) {
       const curId = getCurrentVrRoomId();
       const curRm = curId ? partyRooms.find(r => r && r.id === curId) : null;
       if (curRm) {
+        if (canModerateRoom(curRm)) stampMusicSync(curRm, currentSharedMusicPos(curRm), false);
         curRm.musicPlaying = false;
         PartyAudioPlayer.setPlaying(false);
         if (canModerateRoom(curRm)) persistPartyRoom(curRm);
@@ -9134,7 +9149,9 @@ function openPartyMusicModal(rm, opts) {
       } else {
         if (!liveRm.musicUrl) return;
         liveRm.musicError = '';
+        const posNow = currentSharedMusicPos(liveRm);
         liveRm.musicPlaying = !liveRm.musicPlaying;
+        stampMusicSync(liveRm, posNow, liveRm.musicPlaying);
         PartyAudioPlayer.syncFromRoom(liveRm);
         persistPartyRoom(liveRm);
       }

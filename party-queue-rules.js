@@ -194,6 +194,30 @@
     return { ok: true, changed: true, queue: list, queueIndex: nextIdx };
   }
 
+  /**
+   * Stale-snapshot guard for MP3 play/pause. A Firestore/list snapshot that was written BEFORE
+   * my own recent pause/play/seek must not flip the room back (this is what made pause "bounce").
+   * Pure: caller passes a server-corrected `nowMs` (PartyClock.now()) and my uid.
+   * Keeps local state only when ALL are true: same track, my own stamp, my stamp is newer than the
+   * incoming stamp, and my stamp is recent (default 15 s). Anyone newer (incl. other mods) still wins.
+   */
+  function shouldKeepLocalMusicState(prev, incoming, nowMs, myUid, windowMs) {
+    const me = cleanUid(myUid);
+    if (!prev || !incoming || !me) return false;
+    const ps = prev.musicSync;
+    if (!ps || typeof ps !== 'object' || cleanUid(ps.by) !== me) return false;
+    const keyOf = (r) => cleanUid(r.musicTrackId || r.musicUrl);
+    const key = keyOf(prev);
+    if (!key || key !== keyOf(incoming) || cleanUid(ps.key) !== key) return false;
+    const pAt = Number(ps.baseAt) || 0;
+    if (!(pAt > 0)) return false;
+    const inAt = Number(incoming.musicSync && incoming.musicSync.baseAt) || 0;
+    if (pAt <= inAt) return false;
+    const win = Number.isFinite(Number(windowMs)) && Number(windowMs) > 0 ? Number(windowMs) : 15000;
+    const age = (Number(nowMs) || Date.now()) - pAt;
+    return age >= -5000 && age < win;
+  }
+
   const api = {
     isRoomOwnerOrAdmin,
     isTrackAddedByUser,
@@ -204,7 +228,8 @@
     canUserControlRoomPlayback,
     getTrackPermissions,
     getActiveMediaPermissions,
-    reorderQueueList
+    reorderQueueList,
+    shouldKeepLocalMusicState
   };
 
   if (typeof module !== 'undefined' && module.exports) {
