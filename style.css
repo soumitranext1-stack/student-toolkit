@@ -25846,3 +25846,88 @@ body.st-viewer-lock{overflow:hidden !important}
 #partyFsRoot .pfs-react-dock[hidden] { display: none !important; }
 /* Floating emoji pops must be visible when someone reacts */
 #partyFsRoot .pfs-fx-layer { display: block !important; pointer-events: none !important; }
+
+/* ===== v71 Cartoon character reactions (shown above the sender's DP for a few seconds) ===== */
+.cx{display:block;width:100%;height:100%;overflow:visible}
+.pfs-react-btn.cx-btn{display:inline-flex !important;align-items:center;justify-content:center;padding:3px !important;min-width:40px;min-height:40px}
+.pfs-react-btn.cx-btn .cx{width:32px;height:32px}
+.pfs-rx-em .cx{width:46px;height:46px}
+.pfs-rx-chip .cx{display:inline-block;width:20px;height:20px;vertical-align:middle}
+
+/* Character floats above the DP */
+#partyFsRoot .pfs-seat .pfs-seat-ring .pfs-seat-rx,
+#partyFsRoot .pfs-seat-rx {
+  display: block !important;
+  position: absolute !important;
+  top: auto !important;
+  right: auto !important;
+  left: 50% !important;
+  bottom: 88% !important;
+  width: 40px !important;
+  height: 40px !important;
+  min-width: 0 !important;
+  padding: 0 !important;
+  background: none !important;
+  border: none !important;
+  box-shadow: none !important;
+  pointer-events: none !important;
+  z-index: 40 !important;
+  filter: drop-shadow(0 3px 5px rgba(0,0,0,.45));
+  animation: cxSeatRise 4.5s ease-out both !important;
+}
+#partyFsRoot .pfs-seat, #partyFsRoot .pfs-seat-ring, #partyFsRoot .pfs-seat-wrap { overflow: visible !important; }
+@keyframes cxSeatRise {
+  0%   { opacity: 0; transform: translate(-50%, 12px) scale(.35); }
+  8%   { opacity: 1; transform: translate(-50%, -2px) scale(1.18); }
+  16%  { transform: translate(-50%, 0) scale(1); }
+  86%  { opacity: 1; transform: translate(-50%, -4px) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -12px) scale(.85); }
+}
+
+/* Per-character motion */
+.cx-laugh .cx-body{transform-origin:24px 40px;animation:cxLaugh .42s ease-in-out infinite}
+@keyframes cxLaugh{0%,100%{transform:translateY(0) rotate(-5deg)}50%{transform:translateY(-4px) rotate(5deg)}}
+.cx-laugh .cx-tear{animation:cxTearSpray .8s ease-out infinite;transform-origin:center}
+.cx-laugh .cx-tear.t2{animation-delay:.2s}
+@keyframes cxTearSpray{0%{opacity:0;transform:translateY(0)}30%{opacity:1}100%{opacity:0;transform:translateY(8px)}}
+
+.cx-cry .cx-body{transform-origin:24px 40px;animation:cxCry .9s ease-in-out infinite}
+@keyframes cxCry{0%,100%{transform:translateX(-1px)}50%{transform:translateX(1px) translateY(1px)}}
+.cx-cry .cx-tear{animation:cxTearFall 1s ease-in infinite}
+.cx-cry .cx-tear.t2{animation-delay:.45s}
+@keyframes cxTearFall{0%{opacity:0;transform:translateY(-3px)}25%{opacity:1}100%{opacity:0;transform:translateY(14px)}}
+
+.cx-dance .cx-body{transform-origin:24px 43px;animation:cxSway .6s ease-in-out infinite}
+@keyframes cxSway{0%,100%{transform:rotate(-8deg) translateY(0)}50%{transform:rotate(8deg) translateY(-2px)}}
+.cx-dance .cx-arm.l{transform-origin:24px 22px;animation:cxArmL .6s ease-in-out infinite}
+.cx-dance .cx-arm.r{transform-origin:24px 22px;animation:cxArmR .6s ease-in-out infinite}
+@keyframes cxArmL{0%,100%{transform:rotate(25deg)}50%{transform:rotate(-70deg)}}
+@keyframes cxArmR{0%,100%{transform:rotate(-25deg)}50%{transform:rotate(70deg)}}
+.cx-dance .cx-leg.l{transform-origin:24px 32px;animation:cxLegL .6s ease-in-out infinite}
+.cx-dance .cx-leg.r{transform-origin:24px 32px;animation:cxLegR .6s ease-in-out infinite}
+@keyframes cxLegL{0%,100%{transform:rotate(10deg)}50%{transform:rotate(-14deg)}}
+@keyframes cxLegR{0%,100%{transform:rotate(-10deg)}50%{transform:rotate(14deg)}}
+.cx-dance .cx-note{animation:cxNote 1.2s ease-out infinite}
+@keyframes cxNote{0%{opacity:0;transform:translateY(6px)}40%{opacity:1}100%{opacity:0;transform:translateY(-8px)}}
+
+.cx-love .cx-body{transform-origin:24px 25px;animation:cxBeat .7s ease-in-out infinite}
+@keyframes cxBeat{0%,100%{transform:scale(1)}50%{transform:scale(1.1)}}
+.cx-love .cx-fh{animation:cxHeartUp 1.4s ease-out infinite}
+.cx-love .cx-fh.h2{animation-delay:.6s}
+@keyframes cxHeartUp{0%{opacity:0;transform-box:fill-box;transform-origin:center;translate:0 6px}40%{opacity:1}100%{opacity:0;translate:0 -10px}}
+
+.cx-cool .cx-body{transform-origin:24px 40px;animation:cxBob .8s ease-in-out infinite}
+@keyframes cxBob{0%,100%{transform:translateY(0) rotate(-3deg)}50%{transform:translateY(-3px) rotate(3deg)}}
+.cx-cool .cx-glint{animation:cxGlint 1.2s ease-in-out infinite}
+@keyframes cxGlint{0%,60%,100%{opacity:0}30%{opacity:1}}
+
+.cx-wow .cx-body{transform-origin:24px 24px;animation:cxWow .7s ease-in-out infinite}
+@keyframes cxWow{0%,100%{transform:scale(1)}50%{transform:scale(1.14) translateY(-2px)}}
+
+@media (prefers-reduced-motion: reduce){
+  .cx *{animation:none !important}
+}
+
+/* ===== v71 Speaking indicator: soft transparent ripple ONLY on whoever is actually talking ===== */
+#partyFsRoot .pfs-voice-waves { display: none !important; }
+#partyFsRoot .pfs-seat.is-voice-active .pfs-voice-waves { display: block !important; }

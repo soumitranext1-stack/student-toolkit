@@ -651,7 +651,31 @@ const PARTY_MUSIC_TRACKS = (window.PartyMediaCatalog && Array.isArray(window.Par
   ? window.PartyMediaCatalog.SONGS_CATALOG
   : [];
 
-const PARTY_REACTIONS = ['🔥', '❤️', '😂', '👏', '🎉', '💎', '👑', '😮'];
+/* ===== Cartoon character reactions (replace plain emoji) =====
+   Tokens are stored in the normal reaction "emoji" field, so no database change is needed. */
+const PARTY_RX_SHOW_MS = 4500;
+const PARTY_CHARACTER_SVGS = {
+  cx_laugh: '<svg class="cx cx-laugh" viewBox="0 0 48 48" aria-hidden="true"><g class="cx-body"><circle cx="24" cy="24" r="17" fill="#FDE047" stroke="#CA8A04" stroke-width="2"/><path d="M14 21q4-6 8 0M26 21q4-6 8 0" fill="none" stroke="#7C2D12" stroke-width="2.4" stroke-linecap="round"/><path d="M13 28q11 15 22 0z" fill="#7C2D12"/><path d="M18 33q6 4 12 0" fill="#F87171"/></g><path class="cx-tear t1" d="M9 25q-3 5 0 7q3-2 0-7z" fill="#38BDF8"/><path class="cx-tear t2" d="M39 25q3 5 0 7q-3-2 0-7z" fill="#38BDF8"/></svg>',
+  cx_cry: '<svg class="cx cx-cry" viewBox="0 0 48 48" aria-hidden="true"><g class="cx-body"><circle cx="24" cy="24" r="17" fill="#FDE047" stroke="#CA8A04" stroke-width="2"/><path d="M13 17l8 3M35 17l-8 3" stroke="#7C2D12" stroke-width="2.2" stroke-linecap="round"/><circle cx="18" cy="23" r="2.6" fill="#1F2937"/><circle cx="30" cy="23" r="2.6" fill="#1F2937"/><path d="M17 35q7-8 14 0" fill="none" stroke="#7C2D12" stroke-width="2.4" stroke-linecap="round"/></g><path class="cx-tear t1" d="M18 26q-3 6 0 8q3-2 0-8z" fill="#38BDF8"/><path class="cx-tear t2" d="M30 26q-3 6 0 8q3-2 0-8z" fill="#38BDF8"/></svg>',
+  cx_dance: '<svg class="cx cx-dance" viewBox="0 0 48 48" aria-hidden="true"><g class="cx-body"><circle cx="24" cy="11" r="7.5" fill="#FDE047" stroke="#CA8A04" stroke-width="1.6"/><circle cx="21.5" cy="10.5" r="1.1" fill="#1F2937"/><circle cx="26.5" cy="10.5" r="1.1" fill="#1F2937"/><path d="M21 13.5q3 3 6 0" fill="none" stroke="#7C2D12" stroke-width="1.5" stroke-linecap="round"/><path d="M24 19v13" stroke="#8B5CF6" stroke-width="5" stroke-linecap="round"/><g class="cx-arm l"><path d="M24 22l-9 7" stroke="#8B5CF6" stroke-width="3.6" stroke-linecap="round"/></g><g class="cx-arm r"><path d="M24 22l9-7" stroke="#8B5CF6" stroke-width="3.6" stroke-linecap="round"/></g><g class="cx-leg l"><path d="M24 32l-6 11" stroke="#5B21B6" stroke-width="3.8" stroke-linecap="round"/></g><g class="cx-leg r"><path d="M24 32l6 11" stroke="#5B21B6" stroke-width="3.8" stroke-linecap="round"/></g></g><text class="cx-note" x="35" y="14" font-size="11" fill="#F472B6">♪</text></svg>',
+  cx_love: '<svg class="cx cx-love" viewBox="0 0 48 48" aria-hidden="true"><g class="cx-body"><circle cx="24" cy="25" r="17" fill="#FDE047" stroke="#CA8A04" stroke-width="2"/><path d="M0 3L-5-2A3 3 0 0 1 0-4A3 3 0 0 1 5-2Z" transform="translate(17.5 22) scale(.95)" fill="#EF4444"/><path d="M0 3L-5-2A3 3 0 0 1 0-4A3 3 0 0 1 5-2Z" transform="translate(30.5 22) scale(.95)" fill="#EF4444"/><circle cx="12" cy="30" r="2.6" fill="#FB7185" opacity=".6"/><circle cx="36" cy="30" r="2.6" fill="#FB7185" opacity=".6"/><path d="M18 31q6 6 12 0" fill="none" stroke="#7C2D12" stroke-width="2.4" stroke-linecap="round"/></g><path class="cx-fh h1" d="M0 3L-5-2A3 3 0 0 1 0-4A3 3 0 0 1 5-2Z" transform="translate(38 10) scale(.8)" fill="#F43F5E"/><path class="cx-fh h2" d="M0 3L-5-2A3 3 0 0 1 0-4A3 3 0 0 1 5-2Z" transform="translate(10 12) scale(.6)" fill="#FB7185"/></svg>',
+  cx_cool: '<svg class="cx cx-cool" viewBox="0 0 48 48" aria-hidden="true"><g class="cx-body"><circle cx="24" cy="24" r="17" fill="#FDE047" stroke="#CA8A04" stroke-width="2"/><rect x="10" y="17" width="12" height="8" rx="3" fill="#111827"/><rect x="26" y="17" width="12" height="8" rx="3" fill="#111827"/><path d="M22 20h4" stroke="#111827" stroke-width="2"/><path class="cx-glint" d="M13 19l3 0" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/><path d="M16 32q8 6 16 0" fill="none" stroke="#7C2D12" stroke-width="2.4" stroke-linecap="round"/></g></svg>',
+  cx_wow: '<svg class="cx cx-wow" viewBox="0 0 48 48" aria-hidden="true"><g class="cx-body"><circle cx="24" cy="24" r="17" fill="#FDE047" stroke="#CA8A04" stroke-width="2"/><circle cx="17.5" cy="20" r="5" fill="#fff" stroke="#7C2D12" stroke-width="1.4"/><circle cx="30.5" cy="20" r="5" fill="#fff" stroke="#7C2D12" stroke-width="1.4"/><circle cx="17.5" cy="20" r="2" fill="#111827"/><circle cx="30.5" cy="20" r="2" fill="#111827"/><ellipse cx="24" cy="33" rx="4" ry="5" fill="#7C2D12"/><path d="M11 12q3-4 7-3M37 12q-3-4-7-3" fill="none" stroke="#7C2D12" stroke-width="2" stroke-linecap="round"/></g></svg>'
+};
+const PARTY_REACTIONS = ['cx_laugh', 'cx_cry', 'cx_dance', 'cx_love', 'cx_cool', 'cx_wow'];
+const PARTY_REACTION_LABELS = { cx_laugh: 'Laugh', cx_cry: 'Cry', cx_dance: 'Dance', cx_love: 'Love', cx_cool: 'Cool', cx_wow: 'Wow' };
+
+function reactionGlyphHtml(token) {
+  const t = String(token || '');
+  if (PARTY_CHARACTER_SVGS[t]) return PARTY_CHARACTER_SVGS[t];
+  return esc(t);
+}
+
+function seatReactionHtml(rx) {
+  if (!rx || !(rx.expiresAt > Date.now())) return '';
+  const elapsed = Math.max(0, Math.min(PARTY_RX_SHOW_MS, PARTY_RX_SHOW_MS - (rx.expiresAt - Date.now())));
+  return `<span class="pfs-seat-rx" data-testid="vr-seat-reaction" style="animation-delay:-${Math.round(elapsed)}ms">${reactionGlyphHtml(rx.emoji)}</span>`;
+}
 
 function PRR() {
   return window.PartyRoomRules || null;
@@ -5394,21 +5418,20 @@ function renderPartyChatFeedOnly(rm) {
 }
 
 function showIsolatedSeatReactionBadge(root, targetUid, emoji) {
-  if (!root || !targetUid || !emoji) return;
+  if (!root || !targetUid || !emoji) return false;
   const safeUid = String(targetUid).replace(/["\\]/g, '');
-  if (!safeUid) return;
+  if (!safeUid) return false;
   const seatEl = root.querySelector(`[data-seat-uid="${safeUid}"]`) || root.querySelector(`[data-owner-uid="${safeUid}"]`);
   const ringEl = seatEl ? seatEl.querySelector('.pfs-seat-ring') : null;
-  if (!ringEl) return;
+  if (!ringEl) return false;
 
   let badge = ringEl.querySelector('.pfs-seat-rx');
-  if (!badge) {
-    badge = document.createElement('span');
-    badge.className = 'pfs-seat-rx';
-    badge.dataset.testid = 'vr-seat-reaction';
-    ringEl.appendChild(badge);
-  }
-  badge.textContent = emoji;
+  if (badge) { try { badge.remove(); } catch {} }
+  badge = document.createElement('span');
+  badge.className = 'pfs-seat-rx';
+  badge.dataset.testid = 'vr-seat-reaction';
+  badge.innerHTML = reactionGlyphHtml(emoji);
+  ringEl.appendChild(badge);
 
   const prevTimer = activeSeatRxTimers.get(safeUid);
   if (prevTimer) clearTimeout(prevTimer);
@@ -5425,7 +5448,8 @@ function showIsolatedSeatReactionBadge(root, targetUid, emoji) {
     if (curBadge && (!activeSeatReactions.has(targetUid) || activeSeatReactions.get(targetUid).expiresAt <= Date.now())) {
       try { curBadge.remove(); } catch {}
     }
-  }, 3250));
+  }, PARTY_RX_SHOW_MS + 150));
+  return true;
 }
 
 function triggerPartyReactionFx(rm, rx) {
@@ -5442,15 +5466,17 @@ function triggerPartyReactionFx(rm, rx) {
   if (now - Number(rx.ts || now) > 12000) return;
 
   if (rx.uid) {
-    activeSeatReactions.set(rx.uid, { emoji: rx.emoji, expiresAt: now + 3200 });
+    activeSeatReactions.set(rx.uid, { emoji: rx.emoji, expiresAt: now + PARTY_RX_SHOW_MS });
   }
 
   const root = document.getElementById('partyFsRoot');
   if (!root || activePartyRoomId !== rm.id) return;
 
+  // Character shows above the sender's DP; floating overlay only if sender has no seat on screen
+  const shownOnSeat = rx.uid ? showIsolatedSeatReactionBadge(root, rx.uid, rx.emoji) : false;
   // Lightweight isolated floating overlay — NEVER re-renders room, VR screen, or mode stage!
   const fxLayer = root.querySelector('#pfsFxLayer');
-  if (fxLayer) {
+  if (fxLayer && !shownOnSeat) {
     while (fxLayer.childElementCount >= 12) {
       try { fxLayer.firstElementChild.remove(); } catch { break; }
     }
@@ -5459,14 +5485,14 @@ function triggerPartyReactionFx(rm, rx) {
     el.dataset.testid = 'vr-floating-emoji';
     const leftPct = 14 + Math.floor(Math.random() * 72);
     el.style.left = `${leftPct}%`;
-    el.innerHTML = `<span class="pfs-rx-em">${esc(rx.emoji)}</span><span class="pfs-rx-who">${esc(rx.name || 'Player')}</span>`;
+    el.innerHTML = `<span class="pfs-rx-em">${reactionGlyphHtml(rx.emoji)}</span><span class="pfs-rx-who">${esc(rx.name || 'Player')}</span>`;
     fxLayer.appendChild(el);
     setTimeout(() => { try { el.remove(); } catch {} }, 2200);
   }
 
   const ticker = root.querySelector('#pfsRxTicker');
   if (ticker) {
-    ticker.innerHTML = `<span class="pfs-rx-chip">${esc(rx.emoji)} <b>${esc(rx.name || 'Player')}</b> reacted</span>`;
+    ticker.innerHTML = `<span class="pfs-rx-chip">${reactionGlyphHtml(rx.emoji)} <b>${esc(rx.name || 'Player')}</b> reacted</span>`;
     ticker.hidden = false;
     clearTimeout(ticker._hideTimer);
     ticker._hideTimer = setTimeout(() => {
@@ -5474,10 +5500,6 @@ function triggerPartyReactionFx(rm, rx) {
     }, 3000);
   }
 
-  // Surgically update ONLY the sender's seat badge in-place (zero stage DOM rebuild!)
-  if (rx.uid) {
-    showIsolatedSeatReactionBadge(root, rx.uid, rx.emoji);
-  }
 }
 
 function syncReactionsFromList(rm, list) {
@@ -6520,9 +6542,7 @@ function renderSeatTile(rm, idx) {
     const ownerSpeaking = Boolean(isOccupiedByOwner && !s.muted);
     const ownerVoiceActive = ownerSpeaking && PartyWebRtcMesh && typeof PartyWebRtcMesh.isUserVoiceActive === 'function' && PartyWebRtcMesh.isUserVoiceActive(ownerInfo.uid);
     const ownerSeatRx = ownerInfo.uid ? activeSeatReactions.get(ownerInfo.uid) : null;
-    const ownerRxHtml = ownerSeatRx && ownerSeatRx.expiresAt > Date.now()
-      ? `<span class="pfs-seat-rx" data-testid="vr-seat-reaction">${esc(ownerSeatRx.emoji)}</span>`
-      : '';
+    const ownerRxHtml = seatReactionHtml(ownerSeatRx);
     const statusText = ownerInfo.online ? 'Online' : 'Offline';
     const statusCls = ownerInfo.online ? 'online' : 'offline';
     const dataAttrs = isOccupiedByOwner
@@ -6579,9 +6599,7 @@ function renderSeatTile(rm, idx) {
   const speaking = micEligible && !occ.muted;
   const voiceActive = speaking && PartyWebRtcMesh && typeof PartyWebRtcMesh.isUserVoiceActive === 'function' && PartyWebRtcMesh.isUserVoiceActive(occ.uid);
   const seatRx = activeSeatReactions.get(occ.uid);
-  const rxHtml = seatRx && seatRx.expiresAt > Date.now()
-    ? `<span class="pfs-seat-rx" data-testid="vr-seat-reaction">${esc(seatRx.emoji)}</span>`
-    : '';
+  const rxHtml = seatReactionHtml(seatRx);
   const pkScore = rm.pkSession && rm.pkSession.status === 'active' && rm.pkSession.seatScores && rm.pkSession.seatScores[occ.uid]
     ? Number(rm.pkSession.seatScores[occ.uid].score || 0)
     : 0;
@@ -6797,7 +6815,7 @@ function renderFullScreenPartyRoom() {
           <div class="pfs-stage" id="pfsStageSlot"></div>
           <div class="pfs-rules-slot" id="pfsRulesSlot"></div>
           <div class="pfs-react-dock" id="pfsReactDock" data-testid="vr-react-dock" hidden>
-            ${PARTY_REACTIONS.map(em => `<button type="button" class="pfs-react-btn" data-react="${em}" aria-label="React ${em}">${em}</button>`).join('')}
+            ${PARTY_REACTIONS.map(em => `<button type="button" class="pfs-react-btn cx-btn" data-react="${em}" aria-label="React ${PARTY_REACTION_LABELS[em] || em}" title="${PARTY_REACTION_LABELS[em] || em}">${reactionGlyphHtml(em)}</button>`).join('')}
           </div>
           <div class="pfs-chat-feed" id="pfsChatFeed" data-testid="vr-chat-feed"></div>
         </div>
