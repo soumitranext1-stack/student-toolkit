@@ -26053,3 +26053,15 @@ body.st-viewer-lock{overflow:hidden !important}
 @keyframes rxaTwinkle { 0%,100%{transform:scale(.4);opacity:.3} 50%{transform:scale(1.2);opacity:1} }
 @keyframes rxaGlint { 0%,60%,100%{opacity:0} 30%{opacity:1} }
 @media (prefers-reduced-motion: reduce) { .rxa * , .rxa { animation: none !important; } }
+
+/* === Room Audio & Music: compact corner pill (does not take a full row) === */
+#partyFsRoot .pfs-audio-slot{
+  position:absolute; top:calc(env(safe-area-inset-top,0px) + 52px); right:8px; left:auto;
+  width:auto; max-width:200px; padding:0; z-index:6;
+}
+#partyFsRoot .pfs-audio-slot:empty{display:none}
+#partyFsRoot .pfs-audio-bar{padding:5px 7px; gap:6px; border-radius:999px}
+#partyFsRoot .pfs-audio-disc{width:26px; height:26px; font-size:13px; border-radius:50%}
+#partyFsRoot .pfs-audio-meta small{display:none}
+#partyFsRoot .pfs-audio-meta b{max-width:78px; font-size:11px}
+#partyFsRoot .pfs-aud-btn{height:26px; min-width:26px; padding:0 5px; font-size:11px}
