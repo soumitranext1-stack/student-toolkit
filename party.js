@@ -6505,7 +6505,7 @@ function renderSeatTile(rm, idx) {
       ? `pfs-user-framed ${ownerInfo.online ? 'online' : 'offline'}`
       : (ownerInfo.online ? 'pfs-frame-owner online' : 'pfs-frame-owner offline');
     const ownerWavesHtml = ownerSpeaking
-      ? `<span class="pfs-voice-waves" data-testid="vr-voice-wave-0" aria-hidden="true"><i class="pfs-vw w1"></i><i class="pfs-vw w2"></i></span>`
+      ? `<span class="pfs-voice-waves" data-testid="vr-voice-wave-0" aria-hidden="true"><i class="pfs-web"></i><i class="pfs-vw w1"></i><i class="pfs-vw w2"></i></span>`
       : '';
 
     return `<div class="pfs-seat-wrap compact is-owner-wrap">
@@ -6568,7 +6568,7 @@ function renderSeatTile(rm, idx) {
           ? 'pfs-frame-partner'
           : (micEligible ? 'pfs-frame-mic' : 'pfs-frame-listener'))));
   const wavesHtml = speaking
-    ? `<span class="pfs-voice-waves" data-testid="vr-voice-wave-${idx}" aria-hidden="true"><i class="pfs-vw w1"></i><i class="pfs-vw w2"></i></span>`
+    ? `<span class="pfs-voice-waves" data-testid="vr-voice-wave-${idx}" aria-hidden="true"><i class="pfs-web"></i><i class="pfs-vw w1"></i><i class="pfs-vw w2"></i></span>`
     : '';
 
   return `<div class="pfs-seat-wrap compact ${isOwnerSideSlot ? 'is-owner-side-wrap' : ''}">
@@ -6767,10 +6767,16 @@ function renderFullScreenPartyRoom() {
           <div class="pfs-chat-feed" id="pfsChatFeed" data-testid="vr-chat-feed"></div>
         </div>
         <div class="pfs-mic-bar state-listener" id="pfsMicStatusBar" data-testid="vr-mic-status-bar" data-mic-state="listener" role="status" aria-live="polite"></div>
+        <div class="pfs-quick-row" id="pfsQuickRow" data-testid="vr-quick-row">
+          <button type="button" class="pfs-quick-chip" data-pfs-act="open-volume" data-testid="vr-quick-volume-btn" title="Room volume" aria-label="Room volume"><span aria-hidden="true">🎚️</span> Volume</button>
+          <button type="button" class="pfs-quick-chip rx" data-react="❤️" data-testid="vr-quick-like-btn" title="Send a heart" aria-label="Send a heart reaction"><span aria-hidden="true">❤️</span> Like</button>
+          <button type="button" class="pfs-quick-chip leave" id="pfsLeaveSeatBtn" data-pfs-act="leave-seat" data-testid="vr-quick-leave-seat-btn" title="Leave mic seat" aria-label="Leave mic seat" hidden><span aria-hidden="true">🚪</span> Leave Seat</button>
+        </div>
         <div class="pfs-dock pfs-dock-v14" id="pfsDockSlot" data-testid="vr-bottom-dock">
           <button type="button" class="pfs-dock-ico ${partySpeakerOn ? 'on' : 'off'}" id="pfsSpkBtn" data-pfs-act="toggle-speaker" aria-label="Toggle Speaker">${partySpeakerOn ? '🔊' : '🔈'}</button>
           <button type="button" class="pfs-dock-ico ${canSpeak ? (mySeat.muted ? 'muted' : 'live') : 'listener'}" id="pfsMicBtn" data-pfs-act="toggle-mic" data-testid="vr-dock-mic-btn" title="Microphone" aria-label="Toggle Microphone">${!canSpeak ? '👂' : (mySeat.muted ? '🔇' : '🎙️')}</button>
           <input id="pfsChatIn" maxlength="160" placeholder="Message..." aria-label="Room chat message" autocomplete="off">
+          <button type="button" class="pfs-dock-send" data-pfs-act="send-chat" data-testid="vr-dock-send-btn" title="Send message" aria-label="Send message">➤</button>
           <button type="button" class="pfs-dock-ico emoji" data-pfs-act="toggle-emoji-dock" data-testid="vr-dock-emoji-btn" title="Emoji Reactions" aria-label="Toggle Emoji Reactions">😊</button>
           <button type="button" class="pfs-dock-ico gift" data-pfs-act="open-gift" data-testid="vr-dock-gift-btn" title="Send Gift" aria-label="Send Gift">🎁</button>
           <button type="button" class="pfs-dock-ico box" data-pfs-act="open-daily-tasks" data-testid="vr-dock-daily-btn" title="Daily Task Treasure Boxes" aria-label="Daily Task Treasure Boxes">🧰<span class="pfs-dock-badge" data-daily-badge hidden></span></button>
@@ -6924,6 +6930,9 @@ function renderFullScreenPartyRoom() {
   }
 
   renderPartyChatFeedOnly(rm);
+
+  const leaveSeatBtn = $('#pfsLeaveSeatBtn', root);
+  if (leaveSeatBtn) leaveSeatBtn.hidden = mySeatKey == null;
 
   const spkBtn = $('#pfsSpkBtn', root);
   if (spkBtn) {
