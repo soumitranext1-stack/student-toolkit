@@ -120,81 +120,52 @@
   }
 
   /* ===== 1. Dedicated In-Room Audio Stage Bar ===== */
+  function isRoomMusicIconEnabled(rm) {
+    if (!rm) return true;
+    return rm.musicIconEnabled !== false;
+  }
+
   function renderRoomAudioStageBar(rm) {
     if (!rm) return '';
-    // In Video Mode (empty or playing video), the Video Card owns the single Add Song / Media controls.
-    // Only show the audio mini-bar in Video Mode if the user explicitly switched to Audio playback mode.
+    if (!isRoomMusicIconEnabled(rm)) return '';
     if (rm.mode === 'video' && rm.mediaPlayMode !== 'audio') return '';
 
     const queue = typeof getRoomPlaylist === 'function' ? getRoomPlaylist(rm) : (Array.isArray(rm.queue) ? rm.queue : []);
     const hasAudio = Boolean(rm.musicUrl || rm.musicTitle || queue.length);
     const playing = Boolean(rm.musicPlaying && (rm.musicUrl || queue.length));
-    const vol = Number.isFinite(Number(rm.volume)) ? Number(rm.volume) : 75;
+    const expanded = Boolean(rm._musicDrawerOpen);
+    const activeIdx = Number.isFinite(Number(rm.queueIndex)) ? Number(rm.queueIndex) : Number(rm.musicQueueIndex ?? 0);
+    const activeItem = (queue && queue[activeIdx]) || (queue && queue[0]) || null;
+    const title = rm.musicTitle || (activeItem && activeItem.title) || 'Room Audio Track';
+    const thumb = rm.musicThumb || (activeItem && (activeItem.thumbnail || activeItem.artworkUrl)) || '';
 
-    if (!hasAudio) {
+    if (!expanded) {
       return `
-        <div class="pfs-audio-bar empty" data-testid="vr-audio-stage-bar">
-          <div class="pfs-audio-left">
-            <span class="pfs-audio-disc" aria-hidden="true">♪</span>
-            <div class="pfs-audio-meta">
-              <b>Room Audio &amp; Music</b>
-              <small>Search Hindi, Bangla &amp; English songs or paste an audio link</small>
-            </div>
-          </div>
-          <div class="pfs-audio-acts">
-            <button type="button" class="btn sm ok" data-pfs-act="open-music" data-testid="vr-add-song-btn">+ Add song</button>
-          </div>
+        <div class="pfs-audio-corner-wrap" data-testid="vr-audio-stage-bar">
+          <button type="button" class="pfs-music-corner-btn ${playing ? 'playing' : ''} ${thumb ? 'has-art' : ''}" data-pfs-act="toggle-music-drawer" data-testid="vr-music-corner-btn" aria-label="Open Room Music Controls" title="${esc(hasAudio ? title : 'Add or play song')}">
+            <span class="pfs-music-spin-ring ${playing ? 'spin' : ''}" aria-hidden="true"></span>
+            <span class="pfs-music-core-ico ${playing ? 'spin' : ''}" aria-hidden="true">${thumb ? `<img src="${esc(thumb)}" alt="" loading="lazy">` : '♪'}</span>
+          </button>
         </div>
       `;
     }
 
-    const activeIdx = Number.isFinite(Number(rm.queueIndex)) ? Number(rm.queueIndex) : Number(rm.musicQueueIndex ?? 0);
-    const activeItem = (queue && queue[activeIdx]) || (queue && queue[0]) || null;
-    const title = rm.musicTitle || (activeItem && activeItem.title) || 'Room Audio Track';
-    const artist = rm.musicArtist || (activeItem && (activeItem.artist || activeItem.channel)) || 'Room Queue';
-    const thumb = rm.musicThumb || (activeItem && (activeItem.thumbnail || activeItem.artworkUrl)) || '';
-    const hasErr = Boolean(rm.musicError);
-    const prog = (typeof PartyAudioPlayer !== 'undefined' && typeof PartyAudioPlayer.getProgress === 'function')
-      ? PartyAudioPlayer.getProgress()
-      : { currentSec: 0, durationSec: 0 };
-    const fmtClock = (sec) => {
-      const s = Math.max(0, Math.floor(Number(sec) || 0));
-      return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-    };
-    const cat = typeof PMC === 'function' ? PMC() : null;
-    const fallbackDurLabel = rm.musicDuration || (activeItem && activeItem.duration) || '';
-    const metaDurSec = Number(rm.musicDurationSec || (activeItem && activeItem.durationSec) || 0)
-      || (cat && typeof cat.parseDurationLabelToSec === 'function' ? cat.parseDurationLabelToSec(fallbackDurLabel) : 0);
-    const effectiveDurSec = prog.durationSec > 0 ? prog.durationSec : metaDurSec;
-    const durMax = effectiveDurSec > 0 ? Math.max(1, Math.round(effectiveDurSec)) : 100;
-    const curVal = effectiveDurSec > 0 ? Math.min(durMax, Math.max(0, Math.round(prog.currentSec))) : 0;
-    const timeText = effectiveDurSec > 0
-      ? `${fmtClock(prog.currentSec)} / ${fmtClock(effectiveDurSec)}`
-      : `${fmtClock(prog.currentSec)} / ${fallbackDurLabel || '0:00'}`;
-    const statusTxt = hasErr
-      ? 'Stream unavailable · Tap ⏭ or + Song'
-      : `${artist} · ${playing ? 'Playing' : 'Paused'} · Vol ${vol}%`;
     return `
-      <div class="pfs-audio-bar active ${playing ? 'playing' : ''} ${hasErr ? 'has-err' : ''}" data-testid="vr-audio-stage-bar">
+      <div class="pfs-audio-bar pfs-audio-floating-panel active ${playing ? 'playing' : ''}" data-testid="vr-audio-stage-bar">
         <div class="pfs-audio-top">
           <div class="pfs-audio-left">
             <span class="pfs-audio-disc ${playing ? 'spin' : ''} ${thumb ? 'has-art' : ''}" aria-hidden="true">${thumb ? `<img class="pfs-audio-cover" src="${esc(thumb)}" alt="" loading="lazy">` : '♪'}</span>
             <div class="pfs-audio-meta">
-              <b data-testid="vr-audio-title">${esc(title)}</b>
-              <small>${esc(statusTxt)}</small>
+              <b data-testid="vr-audio-title">${esc(hasAudio ? title : 'Room Music')}</b>
+              <small>${esc(hasAudio ? (playing ? 'Playing live' : 'Paused') : 'Tap + Song to add')}</small>
             </div>
           </div>
           <div class="pfs-audio-acts">
-            <button type="button" class="pfs-aud-btn ${playing ? 'gold' : 'ok'}" data-pfs-act="audio-toggle" data-testid="vr-audio-toggle-btn" aria-label="${playing ? 'Pause music' : 'Play music'}">${playing ? '⏸' : '▶'}</button>
-            <button type="button" class="pfs-aud-btn" data-pfs-act="audio-next" data-testid="vr-audio-next-btn" aria-label="Next song" title="Next track">⏭</button>
-            <button type="button" class="pfs-aud-btn" data-pfs-act="open-volume" data-testid="vr-audio-vol-btn" aria-label="Room volume" title="Volume">🎚️</button>
-            <button type="button" class="pfs-aud-btn queue" data-pfs-act="open-audio-queue" data-testid="vr-audio-queue-btn" aria-label="Open audio playlist queue" title="Playlist queue">☰${queue.length ? `<span>${queue.length}</span>` : ''}</button>
+            ${hasAudio ? `<button type="button" class="pfs-aud-btn ${playing ? 'gold' : 'ok'}" data-pfs-act="audio-toggle" data-testid="vr-audio-toggle-btn" aria-label="${playing ? 'Pause' : 'Play'}">${playing ? '⏸' : '▶'}</button>` : ''}
+            ${hasAudio ? `<button type="button" class="pfs-aud-btn" data-pfs-act="audio-next" data-testid="vr-audio-next-btn" aria-label="Next song">⏭</button>` : ''}
             <button type="button" class="pfs-aud-btn add" data-pfs-act="open-music" data-testid="vr-add-song-btn" aria-label="Add song">+ Song</button>
+            <button type="button" class="pfs-aud-btn" data-pfs-act="toggle-music-drawer" data-testid="vr-music-dock-btn" aria-label="Minimize to corner icon">↙</button>
           </div>
-        </div>
-        <div class="pfs-audio-prog-row" data-testid="vr-audio-progress-row">
-          <input type="range" class="pfs-audio-scrub" data-audio-scrub data-testid="vr-audio-scrubber" min="0" max="${durMax}" value="${curVal}" step="1" aria-label="Song playback progress">
-          <span class="pfs-audio-time tabular-nums" data-audio-time data-testid="vr-audio-time">${esc(timeText)}</span>
         </div>
       </div>
     `;
@@ -368,6 +339,7 @@
             <button type="button" class="rmd-fn-item" data-rmd-fn="pk" data-testid="rmd-fn-pk"><span>⚔️</span><em>Create PvP</em></button>
             <button type="button" class="rmd-fn-item" data-rmd-fn="wtw" data-testid="rmd-fn-wtw"><span>🏆</span><em>Who's Winner</em></button>
             <button type="button" class="rmd-fn-item" data-rmd-fn="music" data-testid="rmd-fn-music"><span>♪</span><em>Add Song</em></button>
+            <button type="button" class="rmd-fn-item ${live.musicIconEnabled !== false ? 'on' : ''}" data-rmd-fn="music-icon" data-testid="rmd-fn-music-icon"><span>${live.musicIconEnabled !== false ? '🎵' : '🚫'}</span><em>Music Icon ${live.musicIconEnabled !== false ? 'ON' : 'OFF'}</em></button>
             <button type="button" class="rmd-fn-item" data-rmd-fn="perks" data-testid="rmd-fn-perks"><span>👑</span><em>Room Perks</em></button>
           </div>
         </div>
@@ -447,6 +419,16 @@
       } else if (fn === 'music') {
         m.close();
         if (typeof openPartyMusicModal === 'function') openPartyMusicModal(cur);
+      } else if (fn === 'music-icon') {
+        cur.musicIconEnabled = cur.musicIconEnabled === false;
+        cur._musicDrawerOpen = false;
+        fnBtn.classList.toggle('on', cur.musicIconEnabled !== false);
+        const icoEl = fnBtn.querySelector('span');
+        const lblEl = fnBtn.querySelector('em');
+        if (icoEl) icoEl.textContent = cur.musicIconEnabled !== false ? '🎵' : '🚫';
+        if (lblEl) lblEl.textContent = `Music Icon ${cur.musicIconEnabled !== false ? 'ON' : 'OFF'}`;
+        persistPartyRoom(cur);
+        toast(cur.musicIconEnabled !== false ? '🎵 Music icon ON' : '🚫 Music icon OFF');
       } else if (fn === 'perks') {
         m.close();
         if (typeof openPartyAdvancedPanel === 'function') openPartyAdvancedPanel(cur, 'perks');
