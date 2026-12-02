@@ -6505,7 +6505,7 @@ function renderSeatTile(rm, idx) {
       ? `pfs-user-framed ${ownerInfo.online ? 'online' : 'offline'}`
       : (ownerInfo.online ? 'pfs-frame-owner online' : 'pfs-frame-owner offline');
     const ownerWavesHtml = ownerSpeaking
-      ? `<span class="pfs-voice-waves" data-testid="vr-voice-wave-0" aria-hidden="true"><i class="pfs-web"></i><i class="pfs-vw w1"></i><i class="pfs-vw w2"></i></span>`
+      ? `<span class="pfs-voice-waves" data-testid="vr-voice-wave-0" aria-hidden="true"><i class="pfs-vw w1"></i><i class="pfs-vw w2"></i></span>`
       : '';
 
     return `<div class="pfs-seat-wrap compact is-owner-wrap">
@@ -6568,7 +6568,7 @@ function renderSeatTile(rm, idx) {
           ? 'pfs-frame-partner'
           : (micEligible ? 'pfs-frame-mic' : 'pfs-frame-listener'))));
   const wavesHtml = speaking
-    ? `<span class="pfs-voice-waves" data-testid="vr-voice-wave-${idx}" aria-hidden="true"><i class="pfs-web"></i><i class="pfs-vw w1"></i><i class="pfs-vw w2"></i></span>`
+    ? `<span class="pfs-voice-waves" data-testid="vr-voice-wave-${idx}" aria-hidden="true"><i class="pfs-vw w1"></i><i class="pfs-vw w2"></i></span>`
     : '';
 
   return `<div class="pfs-seat-wrap compact ${isOwnerSideSlot ? 'is-owner-side-wrap' : ''}">
@@ -6767,16 +6767,10 @@ function renderFullScreenPartyRoom() {
           <div class="pfs-chat-feed" id="pfsChatFeed" data-testid="vr-chat-feed"></div>
         </div>
         <div class="pfs-mic-bar state-listener" id="pfsMicStatusBar" data-testid="vr-mic-status-bar" data-mic-state="listener" role="status" aria-live="polite"></div>
-        <div class="pfs-quick-row" id="pfsQuickRow" data-testid="vr-quick-row">
-          <button type="button" class="pfs-quick-chip" data-pfs-act="open-volume" data-testid="vr-quick-volume-btn" title="Room volume" aria-label="Room volume"><span aria-hidden="true">🎚️</span> Volume</button>
-          <button type="button" class="pfs-quick-chip rx" data-react="❤️" data-testid="vr-quick-like-btn" title="Send a heart" aria-label="Send a heart reaction"><span aria-hidden="true">❤️</span> Like</button>
-          <button type="button" class="pfs-quick-chip leave" id="pfsLeaveSeatBtn" data-pfs-act="leave-seat" data-testid="vr-quick-leave-seat-btn" title="Leave mic seat" aria-label="Leave mic seat" hidden><span aria-hidden="true">🚪</span> Leave Seat</button>
-        </div>
         <div class="pfs-dock pfs-dock-v14" id="pfsDockSlot" data-testid="vr-bottom-dock">
           <button type="button" class="pfs-dock-ico ${partySpeakerOn ? 'on' : 'off'}" id="pfsSpkBtn" data-pfs-act="toggle-speaker" aria-label="Toggle Speaker">${partySpeakerOn ? '🔊' : '🔈'}</button>
           <button type="button" class="pfs-dock-ico ${canSpeak ? (mySeat.muted ? 'muted' : 'live') : 'listener'}" id="pfsMicBtn" data-pfs-act="toggle-mic" data-testid="vr-dock-mic-btn" title="Microphone" aria-label="Toggle Microphone">${!canSpeak ? '👂' : (mySeat.muted ? '🔇' : '🎙️')}</button>
           <input id="pfsChatIn" maxlength="160" placeholder="Message..." aria-label="Room chat message" autocomplete="off">
-          <button type="button" class="pfs-dock-send" data-pfs-act="send-chat" data-testid="vr-dock-send-btn" title="Send message" aria-label="Send message">➤</button>
           <button type="button" class="pfs-dock-ico emoji" data-pfs-act="toggle-emoji-dock" data-testid="vr-dock-emoji-btn" title="Emoji Reactions" aria-label="Toggle Emoji Reactions">😊</button>
           <button type="button" class="pfs-dock-ico gift" data-pfs-act="open-gift" data-testid="vr-dock-gift-btn" title="Send Gift" aria-label="Send Gift">🎁</button>
           <button type="button" class="pfs-dock-ico box" data-pfs-act="open-daily-tasks" data-testid="vr-dock-daily-btn" title="Daily Task Treasure Boxes" aria-label="Daily Task Treasure Boxes">🧰<span class="pfs-dock-badge" data-daily-badge hidden></span></button>
@@ -6930,9 +6924,6 @@ function renderFullScreenPartyRoom() {
   }
 
   renderPartyChatFeedOnly(rm);
-
-  const leaveSeatBtn = $('#pfsLeaveSeatBtn', root);
-  if (leaveSeatBtn) leaveSeatBtn.hidden = mySeatKey == null;
 
   const spkBtn = $('#pfsSpkBtn', root);
   if (spkBtn) {
@@ -9463,6 +9454,20 @@ function bindPartyRootDelegation(root) {
   if (!root || root.dataset.pfsBound === '1') return;
   root.dataset.pfsBound = '1';
 
+  function toggleEmojiDock(forceState) {
+    const dock = root.querySelector('#pfsReactDock');
+    if (!dock) return;
+    const isCurrentlyOpen = dock.classList.contains('open') || dock.dataset.open === '1';
+    const nextOpen = typeof forceState === 'boolean' ? forceState : !isCurrentlyOpen;
+    dock.classList.toggle('open', nextOpen);
+    dock.dataset.open = nextOpen ? '1' : '0';
+    dock.hidden = !nextOpen;
+    dock.style.display = nextOpen ? 'flex' : 'none';
+    if (nextOpen) {
+      try { dock.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch {}
+    }
+  }
+
   root.addEventListener('keydown', e => {
     if (e.key === 'Enter' && e.target && e.target.id === 'pfsChatIn') {
       e.preventDefault();
@@ -9482,6 +9487,7 @@ function bindPartyRootDelegation(root) {
     const reactBtn = e.target.closest('[data-react]');
     if (reactBtn && reactBtn.dataset.react) {
       sendPartyReaction(rm, reactBtn.dataset.react);
+      toggleEmojiDock(false);
       return;
     }
 
@@ -9579,17 +9585,7 @@ function bindPartyRootDelegation(root) {
     } else if (act === 'open-volume') {
       if (extras) extras.openRoomVolumeModal(rm);
     } else if (act === 'toggle-emoji-dock') {
-      const dock = $('#pfsReactDock', root);
-      if (dock) {
-        const nextHidden = !dock.hidden;
-        dock.hidden = nextHidden;
-        if (!nextHidden) {
-          dock.style.display = 'flex';
-          dock.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-        } else {
-          dock.style.display = 'none';
-        }
-      }
+      toggleEmojiDock();
     } else if (act === 'audio-toggle') {
       if (!assertRoomPerm(rm, 'control_playlist')) return;
       rm.musicPlaying = !rm.musicPlaying;
@@ -9625,82 +9621,6 @@ function bindPartyRootDelegation(root) {
       openPartyVideoModal(rm, { openPaste: true });
     } else if (act === 'open-playlist') {
       openPartyPlaylistDrawer(rm);
-    } else if (act === 'leave-seat') {
-      partyLeaveSeat(rm);
-    } else if (act === 'toggle-mic') {
-      const sKey = findUserSeatKeyInRoom(rm, uid);
-      if (sKey != null && isMicSeatIndex(Number(sKey), rm) && rm.seats[sKey]) {
-        const nextMuted = !rm.seats[sKey].muted;
-        if (!nextMuted) {
-          const ok = await PartyWebRtcMesh.enableMic(true, { hqAudio: Boolean(rm.hqAudio), fromToggle: true });
-          if (!ok) return;
-        } else {
-          PartyWebRtcMesh.setMicMuted(true);
-        }
-        rm.seats[sKey].muted = nextMuted;
-        rm.seats[sKey].speaking = !nextMuted;
-        persistPartyRoom(rm);
-      } else {
-        const openIdx = [1, 2, 3].find(k => !rm.seats[String(k)] && !(rm.lockedSeats || []).includes(k));
-        if (openIdx != null) {
-          partyTakeSeat(rm, openIdx);
-        } else {
-          toast('All mic seats (1-3) are full right now');
-        }
-      }
-    } else if (act === 'toggle-speaker') {
-      partySpeakerOn = !partySpeakerOn;
-      PartyWebRtcMesh.syncSpeaker(partySpeakerOn);
-      PartyAudioPlayer.syncSpeaker(partySpeakerOn);
-      PartyVideoSync.syncSpeaker(partySpeakerOn);
-      renderFullScreenPartyRoom();
-    } else if (act === 'retry-mic') {
-      await PartyWebRtcMesh.retryMic();
-    } else if (act === 'open-mic-device') {
-      const devices = await PartyWebRtcMesh.listAudioInputs();
-      const snap = PartyWebRtcMesh.getMicStatusSnapshot(rm);
-      const st = PartyWebRtcMesh.getAudioPipelineState();
-      const devListHtml = devices.length
-        ? devices.map(d => {
-            const isSel = st.selectedDeviceId === d.deviceId || (st.selectedDeviceId === 'default' && d.deviceId === 'default');
-            return `<button type="button" class="pfs-mic-dev-opt ${isSel ? 'active' : ''}" data-pick-mic-dev="${esc(d.deviceId)}">
-              <span>🎙️ ${esc(d.label)}</span>
-              ${isSel ? '<b class="pfs-mic-dev-tag">Active</b>' : ''}
-            </button>`;
-          }).join('')
-        : `<div class="pfs-mic-dev-empty">Default system microphone will be used once permission is granted.</div>`;
-      const dm = modal('🎙️ Microphone & Voice Audio', `
-        <div class="pfs-mic-modal" data-testid="vr-mic-device-modal">
-          <div class="pfs-mic-modal-stat state-${esc(snap.state)}">
-            <div>
-              <b>Status: ${esc(snap.label)}</b>
-              <small>${esc(snap.subLabel || 'Voice processing active')}</small>
-            </div>
-            ${snap.showRetry ? '<button type="button" class="btn sm gold" id="micModalRetryBtn">Retry Mic</button>' : ''}
-          </div>
-          <div class="pfs-mic-proc-grid">
-            <span class="pfs-mic-proc-chip">✓ Echo Cancel</span>
-            <span class="pfs-mic-proc-chip">✓ Noise Suppress</span>
-            <span class="pfs-mic-proc-chip">✓ Auto Gain</span>
-          </div>
-          <label class="pfs-mic-dev-hd">Audio Input Device</label>
-          <div class="pfs-mic-dev-list">${devListHtml}</div>
-        </div>
-      `);
-      const rBtn = $('#micModalRetryBtn', dm);
-      if (rBtn) {
-        rBtn.onclick = async () => {
-          dm.close();
-          await PartyWebRtcMesh.retryMic();
-        };
-      }
-      dm.querySelectorAll('[data-pick-mic-dev]').forEach(btn => {
-        btn.onclick = async () => {
-          const id = btn.dataset.pickMicDev;
-          dm.close();
-          await PartyWebRtcMesh.switchAudioInput(id);
-        };
-      });
     } else if (act === 'toggle-mic') {
       const key = findUserSeatKeyInRoom(rm, uid);
       if (key == null || !isMicSeatIndex(Number(key), rm)) {
@@ -9728,21 +9648,76 @@ function bindPartyRootDelegation(root) {
           rm.seats[key].muted = true;
           rm.seats[key].speaking = false;
         }
-        PartyWebRtcMesh.syncMicUiDom(rm);
         persistPartyRoom(rm);
+        PartyWebRtcMesh.syncMicUiDom(rm);
       } finally {
-        root.dataset.micToggleBusy = '0';
+        delete root.dataset.micToggleBusy;
       }
-    } else if (act === 'send-chat') {
-      const inp = $('#pfsChatIn', root);
-      const txt = (inp?.value || '').trim();
-      if (!txt) return;
-      inp.value = '';
-      sendPartyChatMessage(rm, txt);
+    } else if (act === 'toggle-speaker') {
+      partySpeakerOn = !partySpeakerOn;
+      PartyWebRtcMesh.syncSpeaker(partySpeakerOn);
+      PartyAudioPlayer.syncSpeaker(partySpeakerOn);
+      PartyVideoSync.syncSpeaker(partySpeakerOn);
+      renderFullScreenPartyRoom();
+    } else if (act === 'retry-mic') {
+      await PartyWebRtcMesh.retryMic();
+    } else if (act === 'open-mic-device') {
+      const devices = await PartyWebRtcMesh.listAudioInputs();
+      const snap = PartyWebRtcMesh.getMicStatusSnapshot(rm);
+      const st = PartyWebRtcMesh.getAudioPipelineState();
+      const devListHtml = devices.length
+        ? devices.map(d => {
+            const isSel = st.selectedDeviceId === d.deviceId || (st.selectedDeviceId === 'default' && d.deviceId === 'default');
+            return `<button type="button" class="pfs-mic-dev-opt ${isSel ? 'active' : ''}" data-pick-mic-dev="${esc(d.deviceId)}">
+              <span>🎙️ ${esc(d.label)}</span>
+              ${isSel ? '<b class="pfs-mic-dev-tag">Active</b>' : ''}
+            </button>`;
+          }).join('')
+        : `<div class="pfs-mic-dev-empty">Default system microphone will be used once permission is granted.</div>`;
+      const dm = modal('🎙️ Microphone & Voice Audio', `
+        <div class="pfs-mic-modal" data-testid="vr-mic-device-modal">
+          <div class="pfs-mic-status-card">
+            <span class="pfs-mic-dot" aria-hidden="true"></span>
+            <div>
+              <b>${esc(snap.label)}</b>
+              <small>${esc(snap.subLabel || 'Voice clarity & automatic recovery active')}</small>
+            </div>
+          </div>
+          <div class="pfs-mic-dev-list">${devListHtml}</div>
+          <div class="pfs-mic-modal-acts">
+            <button type="button" class="btn ok sm" data-mic-mod-act="retry">↻ Test / Reconnect Mic</button>
+            <button type="button" class="btn ghost sm" data-mic-mod-act="speaker">${partySpeakerOn ? '🔊 Speaker On' : '🔈 Speaker Muted'}</button>
+          </div>
+        </div>
+      `);
+      dm.addEventListener('click', async ev => {
+        const pickBtn = ev.target.closest('[data-pick-mic-dev]');
+        if (pickBtn) {
+          const devId = pickBtn.dataset.pickMicDev;
+          dm.close();
+          await PartyWebRtcMesh.switchAudioInput(devId);
+          return;
+        }
+        const modActBtn = ev.target.closest('[data-mic-mod-act]');
+        if (modActBtn) {
+          const mAct = modActBtn.dataset.micModAct;
+          dm.close();
+          if (mAct === 'retry') {
+            await PartyWebRtcMesh.retryMic();
+          } else if (mAct === 'speaker') {
+            partySpeakerOn = !partySpeakerOn;
+            PartyWebRtcMesh.syncSpeaker(partySpeakerOn);
+            PartyAudioPlayer.syncSpeaker(partySpeakerOn);
+            PartyVideoSync.syncSpeaker(partySpeakerOn);
+            renderFullScreenPartyRoom();
+          }
+        }
+      });
     } else if (act === 'open-gift') {
       if (typeof openGiftSendModal === 'function') {
-        const other = Object.values(rm.seats || {}).find(x => x && x.uid !== uid);
-        openGiftSendModal(other ? other.uid : null, { allowPickPlayer: true, inPartyRoom: rm.id });
+        openGiftSendModal(null, { inPartyRoom: rm.id });
+      } else if (extras && typeof extras.openPartyGiftModal === 'function') {
+        extras.openPartyGiftModal(rm);
       }
     }
   });
@@ -9751,12 +9726,12 @@ function bindPartyRootDelegation(root) {
     const scrub = e.target.closest('[data-audio-scrub]');
     if (!scrub) return;
     PartyAudioPlayer.setScrubbing(true);
-    const timeEl = root.querySelector('[data-audio-time]');
-    if (timeEl) {
+    const tEl = root.querySelector('[data-audio-time]');
+    if (tEl) {
       const cur = Math.max(0, Math.floor(Number(scrub.value) || 0));
-      const parts = String(timeEl.textContent || '').split('/');
+      const parts = String(tEl.textContent || '').split('/');
       const rhs = (parts[1] || '0:00').trim();
-      timeEl.textContent = `${Math.floor(cur / 60)}:${String(cur % 60).padStart(2, '0')} / ${rhs}`;
+      tEl.textContent = `${Math.floor(cur / 60)}:${String(cur % 60).padStart(2, '0')} / ${rhs}`;
     }
   });
 
@@ -9765,19 +9740,6 @@ function bindPartyRootDelegation(root) {
     if (!scrub) return;
     PartyAudioPlayer.setScrubbing(false);
     PartyAudioPlayer.seekTo(Number(scrub.value) || 0);
-  });
-
-  root.addEventListener('keydown', e => {
-    if (e.key !== 'Enter') return;
-    const inp = e.target.closest('#pfsChatIn');
-    if (!inp) return;
-    e.preventDefault();
-    const rm = partyRooms.find(r => r.id === activePartyRoomId);
-    if (!rm) return;
-    const txt = (inp.value || '').trim();
-    if (!txt) return;
-    inp.value = '';
-    sendPartyChatMessage(rm, txt);
   });
 }
 
