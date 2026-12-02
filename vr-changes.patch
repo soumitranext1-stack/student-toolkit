@@ -1,0 +1,165 @@
+diff --git a/index.html b/index.html
+index 1d0b407..be02bfa 100644
+--- a/index.html
++++ b/index.html
+@@ -21,7 +21,7 @@
+ <link rel="preconnect" href="https://fonts.googleapis.com">
+ <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+ <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
+-<link rel="stylesheet" href="style.css?v=69">
++<link rel="stylesheet" href="style.css?v=70">
+ <link rel="stylesheet" href="fx-pack.css?v=59">
+ <link rel="stylesheet" href="launcher-show.css?v=59">
+ <link rel="stylesheet" href="story.css?v=34">
+@@ -282,7 +282,7 @@
+ <script src="social.js?v=65"></script>
+ <script src="couple-home.js?v=65"></script>
+ <script src="bff-tab.js?v=62"></script>
+-<script src="party.js?v=69"></script>
++<script src="party.js?v=70"></script>
+ <script src="party-mode-stages.js?v=68"></script>
+ <script src="party-room-extras.js?v=68"></script>
+ <script src="launcher-ui.js?v=34"></script>
+diff --git a/party.js b/party.js
+index 9008f7c..de3e1c2 100644
+--- a/party.js
++++ b/party.js
+@@ -6505,7 +6505,7 @@ function renderSeatTile(rm, idx) {
+       ? `pfs-user-framed ${ownerInfo.online ? 'online' : 'offline'}`
+       : (ownerInfo.online ? 'pfs-frame-owner online' : 'pfs-frame-owner offline');
+     const ownerWavesHtml = ownerSpeaking
+-      ? `<span class="pfs-voice-waves" data-testid="vr-voice-wave-0" aria-hidden="true"><i class="pfs-vw w1"></i><i class="pfs-vw w2"></i></span>`
++      ? `<span class="pfs-voice-waves" data-testid="vr-voice-wave-0" aria-hidden="true"><i class="pfs-web"></i><i class="pfs-vw w1"></i><i class="pfs-vw w2"></i></span>`
+       : '';
+ 
+     return `<div class="pfs-seat-wrap compact is-owner-wrap">
+@@ -6568,7 +6568,7 @@ function renderSeatTile(rm, idx) {
+           ? 'pfs-frame-partner'
+           : (micEligible ? 'pfs-frame-mic' : 'pfs-frame-listener'))));
+   const wavesHtml = speaking
+-    ? `<span class="pfs-voice-waves" data-testid="vr-voice-wave-${idx}" aria-hidden="true"><i class="pfs-vw w1"></i><i class="pfs-vw w2"></i></span>`
++    ? `<span class="pfs-voice-waves" data-testid="vr-voice-wave-${idx}" aria-hidden="true"><i class="pfs-web"></i><i class="pfs-vw w1"></i><i class="pfs-vw w2"></i></span>`
+     : '';
+ 
+   return `<div class="pfs-seat-wrap compact ${isOwnerSideSlot ? 'is-owner-side-wrap' : ''}">
+@@ -6767,10 +6767,16 @@ function renderFullScreenPartyRoom() {
+           <div class="pfs-chat-feed" id="pfsChatFeed" data-testid="vr-chat-feed"></div>
+         </div>
+         <div class="pfs-mic-bar state-listener" id="pfsMicStatusBar" data-testid="vr-mic-status-bar" data-mic-state="listener" role="status" aria-live="polite"></div>
++        <div class="pfs-quick-row" id="pfsQuickRow" data-testid="vr-quick-row">
++          <button type="button" class="pfs-quick-chip" data-pfs-act="open-volume" data-testid="vr-quick-volume-btn" title="Room volume" aria-label="Room volume"><span aria-hidden="true">🎚️</span> Volume</button>
++          <button type="button" class="pfs-quick-chip rx" data-react="❤️" data-testid="vr-quick-like-btn" title="Send a heart" aria-label="Send a heart reaction"><span aria-hidden="true">❤️</span> Like</button>
++          <button type="button" class="pfs-quick-chip leave" id="pfsLeaveSeatBtn" data-pfs-act="leave-seat" data-testid="vr-quick-leave-seat-btn" title="Leave mic seat" aria-label="Leave mic seat" hidden><span aria-hidden="true">🚪</span> Leave Seat</button>
++        </div>
+         <div class="pfs-dock pfs-dock-v14" id="pfsDockSlot" data-testid="vr-bottom-dock">
+           <button type="button" class="pfs-dock-ico ${partySpeakerOn ? 'on' : 'off'}" id="pfsSpkBtn" data-pfs-act="toggle-speaker" aria-label="Toggle Speaker">${partySpeakerOn ? '🔊' : '🔈'}</button>
+           <button type="button" class="pfs-dock-ico ${canSpeak ? (mySeat.muted ? 'muted' : 'live') : 'listener'}" id="pfsMicBtn" data-pfs-act="toggle-mic" data-testid="vr-dock-mic-btn" title="Microphone" aria-label="Toggle Microphone">${!canSpeak ? '👂' : (mySeat.muted ? '🔇' : '🎙️')}</button>
+           <input id="pfsChatIn" maxlength="160" placeholder="Message..." aria-label="Room chat message" autocomplete="off">
++          <button type="button" class="pfs-dock-send" data-pfs-act="send-chat" data-testid="vr-dock-send-btn" title="Send message" aria-label="Send message">➤</button>
+           <button type="button" class="pfs-dock-ico emoji" data-pfs-act="toggle-emoji-dock" data-testid="vr-dock-emoji-btn" title="Emoji Reactions" aria-label="Toggle Emoji Reactions">😊</button>
+           <button type="button" class="pfs-dock-ico gift" data-pfs-act="open-gift" data-testid="vr-dock-gift-btn" title="Send Gift" aria-label="Send Gift">🎁</button>
+           <button type="button" class="pfs-dock-ico box" data-pfs-act="open-daily-tasks" data-testid="vr-dock-daily-btn" title="Daily Task Treasure Boxes" aria-label="Daily Task Treasure Boxes">🧰<span class="pfs-dock-badge" data-daily-badge hidden></span></button>
+@@ -6925,6 +6931,9 @@ function renderFullScreenPartyRoom() {
+ 
+   renderPartyChatFeedOnly(rm);
+ 
++  const leaveSeatBtn = $('#pfsLeaveSeatBtn', root);
++  if (leaveSeatBtn) leaveSeatBtn.hidden = mySeatKey == null;
++
+   const spkBtn = $('#pfsSpkBtn', root);
+   if (spkBtn) {
+     spkBtn.className = `pfs-dock-ico ${partySpeakerOn ? 'on' : 'off'}`;
+diff --git a/style.css b/style.css
+index 07fc112..77eb4be 100644
+--- a/style.css
++++ b/style.css
+@@ -25782,3 +25782,76 @@ body.st-viewer-lock{overflow:hidden !important}
+   from{opacity:.25;transform:scale(.7)}
+   to{opacity:1;transform:scale(1.3)}
+ }
++
++/* ============================================================
++   VR Room additions: quick action row + speaking "web" glow
++   ============================================================ */
++
++/* Quick action chips (Volume / Like / Leave Seat) above the bottom dock */
++#partyFsRoot .pfs-quick-row {
++  display: flex;
++  align-items: center;
++  justify-content: center;
++  flex-wrap: wrap;
++  gap: 8px;
++  padding: 4px 10px 2px;
++  position: relative;
++  z-index: 2;
++}
++#partyFsRoot .pfs-quick-chip {
++  display: inline-flex;
++  align-items: center;
++  gap: 5px;
++  height: 28px;
++  padding: 0 12px;
++  border-radius: 999px;
++  border: 1px solid rgba(255, 255, 255, .18);
++  background: rgba(15, 23, 42, .62);
++  color: #e2e8f0;
++  font-size: 12px;
++  font-weight: 700;
++  cursor: pointer;
++  -webkit-backdrop-filter: blur(8px);
++  backdrop-filter: blur(8px);
++  transition: transform .12s ease, background .2s ease;
++}
++#partyFsRoot .pfs-quick-chip:hover { background: rgba(51, 65, 85, .78); }
++#partyFsRoot .pfs-quick-chip:active { transform: scale(.93); }
++#partyFsRoot .pfs-quick-chip:focus-visible { outline: 2px solid #38bdf8; outline-offset: 2px; }
++#partyFsRoot .pfs-quick-chip.rx { border-color: rgba(251, 113, 133, .55); }
++#partyFsRoot .pfs-quick-chip.leave { border-color: rgba(248, 113, 113, .55); color: #fecaca; }
++#partyFsRoot .pfs-quick-chip[hidden] { display: none !important; }
++
++/* Speaking "web": a light spider-web ring around the frame of whoever is talking.
++   Only visible while real voice is detected (.is-voice-active). transform/opacity only. */
++#partyFsRoot .pfs-web {
++  --web-c: 125, 255, 235;
++  position: absolute;
++  inset: -4px;
++  border-radius: 50%;
++  pointer-events: none;
++  opacity: 0;
++  background:
++    repeating-conic-gradient(from 0deg, rgba(var(--web-c), .55) 0 1.1deg, transparent 1.1deg 30deg),
++    repeating-radial-gradient(circle at 50% 50%, transparent 0 6px, rgba(var(--web-c), .34) 6px 7px),
++    radial-gradient(circle, transparent 62%, rgba(var(--web-c), .22) 82%, transparent 100%);
++  -webkit-mask: radial-gradient(circle, transparent 64%, #000 68%, #000 97%, transparent 100%);
++  mask: radial-gradient(circle, transparent 64%, #000 68%, #000 97%, transparent 100%);
++  will-change: transform, opacity;
++}
++#partyFsRoot .pfs-seat.is-owner-slot .pfs-web { --web-c: 251, 191, 36; }
++#partyFsRoot[data-room-theme="light"] .pfs-web { --web-c: 13, 148, 136; }
++#partyFsRoot .pfs-seat.is-voice-active .pfs-web {
++  animation: pfsWebSpin 10s linear infinite, pfsWebBreath 1.5s ease-in-out infinite;
++}
++@keyframes pfsWebSpin {
++  from { transform: rotate(0deg) scale(1); }
++  to   { transform: rotate(360deg) scale(1); }
++}
++@keyframes pfsWebBreath {
++  0%, 100% { opacity: .45; }
++  50%      { opacity: .95; }
++}
++@media (prefers-reduced-motion: reduce) {
++  #partyFsRoot .pfs-seat.is-voice-active .pfs-web { animation: none; opacity: .7; }
++}
+diff --git a/sw.js b/sw.js
+index d66a57d..595763b 100644
+--- a/sw.js
++++ b/sw.js
+@@ -4,7 +4,7 @@
+  */
+ 'use strict';
+ 
+-const CACHE_NAME = 'study-game-v70';
++const CACHE_NAME = 'study-game-v71';
+ const CORE_SHELL = [
+   './',
+   './index.html',
