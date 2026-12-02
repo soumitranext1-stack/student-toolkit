@@ -655,21 +655,15 @@ const PARTY_MUSIC_TRACKS = (window.PartyMediaCatalog && Array.isArray(window.Par
 
 /* ===== Cartoon character reactions (replace plain emoji) =====
    Tokens are stored in the normal reaction "emoji" field, so no database change is needed. */
-const PARTY_RX_SHOW_MS = 4500;
-const PARTY_CHARACTER_SVGS = {
-  cx_laugh: '<svg class="cx cx-laugh" viewBox="0 0 48 48" aria-hidden="true"><g class="cx-body"><circle cx="24" cy="24" r="17" fill="#FDE047" stroke="#CA8A04" stroke-width="2"/><path d="M14 21q4-6 8 0M26 21q4-6 8 0" fill="none" stroke="#7C2D12" stroke-width="2.4" stroke-linecap="round"/><path d="M13 28q11 15 22 0z" fill="#7C2D12"/><path d="M18 33q6 4 12 0" fill="#F87171"/></g><path class="cx-tear t1" d="M9 25q-3 5 0 7q3-2 0-7z" fill="#38BDF8"/><path class="cx-tear t2" d="M39 25q3 5 0 7q-3-2 0-7z" fill="#38BDF8"/></svg>',
-  cx_cry: '<svg class="cx cx-cry" viewBox="0 0 48 48" aria-hidden="true"><g class="cx-body"><circle cx="24" cy="24" r="17" fill="#FDE047" stroke="#CA8A04" stroke-width="2"/><path d="M13 17l8 3M35 17l-8 3" stroke="#7C2D12" stroke-width="2.2" stroke-linecap="round"/><circle cx="18" cy="23" r="2.6" fill="#1F2937"/><circle cx="30" cy="23" r="2.6" fill="#1F2937"/><path d="M17 35q7-8 14 0" fill="none" stroke="#7C2D12" stroke-width="2.4" stroke-linecap="round"/></g><path class="cx-tear t1" d="M18 26q-3 6 0 8q3-2 0-8z" fill="#38BDF8"/><path class="cx-tear t2" d="M30 26q-3 6 0 8q3-2 0-8z" fill="#38BDF8"/></svg>',
-  cx_dance: '<svg class="cx cx-dance" viewBox="0 0 48 48" aria-hidden="true"><g class="cx-body"><circle cx="24" cy="11" r="7.5" fill="#FDE047" stroke="#CA8A04" stroke-width="1.6"/><circle cx="21.5" cy="10.5" r="1.1" fill="#1F2937"/><circle cx="26.5" cy="10.5" r="1.1" fill="#1F2937"/><path d="M21 13.5q3 3 6 0" fill="none" stroke="#7C2D12" stroke-width="1.5" stroke-linecap="round"/><path d="M24 19v13" stroke="#8B5CF6" stroke-width="5" stroke-linecap="round"/><g class="cx-arm l"><path d="M24 22l-9 7" stroke="#8B5CF6" stroke-width="3.6" stroke-linecap="round"/></g><g class="cx-arm r"><path d="M24 22l9-7" stroke="#8B5CF6" stroke-width="3.6" stroke-linecap="round"/></g><g class="cx-leg l"><path d="M24 32l-6 11" stroke="#5B21B6" stroke-width="3.8" stroke-linecap="round"/></g><g class="cx-leg r"><path d="M24 32l6 11" stroke="#5B21B6" stroke-width="3.8" stroke-linecap="round"/></g></g><text class="cx-note" x="35" y="14" font-size="11" fill="#F472B6">♪</text></svg>',
-  cx_love: '<svg class="cx cx-love" viewBox="0 0 48 48" aria-hidden="true"><g class="cx-body"><circle cx="24" cy="25" r="17" fill="#FDE047" stroke="#CA8A04" stroke-width="2"/><path d="M0 3L-5-2A3 3 0 0 1 0-4A3 3 0 0 1 5-2Z" transform="translate(17.5 22) scale(.95)" fill="#EF4444"/><path d="M0 3L-5-2A3 3 0 0 1 0-4A3 3 0 0 1 5-2Z" transform="translate(30.5 22) scale(.95)" fill="#EF4444"/><circle cx="12" cy="30" r="2.6" fill="#FB7185" opacity=".6"/><circle cx="36" cy="30" r="2.6" fill="#FB7185" opacity=".6"/><path d="M18 31q6 6 12 0" fill="none" stroke="#7C2D12" stroke-width="2.4" stroke-linecap="round"/></g><path class="cx-fh h1" d="M0 3L-5-2A3 3 0 0 1 0-4A3 3 0 0 1 5-2Z" transform="translate(38 10) scale(.8)" fill="#F43F5E"/><path class="cx-fh h2" d="M0 3L-5-2A3 3 0 0 1 0-4A3 3 0 0 1 5-2Z" transform="translate(10 12) scale(.6)" fill="#FB7185"/></svg>',
-  cx_cool: '<svg class="cx cx-cool" viewBox="0 0 48 48" aria-hidden="true"><g class="cx-body"><circle cx="24" cy="24" r="17" fill="#FDE047" stroke="#CA8A04" stroke-width="2"/><rect x="10" y="17" width="12" height="8" rx="3" fill="#111827"/><rect x="26" y="17" width="12" height="8" rx="3" fill="#111827"/><path d="M22 20h4" stroke="#111827" stroke-width="2"/><path class="cx-glint" d="M13 19l3 0" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/><path d="M16 32q8 6 16 0" fill="none" stroke="#7C2D12" stroke-width="2.4" stroke-linecap="round"/></g></svg>',
-  cx_wow: '<svg class="cx cx-wow" viewBox="0 0 48 48" aria-hidden="true"><g class="cx-body"><circle cx="24" cy="24" r="17" fill="#FDE047" stroke="#CA8A04" stroke-width="2"/><circle cx="17.5" cy="20" r="5" fill="#fff" stroke="#7C2D12" stroke-width="1.4"/><circle cx="30.5" cy="20" r="5" fill="#fff" stroke="#7C2D12" stroke-width="1.4"/><circle cx="17.5" cy="20" r="2" fill="#111827"/><circle cx="30.5" cy="20" r="2" fill="#111827"/><ellipse cx="24" cy="33" rx="4" ry="5" fill="#7C2D12"/><path d="M11 12q3-4 7-3M37 12q-3-4-7-3" fill="none" stroke="#7C2D12" stroke-width="2" stroke-linecap="round"/></g></svg>'
-};
-const PARTY_REACTIONS = ['cx_laugh', 'cx_cry', 'cx_dance', 'cx_love', 'cx_cool', 'cx_wow'];
-const PARTY_REACTION_LABELS = { cx_laugh: 'Laugh', cx_cry: 'Cry', cx_dance: 'Dance', cx_love: 'Love', cx_cool: 'Cool', cx_wow: 'Wow' };
+const PARTY_RX_SHOW_MS = 4000;
+const PARTY_REACTION_ART = (typeof window !== 'undefined' && window.PartyReactionArt) ? window.PartyReactionArt : null;
+const PARTY_REACTIONS = PARTY_REACTION_ART ? PARTY_REACTION_ART.IDS.slice() : ['🔥', '❤️', '😂', '👏', '🎉', '💎', '👑', '😮'];
+const PARTY_REACTION_LABELS = PARTY_REACTION_ART ? PARTY_REACTION_ART.LABELS : {};
 
 function reactionGlyphHtml(token) {
   const t = String(token || '');
-  if (PARTY_CHARACTER_SVGS[t]) return PARTY_CHARACTER_SVGS[t];
+  const art = PARTY_REACTION_ART && PARTY_REACTION_ART.svg(t);
+  if (art) return art;
   return esc(t);
 }
 
@@ -5520,8 +5514,8 @@ function sendPartyReaction(rm, emoji) {
     type: 'reaction',
     uid,
     name: me.name || 'Player',
-    emoji: String(emoji).slice(0, 8),
-    text: String(emoji).slice(0, 8),
+    emoji: String(emoji).slice(0, 16),
+    text: String(emoji).slice(0, 16),
     seatIdx: seatKey != null ? Number(seatKey) : null,
     ts: now
   };
@@ -6816,9 +6810,6 @@ function renderFullScreenPartyRoom() {
           <div class="pfs-pk-slot" id="pfsPkSlot"></div>
           <div class="pfs-stage" id="pfsStageSlot"></div>
           <div class="pfs-rules-slot" id="pfsRulesSlot"></div>
-          <div class="pfs-react-dock" id="pfsReactDock" data-testid="vr-react-dock" hidden>
-            ${PARTY_REACTIONS.map(em => `<button type="button" class="pfs-react-btn cx-btn" data-react="${em}" aria-label="React ${PARTY_REACTION_LABELS[em] || em}" title="${PARTY_REACTION_LABELS[em] || em}">${reactionGlyphHtml(em)}</button>`).join('')}
-          </div>
           <div class="pfs-chat-feed" id="pfsChatFeed" data-testid="vr-chat-feed"></div>
         </div>
         <div class="pfs-mic-bar state-listener" id="pfsMicStatusBar" data-testid="vr-mic-status-bar" data-mic-state="listener" role="status" aria-live="polite"></div>
@@ -6831,6 +6822,9 @@ function renderFullScreenPartyRoom() {
           <button type="button" class="pfs-dock-ico gift" data-pfs-act="open-gift" data-testid="vr-dock-gift-btn" title="Send Gift" aria-label="Send Gift">🎁</button>
           <button type="button" class="pfs-dock-ico box" data-pfs-act="open-daily-tasks" data-testid="vr-dock-daily-btn" title="Daily Task Treasure Boxes" aria-label="Daily Task Treasure Boxes">🧰<span class="pfs-dock-badge" data-daily-badge hidden></span></button>
           <button type="button" class="pfs-dock-ico more" data-pfs-act="open-room-menu" data-testid="vr-dock-more-btn" title="Room Mode &amp; Function Menu" aria-label="More Room Controls">⋯</button>
+        </div>
+        <div class="pfs-react-dock rx-sheet" id="pfsReactDock" data-testid="vr-react-dock" hidden>
+          ${PARTY_REACTIONS.map(em => `<button type="button" class="pfs-react-btn cx-btn" data-react="${em}" aria-label="React ${esc(PARTY_REACTION_LABELS[em] || em)}"><span class="rx-ico">${reactionGlyphHtml(em)}</span><span class="rx-lbl">${esc(PARTY_REACTION_LABELS[em] || '')}</span></button>`).join('')}
         </div>
       </div>
     `;
@@ -9513,6 +9507,10 @@ function bindPartyRootDelegation(root) {
     const rm = partyRooms.find(r => r.id === activePartyRoomId);
     if (!rm) return;
 
+    if (!e.target.closest('#pfsReactDock') && !e.target.closest('[data-pfs-act="toggle-emoji-dock"]')) {
+      const rdOpen = $('#pfsReactDock', root);
+      if (rdOpen && !rdOpen.hidden) rdOpen.hidden = true;
+    }
     const reactBtn = e.target.closest('[data-react]');
     if (reactBtn && reactBtn.dataset.react) {
       sendPartyReaction(rm, reactBtn.dataset.react);
