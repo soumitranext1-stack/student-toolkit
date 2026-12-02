@@ -120,81 +120,52 @@
   }
 
   /* ===== 1. Dedicated In-Room Audio Stage Bar ===== */
+  function isRoomMusicIconEnabled(rm) {
+    if (!rm) return true;
+    return rm.musicIconEnabled !== false;
+  }
+
   function renderRoomAudioStageBar(rm) {
     if (!rm) return '';
-    // In Video Mode (empty or playing video), the Video Card owns the single Add Song / Media controls.
-    // Only show the audio mini-bar in Video Mode if the user explicitly switched to Audio playback mode.
+    if (!isRoomMusicIconEnabled(rm)) return '';
     if (rm.mode === 'video' && rm.mediaPlayMode !== 'audio') return '';
 
     const queue = typeof getRoomPlaylist === 'function' ? getRoomPlaylist(rm) : (Array.isArray(rm.queue) ? rm.queue : []);
     const hasAudio = Boolean(rm.musicUrl || rm.musicTitle || queue.length);
     const playing = Boolean(rm.musicPlaying && (rm.musicUrl || queue.length));
-    const vol = Number.isFinite(Number(rm.volume)) ? Number(rm.volume) : 75;
+    const expanded = Boolean(rm._musicDrawerOpen);
+    const activeIdx = Number.isFinite(Number(rm.queueIndex)) ? Number(rm.queueIndex) : Number(rm.musicQueueIndex ?? 0);
+    const activeItem = (queue && queue[activeIdx]) || (queue && queue[0]) || null;
+    const title = rm.musicTitle || (activeItem && activeItem.title) || 'Room Audio Track';
+    const thumb = rm.musicThumb || (activeItem && (activeItem.thumbnail || activeItem.artworkUrl)) || '';
 
-    if (!hasAudio) {
+    if (!expanded) {
       return `
-        <div class="pfs-audio-bar empty" data-testid="vr-audio-stage-bar">
-          <div class="pfs-audio-left">
-            <span class="pfs-audio-disc" aria-hidden="true">♪</span>
-            <div class="pfs-audio-meta">
-              <b>Room Audio &amp; Music</b>
-              <small>Search Hindi, Bangla &amp; English songs or paste an audio link</small>
-            </div>
-          </div>
-          <div class="pfs-audio-acts">
-            <button type="button" class="btn sm ok" data-pfs-act="open-music" data-testid="vr-add-song-btn">+ Add song</button>
-          </div>
+        <div class="pfs-audio-corner-wrap" data-testid="vr-audio-stage-bar">
+          <button type="button" class="pfs-music-corner-btn ${playing ? 'playing' : ''} ${thumb ? 'has-art' : ''}" data-pfs-act="toggle-music-drawer" data-testid="vr-music-corner-btn" aria-label="Open Room Music Controls" title="${esc(hasAudio ? title : 'Add or play song')}">
+            <span class="pfs-music-spin-ring ${playing ? 'spin' : ''}" aria-hidden="true"></span>
+            <span class="pfs-music-core-ico ${playing ? 'spin' : ''}" aria-hidden="true">${thumb ? `<img src="${esc(thumb)}" alt="" loading="lazy">` : '♪'}</span>
+          </button>
         </div>
       `;
     }
 
-    const activeIdx = Number.isFinite(Number(rm.queueIndex)) ? Number(rm.queueIndex) : Number(rm.musicQueueIndex ?? 0);
-    const activeItem = (queue && queue[activeIdx]) || (queue && queue[0]) || null;
-    const title = rm.musicTitle || (activeItem && activeItem.title) || 'Room Audio Track';
-    const artist = rm.musicArtist || (activeItem && (activeItem.artist || activeItem.channel)) || 'Room Queue';
-    const thumb = rm.musicThumb || (activeItem && (activeItem.thumbnail || activeItem.artworkUrl)) || '';
-    const hasErr = Boolean(rm.musicError);
-    const prog = (typeof PartyAudioPlayer !== 'undefined' && typeof PartyAudioPlayer.getProgress === 'function')
-      ? PartyAudioPlayer.getProgress()
-      : { currentSec: 0, durationSec: 0 };
-    const fmtClock = (sec) => {
-      const s = Math.max(0, Math.floor(Number(sec) || 0));
-      return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-    };
-    const cat = typeof PMC === 'function' ? PMC() : null;
-    const fallbackDurLabel = rm.musicDuration || (activeItem && activeItem.duration) || '';
-    const metaDurSec = Number(rm.musicDurationSec || (activeItem && activeItem.durationSec) || 0)
-      || (cat && typeof cat.parseDurationLabelToSec === 'function' ? cat.parseDurationLabelToSec(fallbackDurLabel) : 0);
-    const effectiveDurSec = prog.durationSec > 0 ? prog.durationSec : metaDurSec;
-    const durMax = effectiveDurSec > 0 ? Math.max(1, Math.round(effectiveDurSec)) : 100;
-    const curVal = effectiveDurSec > 0 ? Math.min(durMax, Math.max(0, Math.round(prog.currentSec))) : 0;
-    const timeText = effectiveDurSec > 0
-      ? `${fmtClock(prog.currentSec)} / ${fmtClock(effectiveDurSec)}`
-      : `${fmtClock(prog.currentSec)} / ${fallbackDurLabel || '0:00'}`;
-    const statusTxt = hasErr
-      ? 'Stream unavailable · Tap ⏭ or + Song'
-      : `${artist} · ${playing ? 'Playing' : 'Paused'} · Vol ${vol}%`;
     return `
-      <div class="pfs-audio-bar active ${playing ? 'playing' : ''} ${hasErr ? 'has-err' : ''}" data-testid="vr-audio-stage-bar">
+      <div class="pfs-audio-bar pfs-audio-floating-panel active ${playing ? 'playing' : ''}" data-testid="vr-audio-stage-bar">
         <div class="pfs-audio-top">
           <div class="pfs-audio-left">
             <span class="pfs-audio-disc ${playing ? 'spin' : ''} ${thumb ? 'has-art' : ''}" aria-hidden="true">${thumb ? `<img class="pfs-audio-cover" src="${esc(thumb)}" alt="" loading="lazy">` : '♪'}</span>
             <div class="pfs-audio-meta">
-              <b data-testid="vr-audio-title">${esc(title)}</b>
-              <small>${esc(statusTxt)}</small>
+              <b data-testid="vr-audio-title">${esc(hasAudio ? title : 'Room Music')}</b>
+              <small>${esc(hasAudio ? (playing ? 'Playing live' : 'Paused') : 'Tap + Song to add')}</small>
             </div>
           </div>
           <div class="pfs-audio-acts">
-            <button type="button" class="pfs-aud-btn ${playing ? 'gold' : 'ok'}" data-pfs-act="audio-toggle" data-testid="vr-audio-toggle-btn" aria-label="${playing ? 'Pause music' : 'Play music'}">${playing ? '⏸' : '▶'}</button>
-            <button type="button" class="pfs-aud-btn" data-pfs-act="audio-next" data-testid="vr-audio-next-btn" aria-label="Next song" title="Next track">⏭</button>
-            <button type="button" class="pfs-aud-btn" data-pfs-act="open-volume" data-testid="vr-audio-vol-btn" aria-label="Room volume" title="Volume">🎚️</button>
-            <button type="button" class="pfs-aud-btn queue" data-pfs-act="open-audio-queue" data-testid="vr-audio-queue-btn" aria-label="Open audio playlist queue" title="Playlist queue">☰${queue.length ? `<span>${queue.length}</span>` : ''}</button>
+            ${hasAudio ? `<button type="button" class="pfs-aud-btn ${playing ? 'gold' : 'ok'}" data-pfs-act="audio-toggle" data-testid="vr-audio-toggle-btn" aria-label="${playing ? 'Pause' : 'Play'}">${playing ? '⏸' : '▶'}</button>` : ''}
+            ${hasAudio ? `<button type="button" class="pfs-aud-btn" data-pfs-act="audio-next" data-testid="vr-audio-next-btn" aria-label="Next song">⏭</button>` : ''}
             <button type="button" class="pfs-aud-btn add" data-pfs-act="open-music" data-testid="vr-add-song-btn" aria-label="Add song">+ Song</button>
+            <button type="button" class="pfs-aud-btn" data-pfs-act="toggle-music-drawer" data-testid="vr-music-dock-btn" aria-label="Minimize to corner icon">↙</button>
           </div>
-        </div>
-        <div class="pfs-audio-prog-row" data-testid="vr-audio-progress-row">
-          <input type="range" class="pfs-audio-scrub" data-audio-scrub data-testid="vr-audio-scrubber" min="0" max="${durMax}" value="${curVal}" step="1" aria-label="Song playback progress">
-          <span class="pfs-audio-time tabular-nums" data-audio-time data-testid="vr-audio-time">${esc(timeText)}</span>
         </div>
       </div>
     `;
@@ -368,6 +339,7 @@
             <button type="button" class="rmd-fn-item" data-rmd-fn="pk" data-testid="rmd-fn-pk"><span>⚔️</span><em>Create PvP</em></button>
             <button type="button" class="rmd-fn-item" data-rmd-fn="wtw" data-testid="rmd-fn-wtw"><span>🏆</span><em>Who's Winner</em></button>
             <button type="button" class="rmd-fn-item" data-rmd-fn="music" data-testid="rmd-fn-music"><span>♪</span><em>Add Song</em></button>
+            <button type="button" class="rmd-fn-item ${live.musicIconEnabled !== false ? 'on' : ''}" data-rmd-fn="music-icon" data-testid="rmd-fn-music-icon"><span>${live.musicIconEnabled !== false ? '🎵' : '🚫'}</span><em>Music Icon ${live.musicIconEnabled !== false ? 'ON' : 'OFF'}</em></button>
             <button type="button" class="rmd-fn-item" data-rmd-fn="perks" data-testid="rmd-fn-perks"><span>👑</span><em>Room Perks</em></button>
           </div>
         </div>
@@ -447,6 +419,16 @@
       } else if (fn === 'music') {
         m.close();
         if (typeof openPartyMusicModal === 'function') openPartyMusicModal(cur);
+      } else if (fn === 'music-icon') {
+        cur.musicIconEnabled = cur.musicIconEnabled === false;
+        cur._musicDrawerOpen = false;
+        fnBtn.classList.toggle('on', cur.musicIconEnabled !== false);
+        const icoEl = fnBtn.querySelector('span');
+        const lblEl = fnBtn.querySelector('em');
+        if (icoEl) icoEl.textContent = cur.musicIconEnabled !== false ? '🎵' : '🚫';
+        if (lblEl) lblEl.textContent = `Music Icon ${cur.musicIconEnabled !== false ? 'ON' : 'OFF'}`;
+        persistPartyRoom(cur);
+        toast(cur.musicIconEnabled !== false ? '🎵 Music icon ON' : '🚫 Music icon OFF');
       } else if (fn === 'perks') {
         m.close();
         if (typeof openPartyAdvancedPanel === 'function') openPartyAdvancedPanel(cur, 'perks');
@@ -915,14 +897,17 @@
         const activeThemeId = typeof getEffectiveRoomTheme === 'function' ? getEffectiveRoomTheme(live) : (live.roomTheme || 'default');
         const activeThemeObj = themeList.find(t => t.id === activeThemeId) || themeList[0];
 
-        const baseBgList = (prr && Array.isArray(prr.ROOM_BACKGROUNDS))
+        const isVideoBgId = (id) => Boolean(prr && typeof prr.isVideoBackground === 'function' && prr.isVideoBackground(id));
+        const bgList = ((prr && Array.isArray(prr.ROOM_BACKGROUNDS))
           ? prr.ROOM_BACKGROUNDS
-          : Object.values(PARTY_BG_META || {});
-        // Developer-added FREE backgrounds also appear here (paid ones stay in the Coin Shop)
-        const devFreeBgs = Object.values(PARTY_BG_META || {}).filter(b => b && b.devAsset && Number(b.coinPrice || 0) <= 0);
-        const bgList = [...baseBgList, ...devFreeBgs.filter(d => !baseBgList.some(b => b.id === d.id))];
-        const isDevUser = typeof window.partyIsDev === 'function' && window.partyIsDev();
+          : Object.values(PARTY_BG_META || {})).filter(b => !isVideoBgId(b.id));
+        hydrateOwnedBackgrounds(live);
+        const vCatalog = prr && typeof prr.getVideoBackgroundCatalog === 'function' ? prr.getVideoBackgroundCatalog(live) : [];
+        const canBuyVbg = Boolean(prr && typeof prr.isRoomOwner === 'function' && prr.isRoomOwner(live, uid));
+        const myCoinsNow = Number((typeof me !== 'undefined' && me && me.coins) || 0);
         const activeBgId = live.background || 'club';
+        const activeBgName = (typeof PARTY_BG_META !== 'undefined' && PARTY_BG_META[activeBgId] && PARTY_BG_META[activeBgId].name)
+          || (isVideoBgId(activeBgId) ? prr.getRoomBackgroundById(activeBgId).name : activeBgId);
         const customGate = prr && typeof prr.canSelectRoomBackground === 'function'
           ? prr.canSelectRoomBackground(live, 'custom')
           : { allowed: true, minLevel: 5 };
@@ -957,10 +942,9 @@
                 <b>Room Background</b>
                 <small>Instant zero-lag backdrop switch · ${amAdmin ? 'Tap any unlocked scene to apply' : 'Owner &amp; Admins can change scene'}</small>
               </div>
-              <span class="rlv-active-pill" data-testid="rlv-active-bg-name">${esc((PARTY_BG_META[activeBgId] && PARTY_BG_META[activeBgId].name) || activeBgId)}</span>
+              <span class="rlv-active-pill" data-testid="rlv-active-bg-name">${esc(activeBgName)}</span>
             </div>
 
-            ${isDevUser ? '<button type="button" class="btn sm gold full" data-rlv-dev-add-bg="1" data-testid="rlv-dev-add-bg-btn" style="margin:2px 0 8px">➕ Add Background (Developer only)</button>' : ''}
             <div class="rlv-bg-grid" data-testid="rlv-bg-grid">
               ${bgList.map(bg => {
                 const gate = prr && typeof prr.canSelectRoomBackground === 'function'
@@ -982,6 +966,39 @@
               }).join('')}
             </div>
 
+            ${vCatalog.length ? `
+            <div class="rlv-bg-head" style="margin-top:4px" data-testid="rlv-vbg-head">
+              <div>
+                <b>Live Video Wallpapers</b>
+                <small>Looping animated backdrops · buy once with coins, yours forever in this room</small>
+              </div>
+              <span class="rlv-active-pill tabular-nums" data-testid="rlv-vbg-coins">🪙 ${myCoinsNow.toLocaleString()}</span>
+            </div>
+            <div class="rlv-vbg-grid" data-testid="rlv-vbg-grid">
+              ${vCatalog.map(v => {
+                const isSel = activeBgId === v.id;
+                let action;
+                if (v.owned) {
+                  action = isSel
+                    ? '<span class="rlv-vbg-btn on">✓ Active</span>'
+                    : `<button type="button" class="btn sm gold rlv-vbg-btn" data-rlv-vbg-apply="${esc(v.id)}" ${amAdmin ? '' : 'disabled'} data-testid="rlv-vbg-apply-${esc(v.id)}">Apply</button>`;
+                } else {
+                  action = `<button type="button" class="btn sm gold rlv-vbg-btn" data-rlv-vbg-buy="${esc(v.id)}" data-price="${v.price}" ${canBuyVbg ? '' : 'disabled'} data-testid="rlv-vbg-buy-${esc(v.id)}">🪙 ${v.price.toLocaleString()} · Buy</button>`;
+                }
+                return `<div class="rlv-vbg-card ${isSel ? 'selected' : ''}" data-testid="rlv-vbg-${esc(v.id)}">
+                  <div class="rlv-vbg-thumb" data-pr-vbg-preview data-rlv-vbg-preview="${esc(v.id)}" style="background-image:url('${esc(v.poster)}')">
+                    <span class="rlv-vbg-tag">▶ LIVE</span>
+                    ${v.owned ? '' : `<span class="rlv-vbg-price tabular-nums">🪙 ${v.price.toLocaleString()}</span>`}
+                  </div>
+                  <div class="rlv-vbg-meta"><b>${esc(v.name)}</b><small>${esc(v.desc)}</small></div>
+                  <button type="button" class="btn sm ghost rlv-vbg-btn" data-rlv-vbg-preview="${esc(v.id)}" data-testid="rlv-vbg-preview-${esc(v.id)}">👁 Preview</button>
+                  ${action}
+                </div>`;
+              }).join('')}
+            </div>
+            ${canBuyVbg ? '' : '<small class="rlv-vbg-note">Only the Room Owner can buy wallpapers · Admins can apply owned ones</small>'}
+            ` : ''}
+
             <div class="rlv-custom-box" data-testid="rlv-custom-bg-box">
               <div class="rlv-custom-head">
                 <b>Custom background</b>
@@ -1002,11 +1019,10 @@
       }
     }
 
+    let vbgPending = '';
+    let vbgPendingTimer = 0;
+
     m.addEventListener('click', (e) => {
-      if (e.target.closest('[data-rlv-dev-add-bg]')) {
-        if (typeof window.openDevAddBackgroundModal === 'function') window.openDevAddBackgroundModal(() => renderTab());
-        return;
-      }
       const memProf = e.target.closest('[data-vr-member-prof]');
       if (memProf && memProf.dataset.vrMemberProf) {
         const targetUid = memProf.dataset.vrMemberProf;
@@ -1029,6 +1045,49 @@
       const jumpBg = e.target.closest('[data-rlv-jump-bg]');
       if (jumpBg) {
         activeTab = 'backgrounds';
+        renderTab();
+        return;
+      }
+
+      const vbgBuy = e.target.closest('[data-rlv-vbg-buy]');
+      if (vbgBuy) {
+        const vId = vbgBuy.dataset.rlvVbgBuy;
+        const vPrice = Number(vbgBuy.dataset.price || 0);
+        if (vbgPending !== vId) {
+          // First tap arms the purchase, second tap pays — avoids accidental coin spend.
+          vbgPending = vId;
+          vbgBuy.classList.add('confirm');
+          vbgBuy.textContent = `Tap again to pay ${vPrice.toLocaleString()} 🪙`;
+          clearTimeout(vbgPendingTimer);
+          vbgPendingTimer = setTimeout(() => {
+            vbgPending = '';
+            if (vbgBuy.isConnected) {
+              vbgBuy.classList.remove('confirm');
+              vbgBuy.textContent = `🪙 ${vPrice.toLocaleString()} · Buy`;
+            }
+          }, 4000);
+          return;
+        }
+        clearTimeout(vbgPendingTimer);
+        vbgPending = '';
+        const bought = buyRoomVideoWallpaper(getLive(), vId);
+        if (!bought.ok) toast(bought.error || 'Could not buy wallpaper');
+        else if (bought.applied && !bought.applied.ok) toast(bought.applied.error || 'Bought, but could not apply');
+        else toast(bought.alreadyOwned ? `Background: ${bought.bg.name}` : `🎬 ${bought.bg.name} unlocked for ${bought.cost.toLocaleString()} 🪙`);
+        renderTab();
+        return;
+      }
+
+      const vbgPrev = e.target.closest('[data-rlv-vbg-preview]');
+      if (vbgPrev && vbgPrev.dataset.rlvVbgPreview) {
+        openVbgPreview(vbgPrev.dataset.rlvVbgPreview, m);
+        return;
+      }
+
+      const vbgApply = e.target.closest('[data-rlv-vbg-apply]');
+      if (vbgApply) {
+        const applied = applyRoomVideoWallpaper(getLive(), vbgApply.dataset.rlvVbgApply);
+        toast(applied.ok ? `Background: ${applied.name}` : (applied.error || 'Could not apply wallpaper'));
         renderTab();
         return;
       }
@@ -1089,6 +1148,8 @@
           const pill = $('[data-testid="rlv-active-bg-name"]', m);
           if (pill) pill.textContent = res.name || bgId;
           toast(`Background: ${res.name || bgId}`);
+          syncRoomVideoBackdrop();
+          if (m.querySelector('[data-rlv-vbg-apply], .rlv-vbg-card.selected')) renderTab();
         }
         return;
       }
@@ -2111,8 +2172,326 @@
     renderWtw();
   }
 
+  /* ===== 9. Live Video Wallpapers — buy with coins, loop as room backdrop ===== */
+  let vbgHostOverride = null;
+  let vbgWatcherOn = false;
+  let vbgKickTimer = 0;
+
+  function injectVbgStyles() {
+    if (typeof document === 'undefined' || document.getElementById('prVbgStyles')) return;
+    const st = document.createElement('style');
+    st.id = 'prVbgStyles';
+    st.textContent = `
+.pr-vbg-host{isolation:isolate}
+.pr-vbg-layer{position:absolute;inset:0;z-index:-1;overflow:hidden;pointer-events:none;background:#070a14 center / cover no-repeat}
+.pr-vbg-layer video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .45s ease}
+.pr-vbg-layer video.ready{opacity:1}
+.pr-vbg-layer::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(7,10,20,.34) 0%,rgba(7,10,20,.2) 45%,rgba(7,10,20,.55) 100%)}
+.rlv-vbg-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:8px}
+.rlv-vbg-card{display:flex;flex-direction:column;gap:6px;padding:6px;border-radius:14px;border:1px solid rgba(148,163,184,.28);background:rgba(148,163,184,.08)}
+.rlv-vbg-card.selected{border-color:#fbbf24;box-shadow:0 0 0 1px rgba(251,191,36,.45)}
+.rlv-vbg-thumb{position:relative;aspect-ratio:9/14;border-radius:10px;background-size:cover;background-position:center;overflow:hidden}
+.rlv-vbg-tag{position:absolute;left:6px;top:6px;font-size:9px;font-weight:800;letter-spacing:.06em;padding:2px 6px;border-radius:99px;background:rgba(0,0,0,.55);color:#fff}
+.rlv-vbg-price{position:absolute;right:6px;bottom:6px;font-size:11px;font-weight:800;padding:2px 7px;border-radius:99px;background:rgba(0,0,0,.62);color:#fde68a}
+.rlv-vbg-meta b{display:block;font-size:12px}
+.rlv-vbg-meta small{display:block;font-size:10px;opacity:.7;line-height:1.3}
+.rlv-vbg-btn{width:100%;justify-content:center;text-align:center;font-size:11px}
+.rlv-vbg-btn.on{display:block;padding:6px 0;font-weight:800;color:#fbbf24}
+.rlv-vbg-btn.confirm{background:#ef4444;color:#fff}
+.rlv-vbg-note{display:block;opacity:.7;font-size:11px;margin-top:4px}
+`;
+    document.head.appendChild(st);
+  }
+
+  function getActiveVbgRoom() {
+    try {
+      if (typeof partyRooms === 'undefined' || typeof activePartyRoomId === 'undefined' || !activePartyRoomId) return null;
+      return partyRooms.find(r => r && r.id === activePartyRoomId) || null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function vbgMotionAllowed() {
+    try {
+      if (global.matchMedia && global.matchMedia('(prefers-reduced-motion: reduce)').matches) return false;
+      const c = global.navigator && global.navigator.connection;
+      if (c && c.saveData) return false;
+    } catch (_) {}
+    return true;
+  }
+
+  function removeVbgLayers() {
+    document.querySelectorAll('.pr-vbg-layer').forEach(layer => {
+      const host = layer.parentElement;
+      if (host && host.classList.contains('pr-vbg-host')) {
+        host.classList.remove('pr-vbg-host');
+        if (host.dataset.prVbgPos) {
+          host.style.position = '';
+          delete host.dataset.prVbgPos;
+        }
+      }
+      const v = layer.querySelector('video');
+      if (v) {
+        try { v.pause(); v.removeAttribute('src'); v.load(); } catch (_) {}
+      }
+      layer.remove();
+    });
+  }
+
+  /** The room screen is the element whose inline background carries the video's poster (set by resolveRoomBackdropCss). */
+  function findVbgHost(bg) {
+    if (vbgHostOverride) {
+      const el = typeof vbgHostOverride === 'string' ? document.querySelector(vbgHostOverride) : vbgHostOverride;
+      if (el && el.isConnected) return el;
+    }
+    let best = null;
+    let bestArea = 0;
+    document.querySelectorAll(`[style*="${bg.poster}"]`).forEach(el => {
+      if (el.classList.contains('pr-vbg-layer') || el.closest('[data-pr-vbg-preview]')) return;
+      const r = el.getBoundingClientRect();
+      const area = r.width * r.height;
+      if (area > bestArea) {
+        best = el;
+        bestArea = area;
+      }
+    });
+    return best;
+  }
+
+  function syncRoomVideoBackdrop() {
+    if (typeof document === 'undefined' || !document.body) return;
+    const prr = global.PartyRoomRules;
+    const rm = getActiveVbgRoom();
+    const bg = rm && prr && typeof prr.isVideoBackground === 'function'
+      && prr.isVideoBackground(rm.background)
+      ? prr.getRoomBackgroundById(rm.background)
+      : null;
+    const existing = document.querySelector('.pr-vbg-layer');
+    if (!bg || !vbgMotionAllowed()) {
+      if (existing) removeVbgLayers();
+      return;
+    }
+    if (existing && existing.isConnected && existing.dataset.bgId === bg.id
+      && existing.parentElement && existing.parentElement.classList.contains('pr-vbg-host')) {
+      return;
+    }
+    const host = findVbgHost(bg);
+    if (existing) removeVbgLayers();
+    if (!host) return; // room screen not rendered yet — retried on next DOM change / tick
+
+    injectVbgStyles();
+    const layer = document.createElement('div');
+    layer.className = 'pr-vbg-layer';
+    layer.dataset.bgId = bg.id;
+    layer.setAttribute('aria-hidden', 'true');
+    layer.style.backgroundImage = `url("${bg.poster}")`;
+
+    const v = document.createElement('video');
+    v.muted = true;
+    v.defaultMuted = true;
+    v.loop = true;
+    v.autoplay = true;
+    v.playsInline = true;
+    v.preload = 'auto';
+    v.disablePictureInPicture = true;
+    v.tabIndex = -1;
+    ['muted', 'playsinline', 'webkit-playsinline', 'aria-hidden'].forEach(a => v.setAttribute(a, a === 'aria-hidden' ? 'true' : ''));
+    v.poster = bg.poster;
+    v.src = bg.videoSrc;
+    v.addEventListener('canplay', () => v.classList.add('ready'), { once: true });
+    layer.appendChild(v);
+
+    host.classList.add('pr-vbg-host');
+    if (global.getComputedStyle(host).position === 'static') {
+      host.style.position = 'relative';
+      host.dataset.prVbgPos = '1';
+    }
+    host.insertBefore(layer, host.firstChild);
+    if (!document.hidden) {
+      const p = v.play();
+      if (p && typeof p.catch === 'function') p.catch(() => {});
+    }
+  }
+
+  function startRoomVideoBackdropWatcher() {
+    if (vbgWatcherOn || typeof document === 'undefined') return;
+    vbgWatcherOn = true;
+    const kick = () => {
+      clearTimeout(vbgKickTimer);
+      vbgKickTimer = setTimeout(syncRoomVideoBackdrop, 200);
+    };
+    try {
+      new MutationObserver(kick).observe(document.documentElement, {
+        subtree: true,
+        childList: true,
+        attributes: true,
+        attributeFilter: ['style']
+      });
+    } catch (_) {}
+    document.addEventListener('visibilitychange', () => {
+      document.querySelectorAll('.pr-vbg-layer video').forEach(v => {
+        try {
+          if (document.hidden) v.pause();
+          else {
+            const p = v.play();
+            if (p && typeof p.catch === 'function') p.catch(() => {});
+          }
+        } catch (_) {}
+      });
+    });
+    setInterval(syncRoomVideoBackdrop, 1500);
+    syncRoomVideoBackdrop();
+  }
+
+  /* Ownership is stored in 3 places (room doc, my profile, this device) so a purchase can't
+     be lost if the room/profile save drops an unknown field. They're merged on every read. */
+  const VBG_OWNED_LS_KEY = 'sg_party_owned_video_bgs_v1';
+
+  function loadMyOwnedVideoBgs() {
+    const prr = global.PartyRoomRules;
+    if (!prr || typeof prr.normalizeOwnedBackgrounds !== 'function') return [];
+    let local = [];
+    try { local = typeof ls !== 'undefined' ? ls.get(VBG_OWNED_LS_KEY, []) : []; } catch (_) {}
+    const prof = typeof me !== 'undefined' && me ? me.ownedRoomBackgrounds : [];
+    return prr.normalizeOwnedBackgrounds([...(Array.isArray(local) ? local : []), ...(Array.isArray(prof) ? prof : [])]);
+  }
+
+  function saveMyOwnedVideoBgs(list) {
+    const prr = global.PartyRoomRules;
+    if (!prr || typeof me === 'undefined' || !me) return;
+    const merged = prr.normalizeOwnedBackgrounds([...loadMyOwnedVideoBgs(), ...(list || [])]);
+    me.ownedRoomBackgrounds = merged;
+    try { if (typeof ls !== 'undefined') ls.set(VBG_OWNED_LS_KEY, merged); } catch (_) {}
+    if (typeof saveMe === 'function') saveMe();
+    try {
+      if (typeof patchUser === 'function' && typeof base === 'function' && typeof uid !== 'undefined') {
+        patchUser(uid, { ...base(), ownedRoomBackgrounds: merged });
+      }
+      if (typeof dbOp === 'function' && typeof F !== 'undefined' && typeof userRef === 'function' && typeof base === 'function' && typeof uid !== 'undefined') {
+        dbOp(() => F.setDoc(userRef(uid), { ...base(), ownedRoomBackgrounds: merged }, { merge: true }));
+      }
+    } catch (_) {}
+  }
+
+  /** Owner's room always reflects everything the owner has bought (room ∪ profile ∪ device). */
+  function hydrateOwnedBackgrounds(rm) {
+    const prr = global.PartyRoomRules;
+    if (!rm || !prr || typeof prr.isRoomOwner !== 'function' || typeof uid === 'undefined') return;
+    if (!prr.isRoomOwner(rm, uid)) return;
+    const merged = prr.normalizeOwnedBackgrounds([...(prr.normalizeOwnedBackgrounds(rm.ownedBackgrounds)), ...loadMyOwnedVideoBgs()]);
+    const cur = prr.normalizeOwnedBackgrounds(rm.ownedBackgrounds);
+    if (merged.length !== cur.length) rm.ownedBackgrounds = merged;
+  }
+
+  function spendRoomCoins(cost) {
+    if (typeof me === 'undefined' || !me) return false;
+    const c = Math.max(0, Math.floor(Number(cost || 0)));
+    if (Number(me.coins || 0) < c) return false;
+    if (typeof addReward === 'function') {
+      addReward(-c, 0, null, true);
+      return true;
+    }
+    me.coins = Number(me.coins || 0) - c;
+    if (typeof saveMe === 'function') saveMe();
+    if (typeof updateHud === 'function') updateHud();
+    return true;
+  }
+
+  /* Full-screen preview of a Live Video Wallpaper (nothing is applied or paid until the person taps the button) */
+  function openVbgPreview(bgId, modalEl) {
+    const prr = global.PartyRoomRules;
+    if (!prr || typeof prr.getVideoBackgroundCatalog !== 'function' || typeof document === 'undefined') return;
+    const rm = typeof getActiveVbgRoom === 'function' ? getActiveVbgRoom() : null;
+    const list = prr.getVideoBackgroundCatalog(rm || undefined) || [];
+    const v = list.find(x => x && x.id === bgId);
+    if (!v) return toast('Preview not available');
+    const old = document.getElementById('prVbgPreviewOv');
+    if (old) old.remove();
+    const ov = document.createElement('div');
+    ov.id = 'prVbgPreviewOv';
+    ov.style.cssText = 'position:fixed;inset:0;z-index:2147483000;background:#050812 center/cover no-repeat;display:flex;flex-direction:column;justify-content:space-between;';
+    ov.style.backgroundImage = `url("${v.poster}")`;
+    const vid = document.createElement('video');
+    vid.muted = true; vid.defaultMuted = true; vid.loop = true; vid.autoplay = true; vid.playsInline = true;
+    vid.setAttribute('playsinline', ''); vid.setAttribute('muted', '');
+    vid.poster = v.poster; vid.src = v.videoSrc;
+    vid.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:0;';
+    ov.appendChild(vid);
+    const owned = Boolean(v.owned);
+    const wantBtn = owned ? 'Apply this wallpaper' : `Buy · ${Number(v.price || 0).toLocaleString()} 🪙`;
+    const bar = document.createElement('div');
+    bar.style.cssText = 'position:relative;z-index:1;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:calc(env(safe-area-inset-top,0px) + 12px) 14px 30px;background:linear-gradient(180deg,rgba(0,0,0,.65),transparent);color:#fff;';
+    bar.innerHTML = `<b style="font-size:15px">${esc(v.name)} <small style="opacity:.75;font-weight:600">· Preview</small></b><button type="button" data-pv-close style="border:1px solid rgba(255,255,255,.35);background:rgba(0,0,0,.45);color:#fff;border-radius:999px;padding:6px 14px;font-weight:800">✕ Close</button>`;
+    const foot = document.createElement('div');
+    foot.style.cssText = 'position:relative;z-index:1;padding:30px 14px calc(env(safe-area-inset-bottom,0px) + 16px);background:linear-gradient(0deg,rgba(0,0,0,.7),transparent);display:flex;gap:10px;';
+    foot.innerHTML = `<button type="button" data-pv-close style="flex:1;border:1px solid rgba(255,255,255,.3);background:rgba(15,23,42,.7);color:#fff;border-radius:14px;padding:12px;font-weight:800">Back</button><button type="button" data-pv-go style="flex:1.4;border:0;background:linear-gradient(135deg,#fbbf24,#f59e0b);color:#1f1300;border-radius:14px;padding:12px;font-weight:900">${esc(wantBtn)}</button>`;
+    ov.appendChild(bar); ov.appendChild(foot);
+    const close = () => { try { vid.pause(); } catch (_) {} ov.remove(); };
+    ov.addEventListener('click', (e) => {
+      if (e.target.closest('[data-pv-close]')) return close();
+      if (e.target.closest('[data-pv-go]')) {
+        close();
+        const sel = owned ? `[data-rlv-vbg-apply="${bgId}"]` : `[data-rlv-vbg-buy="${bgId}"]`;
+        const btn = modalEl && modalEl.querySelector(sel);
+        if (btn && !btn.disabled) btn.click();
+        else toast(owned ? 'Only Owner or Admins can apply' : 'Only the Room Owner can buy wallpapers');
+      }
+    });
+    document.body.appendChild(ov);
+    const p = vid.play(); if (p && typeof p.catch === 'function') p.catch(() => {});
+  }
+
+  function applyRoomVideoWallpaper(rm, bgId) {
+    const prr = global.PartyRoomRules;
+    if (!rm || !prr) return { ok: false, error: 'Room not ready' };
+    if (typeof canModerateRoom === 'function' && !canModerateRoom(rm)) {
+      return { ok: false, error: 'Only Room Owner or Admins can change the background' };
+    }
+    hydrateOwnedBackgrounds(rm);
+    const gate = prr.canSelectRoomBackground(rm, bgId);
+    if (!gate.allowed) return { ok: false, error: gate.reason };
+    const bg = prr.getRoomBackgroundById(bgId);
+    const res = typeof applyRoomBackgroundInPlace === 'function' ? applyRoomBackgroundInPlace(rm, bgId) : null;
+    if (!res || !res.ok) {
+      // Host app's applier doesn't know video ids — set it directly and persist.
+      const actor = (typeof me !== 'undefined' && me && me.name) || 'Owner';
+      rm.background = bgId;
+      rm.chat = [...(rm.chat || []), {
+        id: 'sbg_' + Date.now().toString(36),
+        type: 'sys',
+        text: `🎨 ${actor} changed the background to ${bg.name}`,
+        ts: Date.now()
+      }].slice(-45);
+      logRoomOperation(rm, 'Changed Background', bg.name);
+      persistPartyRoom(rm);
+    }
+    syncRoomVideoBackdrop();
+    return { ok: true, name: bg.name };
+  }
+
+  function buyRoomVideoWallpaper(rm, bgId) {
+    const prr = global.PartyRoomRules;
+    if (!rm || !prr || typeof prr.purchaseVideoBackground !== 'function') return { ok: false, error: 'Room not ready' };
+    hydrateOwnedBackgrounds(rm);
+    const myUid = typeof uid !== 'undefined' ? uid : '';
+    const profile = { uid: myUid, coins: typeof me !== 'undefined' && me ? me.coins : 0 };
+    const res = prr.purchaseVideoBackground(rm, profile, bgId, { actorUid: myUid });
+    if (!res.ok) return res;
+    if (!res.alreadyOwned) {
+      if (!spendRoomCoins(res.cost)) return { ok: false, error: `Need ${res.cost.toLocaleString()} coins` };
+      rm.ownedBackgrounds = res.ownedBackgrounds;
+      saveMyOwnedVideoBgs(res.ownedBackgrounds);
+      logRoomOperation(rm, 'Bought Wallpaper', `${res.bg.name} · ${res.cost} coins`);
+      if (rm.isOwnedRoom && typeof syncOwnedRoomProfileSnapshot === 'function') syncOwnedRoomProfileSnapshot(rm);
+      persistPartyRoom(rm);
+    }
+    return { ...res, applied: applyRoomVideoWallpaper(rm, bgId) };
+  }
+
   /* ===== Auto-start Stay Timer ===== */
   startRoomDailyStayTimer();
+  startRoomVideoBackdropWatcher();
 
   global.PartyRoomExtras = {
     renderRoomAudioStageBar,
@@ -2133,6 +2512,15 @@
     trackRoomDailyEvent,
     getRoomDailyEval,
     updateDailyBadgeDom,
-    logRoomOperation
+    logRoomOperation,
+    syncRoomVideoBackdrop,
+    buyRoomVideoWallpaper,
+    applyRoomVideoWallpaper,
+    // Optional: pin the element that should hold the video (element or CSS selector).
+    setVideoBackdropHost(hostOrSelector) {
+      vbgHostOverride = hostOrSelector || null;
+      removeVbgLayers();
+      syncRoomVideoBackdrop();
+    }
   };
 })(typeof window !== 'undefined' ? window : globalThis);

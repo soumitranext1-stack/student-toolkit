@@ -56,6 +56,7 @@
     question: () => `<text class="rxa-wob" x="33" y="12" font-size="13" font-weight="900" fill="#F59E0B">?</text><text class="rxa-wob w2" x="8" y="10" font-size="10" font-weight="900" fill="#FB923C">?</text>`,
     blush: () => `<ellipse cx="10.5" cy="29.5" rx="3.4" ry="2.2" fill="#FB7185" opacity=".65"/><ellipse cx="37.5" cy="29.5" rx="3.4" ry="2.2" fill="#FB7185" opacity=".65"/>`,
     exclaim: () => `<text class="rxa-pop" x="21" y="9" font-size="14" font-weight="900" fill="#EF4444">!</text>`,
+    steam: () => `<path class="rxa-rise r1" d="M12 8q-3-3 0-6" fill="none" stroke="#FCA5A5" stroke-width="2" stroke-linecap="round"/><path class="rxa-rise r2" d="M36 8q3-3 0-6" fill="none" stroke="#FCA5A5" stroke-width="2" stroke-linecap="round"/>`,
     confetti: () => `<g class="rxa-conf"><rect x="6" y="4" width="3" height="5" fill="#F43F5E" transform="rotate(25 7 6)"/><rect x="40" y="6" width="3" height="5" fill="#38BDF8" transform="rotate(-25 41 8)"/><circle cx="14" cy="3" r="1.8" fill="#FACC15"/><circle cx="34" cy="3" r="1.8" fill="#A78BFA"/><rect x="24" y="1" width="3" height="5" fill="#34D399"/></g>`,
     sparkle: () => `<path class="rxa-twinkle" d="${STAR}" transform="translate(40 8) scale(.9)" fill="#FACC15"/><path class="rxa-twinkle t2" d="${STAR}" transform="translate(8 9) scale(.65)" fill="#FDE68A"/>`,
     heartOne: () => `<path class="rxa-rise r1" d="${HEART}" transform="translate(37 20) scale(.8)" fill="#F43F5E"/>`
@@ -71,7 +72,7 @@
     ['rx_kiss', 'Kiss', 'pink', 'wink', 'smallO', ['heartOne', 'blush'], 'nod'],
     ['rx_cool', 'Cool', 'yellow', 'shades', 'smirk', [], 'bounce'],
     ['rx_shock', 'Shocked', 'yellow', 'wide', 'O', ['exclaim'], 'jump'],
-    ['rx_angry', 'Angry', 'red', 'angry', 'frown', ['flames'], 'tremble'],
+    ['rx_angry', 'Angry', 'red', 'angry', 'frown', ['flames', 'steam'], 'tremble'],
     ['rx_confuse', 'Confused', 'cyan', 'dot', 'wavy', ['question'], 'sway'],
     ['rx_sleepy', 'Sleepy', 'cyan', 'closed', 'smallO', ['zzz'], 'float'],
     ['rx_dizzy', 'Dizzy', 'yellow', 'x', 'wavy', ['stars'], 'sway'],
@@ -103,11 +104,66 @@
     if (anim === 'dance') {
       inner = DANCER(SKINS.yellow);
     } else {
-      inner = `<g class="rxa-body"><circle cx="24" cy="24" r="17" fill="${skin[0]}" stroke="${skin[1]}" stroke-width="2"/>${EYES[eyes]()}${MOUTHS[mouth]()}${extras.includes('blush') ? EXTRAS.blush() : ''}</g>`;
+      inner = `<g class="rxa-body"><circle cx="24" cy="24" r="17" fill="${skin[0]}" stroke="${skin[1]}" stroke-width="2"/><g class="rxa-eyes">${EYES[eyes]()}</g><g class="rxa-mouth">${MOUTHS[mouth]()}</g>${extras.includes('blush') ? `<g class="rxa-cheek">${EXTRAS.blush()}</g>` : ''}</g>`;
     }
     const ex = extras.filter((x) => x !== 'blush').map((x) => EXTRAS[x]()).join('');
-    return `<svg class="rxa rxa-${anim}" viewBox="0 0 48 48" aria-hidden="true">${inner}${ex}</svg>`;
+    return `<svg class="rxa rxa-${anim} rxa-m-${id.slice(3)}" viewBox="0 0 48 48" aria-hidden="true">${inner}${ex}</svg>`;
   }
+
+
+  const CSS = `
+.rxa-eyes,.rxa-mouth,.rxa-cheek{transform-box:fill-box;transform-origin:center}
+@keyframes rxaBlink{0%,90%,100%{transform:scaleY(1)}95%{transform:scaleY(.08)}}
+@keyframes rxaHa{0%,100%{transform:scale(1,.7)}50%{transform:scale(1.08,1.25)}}
+@keyframes rxaQuiver{0%,100%{transform:translateY(0) scaleX(1)}25%{transform:translateY(1px) scaleX(.92)}75%{transform:translateY(-.8px) scaleX(1.06)}}
+@keyframes rxaBeat{0%,100%{transform:scale(1)}20%{transform:scale(1.32)}40%{transform:scale(1)}60%{transform:scale(1.2)}}
+@keyframes rxaPucker{0%,55%,100%{transform:scale(1)}70%{transform:scale(1.6)}85%{transform:scale(.9)}}
+@keyframes rxaEyePop{0%,100%{transform:scale(1)}30%{transform:scale(1.28)}60%{transform:scale(.95)}}
+@keyframes rxaGasp{0%,100%{transform:scale(1)}30%{transform:scale(1.35,1.2)}}
+@keyframes rxaLook{0%,100%{transform:translateX(0)}25%{transform:translateX(-2px)}75%{transform:translateX(2px)}}
+@keyframes rxaLookAway{0%,35%,100%{transform:translate(0,0)}50%,80%{transform:translate(-2.2px,1.8px)}}
+@keyframes rxaBreath{0%,100%{transform:scale(.7)}50%{transform:scale(1.7)}}
+@keyframes rxaSpinEyes{to{transform:rotate(360deg)}}
+@keyframes rxaLick{0%,100%{transform:rotate(-9deg)}50%{transform:rotate(9deg)}}
+@keyframes rxaGrit{0%,100%{transform:translateX(-.8px)}50%{transform:translateX(.8px)}}
+@keyframes rxaCheek{0%,100%{opacity:.35;transform:scale(.9)}50%{opacity:1;transform:scale(1.25)}}
+@keyframes rxaSmirk{0%,100%{transform:rotate(0)}50%{transform:rotate(-7deg)}}
+@keyframes rxaStarEyes{0%,100%{transform:scale(1) rotate(0)}50%{transform:scale(1.25) rotate(18deg)}}
+@keyframes rxaPuppy{0%,100%{transform:scale(1)}50%{transform:scale(1.14)}}
+@keyframes rxaWide{0%,100%{transform:scaleX(1)}50%{transform:scaleX(1.18)}}
+.rxa-m-laugh .rxa-mouth,.rxa-m-cheer .rxa-mouth{animation:rxaHa .28s ease-in-out infinite}
+.rxa-m-tearjoy .rxa-mouth{animation:rxaHa .4s ease-in-out infinite}
+.rxa-m-laugh .rxa-eyes,.rxa-m-tearjoy .rxa-eyes,.rxa-m-cheer .rxa-eyes{animation:rxaHa .28s ease-in-out infinite reverse}
+.rxa-m-sob .rxa-mouth,.rxa-m-tearsrun .rxa-mouth{animation:rxaQuiver .18s linear infinite}
+.rxa-m-sob .rxa-eyes,.rxa-m-confuse .rxa-eyes,.rxa-m-awkward .rxa-eyes,.rxa-m-smirk .rxa-eyes,.rxa-m-please .rxa-eyes{animation:rxaBlink 2.4s ease-in-out infinite}
+.rxa-m-love .rxa-eyes{animation:rxaBeat .9s ease-in-out infinite}
+.rxa-m-starry .rxa-eyes{animation:rxaStarEyes .8s ease-in-out infinite}
+.rxa-m-kiss .rxa-mouth{animation:rxaPucker 1.3s ease-in-out infinite}
+.rxa-m-shock .rxa-eyes{animation:rxaEyePop .7s ease-in-out infinite}
+.rxa-m-shock .rxa-mouth{animation:rxaGasp .7s ease-in-out infinite}
+.rxa-m-angry .rxa-mouth{animation:rxaGrit .1s linear infinite}
+.rxa-m-angry .rxa-eyes{animation:rxaEyePop .5s ease-in-out infinite}
+.rxa-m-confuse .rxa-eyes{animation:rxaLook 1.8s ease-in-out infinite}
+.rxa-m-awkward .rxa-eyes{animation:rxaLook .9s ease-in-out infinite}
+.rxa-m-sleepy .rxa-mouth{animation:rxaBreath 2s ease-in-out infinite}
+.rxa-m-dizzy .rxa-eyes,.rxa-m-sick .rxa-eyes{animation:rxaSpinEyes 1.1s linear infinite}
+.rxa-m-sick .rxa-mouth{animation:rxaQuiver .25s linear infinite}
+.rxa-m-tongue .rxa-mouth{animation:rxaLick .45s ease-in-out infinite}
+.rxa-m-shy .rxa-eyes{animation:rxaLookAway 2.6s ease-in-out infinite}
+.rxa-m-shy .rxa-cheek,.rxa-m-love .rxa-cheek,.rxa-m-thanks .rxa-cheek,.rxa-m-kiss .rxa-cheek{animation:rxaCheek 1.2s ease-in-out infinite}
+.rxa-m-smirk .rxa-mouth{animation:rxaSmirk 1.4s ease-in-out infinite}
+.rxa-m-please .rxa-eyes{animation:rxaPuppy .8s ease-in-out infinite}
+.rxa-m-music .rxa-mouth,.rxa-m-thanks .rxa-mouth,.rxa-m-wink .rxa-mouth,.rxa-m-cool .rxa-mouth{animation:rxaWide .6s ease-in-out infinite}
+@media (prefers-reduced-motion:reduce){.rxa *{animation-duration:2s !important}}
+`;
+  function injectCss() {
+    if (typeof document === 'undefined' || document.getElementById('rxaPlusCss')) return;
+    const st = document.createElement('style');
+    st.id = 'rxaPlusCss';
+    st.textContent = CSS;
+    (document.head || document.documentElement).appendChild(st);
+  }
+  injectCss();
 
   root.PartyReactionArt = {
     IDS,
