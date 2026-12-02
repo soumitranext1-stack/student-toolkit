@@ -939,66 +939,13 @@
 
             <div class="rlv-bg-head" style="margin-top:4px">
               <div>
-                <b>Room Background</b>
-                <small>Instant zero-lag backdrop switch · ${amAdmin ? 'Tap any unlocked scene to apply' : 'Owner &amp; Admins can change scene'}</small>
+                <b>Wallpaper Store</b>
+                <small>Free scenes, 7-day Coin Shop passes, Live Video wallpapers &amp; Room DPs — all in one place</small>
               </div>
               <span class="rlv-active-pill" data-testid="rlv-active-bg-name">${esc(activeBgName)}</span>
             </div>
-
-            <div class="rlv-bg-grid" data-testid="rlv-bg-grid">
-              ${bgList.map(bg => {
-                const gate = prr && typeof prr.canSelectRoomBackground === 'function'
-                  ? prr.canSelectRoomBackground(live, bg.id)
-                  : { allowed: true, minLevel: bg.minLevel || 1 };
-                const isSel = activeBgId === bg.id;
-                const previewBg = bg.id === 'custom' && live.customBackgroundUrl
-                  ? `linear-gradient(180deg, rgba(7,11,20,.5), rgba(7,10,18,.78)), url("${esc(live.customBackgroundUrl)}") center / cover no-repeat`
-                  : (activeThemeId === 'light' && bg.lightCss ? bg.lightCss : bg.css);
-                return `<button type="button" class="rlv-bg-card ${isSel ? 'selected' : ''} ${gate.allowed ? '' : 'locked'}" data-rlv-bg="${esc(bg.id)}" data-testid="rlv-bg-${esc(bg.id)}" ${!amAdmin ? 'disabled' : ''}>
-                  <div class="rlv-bg-swatch" style="background:${previewBg}">
-                    <span class="rlv-bg-lv tabular-nums">${gate.allowed ? (isSel ? 'Active' : `Lv.${bg.minLevel || 1}`) : `🔒 Lv.${bg.minLevel || 1}`}</span>
-                  </div>
-                  <div class="rlv-bg-meta">
-                    <b>${esc(bg.name)}</b>
-                    <small>${esc(bg.desc || bg.category || 'Room Theme')}</small>
-                  </div>
-                </button>`;
-              }).join('')}
-            </div>
-
-            ${vCatalog.length ? `
-            <div class="rlv-bg-head" style="margin-top:4px" data-testid="rlv-vbg-head">
-              <div>
-                <b>Live Video Wallpapers</b>
-                <small>Looping animated backdrops · each pass lasts 7 days, renew anytime</small>
-              </div>
-              <span class="rlv-active-pill tabular-nums" data-testid="rlv-vbg-coins">🪙 ${myCoinsNow.toLocaleString()}</span>
-            </div>
-            <div class="rlv-vbg-grid" data-testid="rlv-vbg-grid">
-              ${vCatalog.map(v => {
-                const isSel = activeBgId === v.id;
-                let action;
-                if (v.owned) {
-                  action = isSel
-                    ? '<span class="rlv-vbg-btn on">✓ Active</span>'
-                    : `<button type="button" class="btn sm gold rlv-vbg-btn" data-rlv-vbg-apply="${esc(v.id)}" ${amAdmin ? '' : 'disabled'} data-testid="rlv-vbg-apply-${esc(v.id)}">Apply · ${v.daysLeft}d left</button>`;
-                } else {
-                  action = `<button type="button" class="btn sm gold rlv-vbg-btn" data-rlv-vbg-buy="${esc(v.id)}" data-price="${v.price}" ${canBuyVbg ? '' : 'disabled'} data-testid="rlv-vbg-buy-${esc(v.id)}">🪙 ${v.price.toLocaleString()} · ${v.expired ? 'Renew' : 'Buy'} · 7d</button>`;
-                }
-                return `<div class="rlv-vbg-card ${isSel ? 'selected' : ''}" data-testid="rlv-vbg-${esc(v.id)}">
-                  <div class="rlv-vbg-thumb" data-pr-vbg-preview data-rlv-vbg-preview="${esc(v.id)}" style="background-image:url('${esc(v.poster)}')">
-                    <span class="rlv-vbg-tag">▶ LIVE</span>
-                    ${v.owned ? '' : `<span class="rlv-vbg-price tabular-nums">🪙 ${v.price.toLocaleString()}</span>`}
-                  </div>
-                  <div class="rlv-vbg-meta"><b>${esc(v.name)}</b><small>${esc(v.desc)}</small></div>
-                  <button type="button" class="btn sm ghost rlv-vbg-btn" data-rlv-vbg-preview="${esc(v.id)}" data-testid="rlv-vbg-preview-${esc(v.id)}">👁 Preview</button>
-                  ${(v.devAsset && typeof window.partyIsDev === 'function' && window.partyIsDev()) ? `<button type="button" class="btn sm red rlv-vbg-btn" data-rlv-vbg-devdel="${esc(v.id)}">🗑 Delete (dev)</button>` : ''}
-                  ${action}
-                </div>`;
-              }).join('')}
-            </div>
-            ${canBuyVbg ? '' : '<small class="rlv-vbg-note">Only the Room Owner can buy wallpapers · Admins can apply owned ones</small>'}
-            ` : ''}
+            <button type="button" class="btn gold full" id="rlvOpenStoreBtn" data-testid="rlv-open-store-btn">🎨 Open Wallpaper Store</button>
+            <small class="rlv-vbg-note">${amAdmin ? 'Preview, buy and apply every wallpaper from the store.' : 'Only Room Owner &amp; Admins can change the wallpaper — you can still browse the store.'}</small>
 
             <div class="rlv-custom-box" data-testid="rlv-custom-bg-box">
               <div class="rlv-custom-head">
@@ -1047,6 +994,13 @@
       if (jumpBg) {
         activeTab = 'backgrounds';
         renderTab();
+        return;
+      }
+
+      if (e.target.closest('#rlvOpenStoreBtn')) {
+        const storeRoom = getLive();
+        m.close();
+        if (typeof openVrBackgroundShopModal === 'function') openVrBackgroundShopModal(storeRoom);
         return;
       }
 
@@ -2460,7 +2414,7 @@
   }
 
   /* Full-screen preview of a Live Video Wallpaper (nothing is applied or paid until the person taps the button) */
-  function openVbgPreview(bgId, modalEl) {
+  function openVbgPreview(bgId, modalEl, opts) {
     const prr = global.PartyRoomRules;
     if (!prr || typeof prr.getVideoBackgroundCatalog !== 'function' || typeof document === 'undefined') return;
     const rm = typeof getActiveVbgRoom === 'function' ? getActiveVbgRoom() : null;
@@ -2493,6 +2447,7 @@
       if (e.target.closest('[data-pv-close]')) return close();
       if (e.target.closest('[data-pv-go]')) {
         close();
+        if (opts && typeof opts.onGo === 'function') { opts.onGo(owned); return; }
         const sel = owned ? `[data-rlv-vbg-apply="${bgId}"]` : `[data-rlv-vbg-buy="${bgId}"]`;
         const btn = modalEl && modalEl.querySelector(sel);
         if (btn && !btn.disabled) btn.click();
@@ -2578,6 +2533,8 @@
     syncRoomVideoBackdrop,
     buyRoomVideoWallpaper,
     applyRoomVideoWallpaper,
+    hydrateOwnedBackgrounds,
+    openVbgPreview,
     // Optional: pin the element that should hold the video (element or CSS selector).
     setVideoBackdropHost(hostOrSelector) {
       vbgHostOverride = hostOrSelector || null;

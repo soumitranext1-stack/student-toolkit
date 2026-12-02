@@ -533,7 +533,111 @@ function renderRoyalBackgroundSvg(bgId) {
 }
 window.renderRoyalBackgroundSvg = renderRoyalBackgroundSvg;
 
+/* ===== Wallpaper Store helpers (used by party-wallpaper-store.js; same rules as the old coin shop) ===== */
+function partyLiveRoom(rm) {
+  if (!rm) return null;
+  return (typeof partyRooms !== 'undefined' && partyRooms.find(r => r && r.id === rm.id)) || rm;
+}
+
+function partyResetRoomBackdropCache() {
+  const root = document.getElementById('partyFsRoot');
+  if (root) {
+    root.dataset.lastBackdrop = '';
+    delete root.dataset.lastBgArtId;
+  }
+}
+
+/** Buy a 7-day coin wallpaper pass and equip it on the room. Returns { ok, error, name, days }. */
+function partyBuyCoinWallpaper(rm, bgId) {
+  const live = partyLiveRoom(rm);
+  const meta = PARTY_BG_META[bgId];
+  if (!live || !meta || meta.type === 'video') return { ok: false, error: 'This wallpaper is not in the Coin Shop' };
+  if (!assertRoomPerm(live, 'edit_settings')) return { ok: false, silent: true, error: 'Only Room Owner or Admins can change the wallpaper' };
+  const cost = Number(meta.coinPrice || 0);
+  const curCoins = Number((typeof me !== 'undefined' && me && me.coins) || 0);
+  if (cost <= 0) return { ok: false, error: 'This wallpaper is free — just apply it' };
+  if (curCoins < cost) return { ok: false, error: `Need ${cost.toLocaleString()} coins to buy ${meta.name}` };
+  if (typeof addReward === 'function') {
+    addReward(-cost, 0, null, true, { silentSfx: true });
+  } else if (typeof me !== 'undefined' && me) {
+    me.coins = curCoins - cost;
+  }
+  saveOwnedRoyalBackgroundId(bgId);
+  live.background = bgId;
+  live.backgroundExpiresAt = meta.durationDays ? Number(getWallpaperPassExpiryMap()[bgId] || 0) : 0;
+  live.updatedAt = Date.now();
+  partyResetRoomBackdropCache();
+  if (live.isOwnedRoom && typeof syncOwnedRoomProfileSnapshot === 'function') syncOwnedRoomProfileSnapshot(live);
+  persistPartyRoom(live);
+  if (typeof updateHud === 'function') updateHud();
+  if (typeof playSfx === 'function') playSfx('levelUp');
+  return { ok: true, name: meta.name, days: Number(meta.durationDays || 0), cost };
+}
+
+/** Equip an already-owned coin wallpaper (or a free dev wallpaper). Returns { ok, error, name }. */
+function partyApplyCoinWallpaper(rm, bgId) {
+  const live = partyLiveRoom(rm);
+  const meta = PARTY_BG_META[bgId];
+  if (!live || !meta || meta.type === 'video') return { ok: false, error: 'Wallpaper not available' };
+  if (!assertRoomPerm(live, 'edit_settings')) return { ok: false, silent: true, error: 'Only Room Owner or Admins can change the wallpaper' };
+  const price = Number(meta.coinPrice || 0);
+  if (price > 0 && !getOwnedRoyalBackgroundIds().has(bgId)) {
+    return { ok: false, error: '7-day wallpaper pass expired — renew it in the Coin Shop' };
+  }
+  if (meta.durationDays && !isWallpaperPassActive(bgId)) {
+    return { ok: false, error: '7-day wallpaper pass expired — renew it in the Coin Shop' };
+  }
+  live.background = bgId;
+  live.backgroundExpiresAt = meta.durationDays ? Number(getWallpaperPassExpiryMap()[bgId] || 0) : 0;
+  live.updatedAt = Date.now();
+  partyResetRoomBackdropCache();
+  if (live.isOwnedRoom && typeof syncOwnedRoomProfileSnapshot === 'function') syncOwnedRoomProfileSnapshot(live);
+  persistPartyRoom(live);
+  return { ok: true, name: meta.name };
+}
+
+/** Change the Room DP / cover. Returns { ok, error, name }. */
+function partySetRoomDp(rm, coverId) {
+  const live = partyLiveRoom(rm);
+  if (!live || !PARTY_COVERS[coverId]) return { ok: false, error: 'DP not available' };
+  if (!assertRoomPerm(live, 'edit_settings')) return { ok: false, silent: true, error: 'Only Room Owner or Admins can change the DP' };
+  live.cover = coverId;
+  live.updatedAt = Date.now();
+  if (live.isOwnedRoom && typeof syncOwnedRoomProfileSnapshot === 'function') syncOwnedRoomProfileSnapshot(live);
+  persistPartyRoom(live);
+  return { ok: true, name: PARTY_COVERS[coverId].name };
+}
+
+/** Developer-only delete of a published asset ('bg' | 'dp' | 'vbg'). Removes it locally and from Firestore. */
+function partyDeleteDevAsset(id, kind) {
+  if (!partyIsDev()) return false;
+  if (kind === 'vbg') return deleteDevVideoWallpaper(id);
+  if (kind === 'dp') delete PARTY_COVERS[id]; else delete PARTY_BG_META[id];
+  writeLocalDevBgAssets(readLocalDevBgAssets().filter(a => a.id !== id));
+  if (typeof F !== 'undefined' && F && typeof db !== 'undefined') {
+    Promise.resolve(F.deleteDoc(F.doc(db, PARTY_DEV_BG_COLLECTION, id))).catch(() => toast('Cloud delete blocked (check Firestore rules)'));
+  }
+  return true;
+}
+
+window.partyBuyCoinWallpaper = partyBuyCoinWallpaper;
+window.partyApplyCoinWallpaper = partyApplyCoinWallpaper;
+window.partySetRoomDp = partySetRoomDp;
+window.partyDeleteDevAsset = partyDeleteDevAsset;
+window.partyGetBgMeta = () => PARTY_BG_META;
+window.partyGetCovers = () => PARTY_COVERS;
+window.partySyncDevAssets = (force) => syncDevBgAssetsFromCloud(force);
+
+/* Single entry point: Edit Room button, Theme button and Room Info → Backgrounds all open the same Wallpaper Store. */
 function openVrBackgroundShopModal(rm) {
+  if (!rm) return;
+  const store = window.PartyWallpaperStore;
+  if (store && typeof store.open === 'function') { store.open(rm); return; }
+  openVrBackgroundShopModalLegacy(rm);
+}
+
+/* Old two-store coin modal — only used if party-wallpaper-store.js failed to load. */
+function openVrBackgroundShopModalLegacy(rm) {
   if (!rm) return;
   const now = Date.now();
   const rules = PRR();
@@ -542,7 +646,7 @@ function openVrBackgroundShopModal(rm) {
     : { level: 1 };
   const roomLv = Number(lvInfo.level || 1);
   const ownedSet = getOwnedRoyalBackgroundIds();
-  const allBgs = Object.values(PARTY_BG_META);
+  const allBgs = Object.values(PARTY_BG_META).filter(b => b && b.type !== 'video');
   const curCover = rm.cover || 'cover_tensura';
 
   const m = modal('🎨 Room Backgrounds, DP & Coin Shop', `
@@ -9916,11 +10020,9 @@ function openPartyAdvancedPanel(rm, initialTab) {
               </select>
             </div>
             <div>
-              <label for="advpEditBg">Background &amp; Wallpaper</label>
-              <select id="advpEditBg" ${amAdmin ? '' : 'disabled'}>
-                ${Object.values(PARTY_BG_META).map(b => `<option value="${b.id}" ${live.background === b.id ? 'selected' : ''}>${b.name}</option>`).join('')}
-              </select>
-              <button type="button" class="btn sm gold full" id="advpOpenBgShopBtn" style="margin-top:6px">👑 Coin Wallpaper Shop</button>
+              <label>Background &amp; Wallpaper</label>
+              <div class="advp-bg-now" data-testid="advp-bg-now" style="padding:9px 12px;border-radius:12px;border:1px solid var(--bd);background:var(--card2);font-size:12.5px;font-weight:700">🎨 ${esc((PARTY_BG_META[getRoomEffectiveBgId(live)] && PARTY_BG_META[getRoomEffectiveBgId(live)].name) || 'Club')}</div>
+              <button type="button" class="btn sm gold full" id="advpOpenBgShopBtn" data-testid="advp-open-store-btn" style="margin-top:6px">🎨 Open Wallpaper Store</button>
             </div>
           </div>
           <label for="advpEditPass" style="margin-top:8px">Room Password (Optional · Leave empty for Open Room)</label>
@@ -10156,7 +10258,7 @@ function openPartyAdvancedPanel(rm, initialTab) {
       const nextTag = $('#advpEditTag', m)?.value || live.tag;
       const nextMode = $('#advpEditMode', m)?.value || live.mode;
       const nextCover = $('#advpEditCover', m)?.value || live.cover;
-      const nextBg = $('#advpEditBg', m)?.value || live.background;
+      const nextBg = live.background; // wallpaper is changed only through the Wallpaper Store (purchase / level rules apply)
       const prevMode = live.mode;
       if (nextTitle) live.title = nextTitle;
       live.tag = nextTag;
