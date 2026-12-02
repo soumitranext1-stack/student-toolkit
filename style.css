@@ -25782,3 +25782,67 @@ body.st-viewer-lock{overflow:hidden !important}
   from{opacity:.25;transform:scale(.7)}
   to{opacity:1;transform:scale(1.3)}
 }
+
+/* ===== Dev-only Add Background form + pass countdown ===== */
+.vr-dev-bg-form{display:flex;flex-direction:column;gap:10px}
+.vr-dev-bg-form label:not(.btn){display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:700}
+.vr-dev-bg-form input[type=text],.vr-dev-bg-form input[type=number],.vr-dev-bg-form input[type=url]{padding:10px;border-radius:10px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.06);color:inherit;font-size:14px}
+.vr-dev-bg-or{text-align:center;font-size:11px;opacity:.6}
+.vr-dev-bg-preview{height:140px;border-radius:14px;border:1px dashed rgba(255,255,255,.25);display:flex;align-items:center;justify-content:center;font-size:12px;opacity:.9;background-size:cover}
+.vr-bg-price-tag[data-pass-left]{font-variant-numeric:tabular-nums}
+
+/* ===== v70 Party room bottom dock fix: smaller typing box + Mic/Speaker buttons + working Emoji bar ===== */
+/* 1) Bring back Speaker + Mic buttons (older rule hid every dock button except send/emoji/gift/daily) */
+#partyFsRoot .pfs-dock-v14 > #pfsSpkBtn,
+#partyFsRoot .pfs-dock-v14 > #pfsMicBtn {
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+}
+/* 2) Smaller typing box and compact round buttons so everything fits on one row */
+#partyFsRoot .pfs-dock-v14 {
+  gap: 4px !important;
+  padding-left: 6px !important;
+  padding-right: 6px !important;
+}
+#partyFsRoot .pfs-dock-v14 input#pfsChatIn {
+  flex: 1 1 0 !important;
+  min-width: 0 !important;
+  height: 30px !important;
+  font-size: 12px !important;
+  padding: 0 10px !important;
+  border-radius: 15px !important;
+}
+#partyFsRoot .pfs-dock-v14 .pfs-dock-ico,
+#partyFsRoot .pfs-dock-v14 .pfs-dock-send {
+  width: 30px !important;
+  height: 30px !important;
+  min-width: 30px !important;
+  font-size: 14px !important;
+  flex-shrink: 0;
+}
+#partyFsRoot .pfs-dock-v14 #pfsSpkBtn.off,
+#partyFsRoot .pfs-dock-v14 #pfsMicBtn.muted {
+  background: rgba(153, 27, 27, .55) !important;
+  border-color: #f87171 !important;
+}
+#partyFsRoot .pfs-dock-v14 #pfsSpkBtn.on,
+#partyFsRoot .pfs-dock-v14 #pfsMicBtn.live {
+  background: rgba(5, 150, 105, .45) !important;
+  border-color: #34d399 !important;
+}
+/* 3) Emoji reaction bar: it was force-hidden with display:none!important, so the 😊 button did nothing */
+#partyFsRoot .pfs-react-dock:not([hidden]) {
+  display: flex !important;
+  background: rgba(10, 16, 28, .82) !important;
+  border: 1px solid rgba(148, 163, 184, .22) !important;
+  border-radius: 14px !important;
+  backdrop-filter: blur(10px) !important;
+  -webkit-backdrop-filter: blur(10px) !important;
+  padding: 6px 8px !important;
+  margin: 0 6px 6px !important;
+  z-index: 30;
+}
+#partyFsRoot .pfs-react-dock[hidden] { display: none !important; }
+/* Floating emoji pops must be visible when someone reacts */
+#partyFsRoot .pfs-fx-layer { display: block !important; pointer-events: none !important; }

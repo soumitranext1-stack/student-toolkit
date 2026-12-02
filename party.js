@@ -1,207 +1,3 @@
-
-const CUSTOM_ANIMATED_REACTIONS = {
-  '🔥': {
-    id: 'phoenix_flame',
-    label: 'Inferno Flame',
-    accent: '#ff6b35',
-    sparks: ['🔥', '✨', '💥'],
-    svg: `<svg viewBox="0 0 80 80" class="vr-rx-svg rx-flame" aria-hidden="true">
-      <defs>
-        <radialGradient id="rxFlameCore" cx="50%" cy="62%" r="55%">
-          <stop offset="0%" stop-color="#fffbeb"/>
-          <stop offset="35%" stop-color="#fde047"/>
-          <stop offset="72%" stop-color="#f97316"/>
-          <stop offset="100%" stop-color="#dc2626"/>
-        </radialGradient>
-        <linearGradient id="rxFlameRing" x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stop-color="#fef08a"/>
-          <stop offset="100%" stop-color="#ef4444"/>
-        </linearGradient>
-      </defs>
-      <circle cx="40" cy="44" r="28" fill="none" stroke="url(#rxFlameRing)" stroke-width="2.5" stroke-dasharray="10 6" class="rx-spin-ring"/>
-      <path d="M40 10 C49 24, 62 32, 58 51 C55 63, 46 69, 40 69 C33 69, 23 62, 22 49 C20 35, 31 27, 33 19 C35 25, 39 26, 40 10 Z" fill="url(#rxFlameCore)" class="rx-flame-body"/>
-      <path d="M40 31 C45 39, 50 45, 47 55 C45 61, 42 64, 40 64 C37 64, 33 60, 33 54 C32 46, 37 40, 40 31 Z" fill="#fff7ed" opacity="0.92"/>
-      <circle cx="22" cy="24" r="3" fill="#fde047" class="rx-spark s1"/>
-      <circle cx="59" cy="22" r="2.6" fill="#fb923c" class="rx-spark s2"/>
-      <circle cx="62" cy="48" r="2.2" fill="#fef08a" class="rx-spark s3"/>
-    </svg>`
-  },
-  '❤️': {
-    id: 'royal_heart',
-    label: 'Heart Shockwave',
-    accent: '#f43f5e',
-    sparks: ['💖', '💕', '✨'],
-    svg: `<svg viewBox="0 0 80 80" class="vr-rx-svg rx-heart" aria-hidden="true">
-      <defs>
-        <linearGradient id="rxHeartGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stop-color="#fda4af"/>
-          <stop offset="45%" stop-color="#f43f5e"/>
-          <stop offset="100%" stop-color="#be123c"/>
-        </linearGradient>
-      </defs>
-      <circle cx="40" cy="42" r="24" fill="none" stroke="#fda4af" stroke-width="2.5" class="rx-pulse-wave"/>
-      <circle cx="40" cy="42" r="31" fill="none" stroke="#f43f5e" stroke-width="1.6" stroke-dasharray="6 6" class="rx-spin-ring"/>
-      <path d="M40 64 C40 64 16 49 16 32 C16 23 23 17 31 17 C35.5 17 38.5 19.5 40 22.5 C41.5 19.5 44.5 17 49 17 C57 17 64 23 64 32 C64 49 40 64 40 64 Z" fill="url(#rxHeartGrad)" class="rx-heart-core"/>
-      <path d="M25 27 C27 23, 31 22, 34 23" fill="none" stroke="#fff" stroke-width="2.8" stroke-linecap="round" opacity="0.85"/>
-      <path d="M12 42 L24 42 L28 34 L33 50 L38 30 L43 47 L47 40 L68 40" fill="none" stroke="#ffe4e6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="0.8"/>
-    </svg>`
-  },
-  '😂': {
-    id: 'giggle_burst',
-    label: 'Mega LOL',
-    accent: '#facc15',
-    sparks: ['😆', '⭐', '💫'],
-    svg: `<svg viewBox="0 0 80 80" class="vr-rx-svg rx-lol" aria-hidden="true">
-      <defs>
-        <radialGradient id="rxGoldFace" cx="42%" cy="35%" r="62%">
-          <stop offset="0%" stop-color="#fef9c3"/>
-          <stop offset="55%" stop-color="#facc15"/>
-          <stop offset="100%" stop-color="#d97706"/>
-        </radialGradient>
-      </defs>
-      <circle cx="40" cy="41" r="25" fill="url(#rxGoldFace)" stroke="#fef08a" stroke-width="2" class="rx-wobble-face"/>
-      <path d="M26 35 L33 31 L27 28" fill="none" stroke="#78350f" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
-      <path d="M54 35 L47 31 L53 28" fill="none" stroke="#78350f" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
-      <path d="M27 43 Q40 58 53 43 Z" fill="#7f1d1d"/>
-      <path d="M31 45 Q40 48 49 45" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/>
-      <path d="M16 36 C11 40, 11 46, 16 47 C20 47, 21 41, 16 36 Z" fill="#38bdf8" class="rx-tear t1"/>
-      <path d="M64 36 C69 40, 69 46, 64 47 C60 47, 59 41, 64 36 Z" fill="#38bdf8" class="rx-tear t2"/>
-    </svg>`
-  },
-  '👏': {
-    id: 'golden_clap',
-    label: 'Thunder Applause',
-    accent: '#fbbf24',
-    sparks: ['✨', '🌟', '👏'],
-    svg: `<svg viewBox="0 0 80 80" class="vr-rx-svg rx-clap" aria-hidden="true">
-      <circle cx="40" cy="40" r="29" fill="none" stroke="#fde047" stroke-width="2.2" stroke-dasharray="4 7" class="rx-spin-ring"/>
-      <g class="rx-clap-rays" stroke="#fef08a" stroke-width="2.6" stroke-linecap="round">
-        <line x1="40" y1="9" x2="40" y2="17"/>
-        <line x1="21" y1="15" x2="26" y2="21"/>
-        <line x1="59" y1="15" x2="54" y2="21"/>
-        <line x1="14" y1="31" x2="21" y2="33"/>
-        <line x1="66" y1="31" x2="59" y2="33"/>
-      </g>
-      <text x="40" y="53" text-anchor="middle" font-size="34" class="rx-clap-hands">👏</text>
-    </svg>`
-  },
-  '🎉': {
-    id: 'party_cannon',
-    label: 'Confetti Cannon',
-    accent: '#a855f7',
-    sparks: ['🎊', '✨', '🎈'],
-    svg: `<svg viewBox="0 0 80 80" class="vr-rx-svg rx-party" aria-hidden="true">
-      <polygon points="18,62 32,32 50,50" fill="#f59e0b" stroke="#fef08a" stroke-width="2" stroke-linejoin="round"/>
-      <line x1="24" y1="49" x2="38" y2="55" stroke="#dc2626" stroke-width="3"/>
-      <circle cx="48" cy="22" r="3.5" fill="#f43f5e" class="rx-spark s1"/>
-      <circle cx="62" cy="30" r="3.5" fill="#38bdf8" class="rx-spark s2"/>
-      <circle cx="56" cy="14" r="3" fill="#4ade80" class="rx-spark s3"/>
-      <rect x="38" y="14" width="6" height="6" rx="1.5" fill="#fde047" transform="rotate(24 41 17)" class="rx-spin-ring"/>
-      <rect x="58" y="42" width="6" height="6" rx="1.5" fill="#e879f9" transform="rotate(-18 61 45)" class="rx-spin-ring"/>
-    </svg>`
-  },
-  '💎': {
-    id: 'prism_diamond',
-    label: 'Prism Diamond',
-    accent: '#38bdf8',
-    sparks: ['💎', '❄️', '✨'],
-    svg: `<svg viewBox="0 0 80 80" class="vr-rx-svg rx-gem" aria-hidden="true">
-      <defs>
-        <linearGradient id="rxGemGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stop-color="#e0f2fe"/>
-          <stop offset="45%" stop-color="#38bdf8"/>
-          <stop offset="100%" stop-color="#6366f1"/>
-        </linearGradient>
-      </defs>
-      <polygon points="40,10 68,40 40,70 12,40" fill="none" stroke="#7dd3fc" stroke-width="2" class="rx-pulse-wave"/>
-      <polygon points="26,22 54,22 65,36 40,64 15,36" fill="url(#rxGemGrad)" stroke="#ffffff" stroke-width="2" stroke-linejoin="round" class="rx-gem-core"/>
-      <polyline points="15,36 40,36 65,36" fill="none" stroke="#e0f2fe" stroke-width="1.6"/>
-      <polyline points="26,22 40,36 54,22" fill="none" stroke="#ffffff" stroke-width="1.6"/>
-      <line x1="40" y1="36" x2="40" y2="64" stroke="#bae6fd" stroke-width="1.6"/>
-    </svg>`
-  },
-  '👑': {
-    id: 'emperor_crown',
-    label: 'Royal Crown',
-    accent: '#ffd36b',
-    sparks: ['👑', '✨', '🌟'],
-    svg: `<svg viewBox="0 0 80 80" class="vr-rx-svg rx-crown" aria-hidden="true">
-      <defs>
-        <linearGradient id="rxCrownGrad" x1="0%" y1="0%" x2="0%" y2="100%">
-          <stop offset="0%" stop-color="#fef9c3"/>
-          <stop offset="50%" stop-color="#fbbf24"/>
-          <stop offset="100%" stop-color="#b45309"/>
-        </linearGradient>
-      </defs>
-      <circle cx="40" cy="42" r="30" fill="none" stroke="#fde047" stroke-width="2" stroke-dasharray="8 5" class="rx-spin-ring"/>
-      <path d="M16 54 L13 26 L29 39 L40 20 L51 39 L67 26 L64 54 Z" fill="url(#rxCrownGrad)" stroke="#fffbeb" stroke-width="2" stroke-linejoin="round" class="rx-crown-body"/>
-      <rect x="16" y="54" width="48" height="7" rx="3.5" fill="#92400e" stroke="#fde047" stroke-width="1.5"/>
-      <circle cx="40" cy="43" r="3.5" fill="#ef4444"/>
-      <circle cx="26" cy="46" r="2.6" fill="#38bdf8"/>
-      <circle cx="54" cy="46" r="2.6" fill="#38bdf8"/>
-    </svg>`
-  },
-  '😮': {
-    id: 'shock_bolt',
-    label: 'Thunder Shock',
-    accent: '#22d3ee',
-    sparks: ['⚡', '💥', '✨'],
-    svg: `<svg viewBox="0 0 80 80" class="vr-rx-svg rx-shock" aria-hidden="true">
-      <circle cx="40" cy="40" r="27" fill="none" stroke="#22d3ee" stroke-width="2.5" class="rx-pulse-wave"/>
-      <polygon points="44,10 22,43 38,43 33,70 58,36 42,36" fill="#fde047" stroke="#38bdf8" stroke-width="2" stroke-linejoin="round" class="rx-bolt-core"/>
-    </svg>`
-  }
-};
-window.CUSTOM_ANIMATED_REACTIONS = CUSTOM_ANIMATED_REACTIONS;
-
-const reactionComboTracker = new Map();
-function computeReactionCombo(uidKey, emoji) {
-  const k = `${uidKey || 'me'}:${emoji}`;
-  const now = Date.now();
-  const prev = reactionComboTracker.get(k);
-  const count = (prev && (now - prev.ts) < 2600) ? Math.min(99, prev.count + 1) : 1;
-  reactionComboTracker.set(k, { count, ts: now });
-  return count;
-}
-
-function renderCustomReactionBurst(container, emoji, whoName, uidKey) {
-  if (!container || !emoji) return;
-  const customMeta = CUSTOM_ANIMATED_REACTIONS[emoji] || null;
-  const comboCount = computeReactionCombo(uidKey, emoji);
-  while (container.childElementCount >= 14) {
-    try { container.firstElementChild.remove(); } catch { break; }
-  }
-  const el = document.createElement('div');
-  el.className = `pfs-rx-float pfs-rx-custom ${comboCount >= 3 ? 'is-mega' : ''}`;
-  el.dataset.testid = 'vr-floating-emoji';
-  const leftPct = 16 + Math.floor(Math.random() * 68);
-  const driftX = (Math.random() * 56 - 28).toFixed(1);
-  const tiltDeg = (Math.random() * 24 - 12).toFixed(1);
-  el.style.left = `${leftPct}%`;
-  el.style.setProperty('--rx-dx', `${driftX}px`);
-  el.style.setProperty('--rx-rot', `${tiltDeg}deg`);
-  el.style.setProperty('--rx-accent', customMeta ? customMeta.accent : '#ffd36b');
-
-  const sparksList = customMeta ? customMeta.sparks : ['✨', '⭐', '💫'];
-  const sparksHtml = sparksList.map((sp, i) => {
-    const ang = (i * 120) + Math.floor(Math.random() * 40);
-    return `<span class="pfs-rx-particle" style="--p-ang:${ang}deg;--p-delay:${i * 0.08}s">${sp}</span>`;
-  }).join('');
-
-  const artHtml = customMeta
-    ? `<div class="pfs-rx-art-box">${customMeta.svg}${sparksHtml}</div>`
-    : `<div class="pfs-rx-art-box"><span class="pfs-rx-em">${esc(emoji)}</span>${sparksHtml}</div>`;
-
-  const comboHtml = comboCount > 1
-    ? `<span class="pfs-rx-combo">x${comboCount}${comboCount >= 5 ? ' 🔥' : ''}</span>`
-    : '';
-
-  el.innerHTML = `${artHtml}<div class="pfs-rx-tag-row"><span class="pfs-rx-who">${esc(whoName || 'Player')}</span>${comboHtml}</div>`;
-  container.appendChild(el);
-  setTimeout(() => { try { el.remove(); } catch {} }, 2550);
-}
-window.renderCustomReactionBurst = renderCustomReactionBurst;
-
 "use strict";
 /* =====================================================================
    FULL-SCREEN VOICE / PARTY ROOMS (v36)
@@ -219,6 +15,61 @@ const PARTY_MODES_META = {
   video: { id: 'video', name: 'Video', badge: 'Watch', desc: 'Synced YouTube watch-together stage + seats.' },
   games: { id: 'games', name: 'Games', badge: 'Games', desc: 'In-room party mini-games & Arena launches.' }
 };
+
+/* ===== Developer-added Room Background Assets (no coding needed) =====
+   Developer adds name + price + image from the shop modal. Stored in Firestore
+   collection "party_bg_assets" (shared with everyone) + localStorage cache. */
+const PARTY_DEV_BG_STORAGE_KEY = 'sg_party_dev_bg_assets_v1';
+const PARTY_DEV_BG_COLLECTION = 'party_bg_assets';
+const PARTY_PASS_DAYS = 7;
+
+function partyIsDev() {
+  try {
+    return typeof isDevSession === 'function' ? !!isDevSession() : (typeof devMode !== 'undefined' && !!devMode);
+  } catch { return false; }
+}
+
+function sanitizeDevBgImage(raw) {
+  const s = String(raw || '').trim();
+  if (!s || s.length > 260000) return '';
+  if (/[\r\n"<>()\\]/.test(s)) return '';
+  if (/^https:\/\/[^\s]+$/i.test(s)) return s;
+  if (/^data:image\/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(s)) return s;
+  return '';
+}
+
+function devBgAssetToMeta(a) {
+  const img = sanitizeDevBgImage(a && a.imageUrl);
+  const id = String((a && a.id) || '').replace(/[^a-zA-Z0-9_]/g, '').slice(0, 40);
+  if (!id || !img) return null;
+  const price = Math.max(0, Math.min(1000000, Math.round(Number(a.coinPrice || 0))));
+  return {
+    id,
+    name: String(a.name || 'New Background').slice(0, 28),
+    minLevel: 1,
+    coinPrice: price,
+    durationDays: price > 0 ? PARTY_PASS_DAYS : 0,
+    animated: false,
+    specialShop: true,
+    devAsset: true,
+    imageUrl: img,
+    ownedUnlock: false,
+    category: 'Coin Shop',
+    accent: String(a.accent || '#fbbf24'),
+    css: `linear-gradient(180deg, rgba(8, 10, 20, .28) 0%, rgba(8, 10, 20, .5) 100%), url("${img}") center / cover no-repeat`
+  };
+}
+
+function readLocalDevBgAssets() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(PARTY_DEV_BG_STORAGE_KEY) || '[]');
+    return Array.isArray(raw) ? raw : [];
+  } catch { return []; }
+}
+
+function writeLocalDevBgAssets(list) {
+  try { localStorage.setItem(PARTY_DEV_BG_STORAGE_KEY, JSON.stringify(list)); } catch {}
+}
 
 const PARTY_BG_META = (() => {
   const baseList = (typeof window !== 'undefined' && window.PartyRoomRules && Array.isArray(window.PartyRoomRules.ROOM_BACKGROUNDS))
@@ -312,8 +163,60 @@ const PARTY_BG_META = (() => {
   shopWallpapers.forEach((sw) => {
     map[sw.id] = { ...(map[sw.id] || {}), ...sw };
   });
+  readLocalDevBgAssets().forEach((a) => {
+    const meta = devBgAssetToMeta(a);
+    if (meta) map[meta.id] = meta;
+  });
+  // RULE: nothing paid is permanent — every priced background is a 7-day pass only.
+  Object.values(map).forEach((m) => {
+    if (m && Number(m.coinPrice || 0) > 0) m.durationDays = PARTY_PASS_DAYS;
+  });
   return map;
 })();
+
+let _devBgCloudSyncing = false;
+async function syncDevBgAssetsFromCloud(force) {
+  if (_devBgCloudSyncing) return false;
+  if (typeof F === 'undefined' || !F || typeof db === 'undefined' || !db) return false;
+  _devBgCloudSyncing = true;
+  let changed = false;
+  try {
+    const snap = await F.getDocs(F.collection(db, PARTY_DEV_BG_COLLECTION));
+    const cloud = [];
+    snap.forEach((d) => { const v = d.data(); if (v && v.id) cloud.push(v); });
+    const cloudIds = new Set(cloud.map((a) => a.id));
+    Object.keys(PARTY_BG_META).forEach((k) => {
+      if (PARTY_BG_META[k] && PARTY_BG_META[k].devAsset && !cloudIds.has(k)) { delete PARTY_BG_META[k]; changed = true; }
+    });
+    cloud.forEach((a) => {
+      const meta = devBgAssetToMeta(a);
+      if (!meta) return;
+      if (!PARTY_BG_META[meta.id]) changed = true;
+      PARTY_BG_META[meta.id] = meta;
+    });
+    writeLocalDevBgAssets(cloud);
+  } catch (err) {
+    /* Firestore rules may block read — local cache still works */
+  }
+  _devBgCloudSyncing = false;
+  if (changed) {
+    const root = document.getElementById('partyFsRoot');
+    if (root) { root.dataset.lastBackdrop = ''; root.dataset.lastBgArtId = ''; }
+    if (typeof renderFullScreenPartyRoom === 'function' && typeof activePartyRoomId !== 'undefined' && activePartyRoomId) {
+      try { renderFullScreenPartyRoom(); } catch {}
+    }
+  }
+  return changed;
+}
+setTimeout(() => { syncDevBgAssetsFromCloud(); }, 2500);
+
+function getRoomEffectiveBgId(rm) {
+  const id = rm && rm.background;
+  const meta = id && PARTY_BG_META[id];
+  if (!meta) return 'club';
+  if (meta.durationDays && Number(rm.backgroundExpiresAt || 0) > 0 && Number(rm.backgroundExpiresAt) <= Date.now()) return 'club';
+  return id;
+}
 
 const ROYAL_BG_SHOP_STORAGE_KEY = 'sg_vr_owned_royal_bgs_v1';
 const WALLPAPER_PASS_STORAGE_KEY = 'sg_vr_wallpaper_passes_v1';
@@ -485,6 +388,7 @@ function openVrBackgroundShopModal(rm) {
         <span>Room Level: <b>Lv.${roomLv}</b></span>
         <span>Coins: <b id="vrBgShopCoins">${Number((typeof me !== 'undefined' && me && me.coins) || 0).toLocaleString()} 🪙</b></span>
       </div>
+      ${partyIsDev() ? `<button type="button" class="btn sm gold full" data-dev-add-bg="1" data-testid="dev-add-bg-btn" style="margin-bottom:8px">➕ Add Background (Developer only)</button>` : ''}
 
       <div class="vr-bg-sec-label">Room DP &amp; Cover</div>
       <div class="vr-dp-strip">
@@ -513,9 +417,10 @@ function openVrBackgroundShopModal(rm) {
             <div class="vr-bg-tile ${isSelected ? 'selected' : ''}" style="background:${bg.css}">
               <div class="vr-bg-tile-meta">
                 <b>${esc(bg.name)}</b>
-                <span class="vr-bg-price-tag">${esc(statusTxt)}</span>
+                <span class="vr-bg-price-tag" ${isPass && isBought && !lvLocked ? `data-pass-left="${esc(bg.id)}"` : ''}>${isPass && isBought && !lvLocked ? '⏳ ' : ''}${esc(statusTxt)}</span>
               </div>
               <div class="vr-bg-tile-acts">
+                ${partyIsDev() && bg.devAsset ? `<button type="button" class="btn sm red" data-dev-del-bg="${esc(bg.id)}" title="Delete this background">🗑</button>` : ''}
                 ${price > 0 && !isBought
                   ? `<button type="button" class="btn sm gold full" data-buy-vrbg="${esc(bg.id)}" data-testid="buy-vrbg-${esc(bg.id)}">${isPass ? `7d Pass · ${price.toLocaleString()} 🪙` : `Buy ${price.toLocaleString()} 🪙`}</button>`
                   : `<button type="button" class="btn sm ${isSelected ? 'ok' : 'ghost'} full" data-use-vrbg="${esc(bg.id)}" data-testid="use-vrbg-${esc(bg.id)}" ${lvLocked ? 'disabled' : ''}>${isSelected ? 'Equipped ✓' : 'Apply'}</button>`
@@ -528,7 +433,47 @@ function openVrBackgroundShopModal(rm) {
     </div>
   `, 'vr-bg-shop-sheet');
 
+  const passTick = setInterval(() => {
+    if (!document.body.contains(m)) { clearInterval(passTick); return; }
+    m.querySelectorAll('[data-pass-left]').forEach((el) => {
+      el.textContent = '⏳ ' + formatWallpaperPassLeft(el.dataset.passLeft);
+    });
+  }, 30000);
+  syncDevBgAssetsFromCloud().then((changed) => {
+    if (changed && document.body.contains(m)) {
+      const live = partyRooms.find(r => r && r.id === rm.id) || rm;
+      m.close();
+      openVrBackgroundShopModal(live);
+    }
+  });
+
   m.addEventListener('click', (e) => {
+    const devAdd = e.target.closest('[data-dev-add-bg]');
+    if (devAdd) {
+      if (!partyIsDev()) return toast('Developer only tool');
+      openDevAddBackgroundModal(() => {
+        const live = partyRooms.find(r => r && r.id === rm.id) || rm;
+        m.close();
+        openVrBackgroundShopModal(live);
+      });
+      return;
+    }
+    const devDel = e.target.closest('[data-dev-del-bg]');
+    if (devDel && devDel.dataset.devDelBg) {
+      if (!partyIsDev()) return toast('Developer only tool');
+      const delId = devDel.dataset.devDelBg;
+      if (!confirm('Delete this background for everyone?')) return;
+      delete PARTY_BG_META[delId];
+      writeLocalDevBgAssets(readLocalDevBgAssets().filter(a => a.id !== delId));
+      if (typeof F !== 'undefined' && F && typeof db !== 'undefined') {
+        Promise.resolve(F.deleteDoc(F.doc(db, PARTY_DEV_BG_COLLECTION, delId))).catch(() => toast('Cloud delete blocked (check Firestore rules)'));
+      }
+      toast('🗑 Background deleted');
+      const live = partyRooms.find(r => r && r.id === rm.id) || rm;
+      m.close();
+      openVrBackgroundShopModal(live);
+      return;
+    }
     const dpBtn = e.target.closest('[data-set-vr-dp]');
     if (dpBtn && dpBtn.dataset.setVrDp) {
       const live = partyRooms.find(r => r && r.id === rm.id) || rm;
@@ -562,6 +507,7 @@ function openVrBackgroundShopModal(rm) {
       saveOwnedRoyalBackgroundId(bgId);
       const live = partyRooms.find(r => r && r.id === rm.id) || rm;
       live.background = bgId;
+      live.backgroundExpiresAt = (meta && meta.durationDays) ? Number(getWallpaperPassExpiryMap()[bgId] || 0) : 0;
       live.updatedAt = Date.now();
       if (live.isOwnedRoom && typeof syncOwnedRoomProfileSnapshot === 'function') {
         syncOwnedRoomProfileSnapshot(live);
@@ -586,6 +532,7 @@ function openVrBackgroundShopModal(rm) {
         return toast('7-day wallpaper pass expired — unlock again in Coin Shop');
       }
       live.background = bgId;
+      live.backgroundExpiresAt = (PARTY_BG_META[bgId] && PARTY_BG_META[bgId].durationDays) ? Number(getWallpaperPassExpiryMap()[bgId] || 0) : 0;
       live.updatedAt = Date.now();
       const root = document.getElementById('partyFsRoot');
       if (root) {
@@ -601,6 +548,88 @@ function openVrBackgroundShopModal(rm) {
     }
   });
 }
+function compressImageFileToDataUrl(file, maxW, maxH, startQ) {
+  return new Promise((resolve, reject) => {
+    const fr = new FileReader();
+    fr.onerror = () => reject(new Error('read failed'));
+    fr.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('bad image'));
+      img.onload = () => {
+        const ratio = Math.min(1, maxW / img.width, maxH / img.height);
+        const w = Math.max(1, Math.round(img.width * ratio));
+        const h = Math.max(1, Math.round(img.height * ratio));
+        const cv = document.createElement('canvas');
+        cv.width = w; cv.height = h;
+        cv.getContext('2d').drawImage(img, 0, 0, w, h);
+        let q = startQ || 0.8;
+        let out = cv.toDataURL('image/jpeg', q);
+        while (out.length > 220000 && q > 0.35) { q -= 0.1; out = cv.toDataURL('image/jpeg', q); }
+        resolve(out);
+      };
+      img.src = fr.result;
+    };
+    fr.readAsDataURL(file);
+  });
+}
+
+function openDevAddBackgroundModal(onDone) {
+  if (!partyIsDev()) return toast('Developer only tool');
+  let imageUrl = '';
+  const m = modal('➕ Add Room Background (Dev)', `
+    <div class="vr-dev-bg-form" data-testid="dev-add-bg-modal">
+      <label>Name<input id="devBgName" type="text" maxlength="28" placeholder="e.g. Neon Sakura Night"></label>
+      <label>Price (coins) — paid = 7 days only, 0 = free<input id="devBgPrice" type="number" min="0" step="10" value="500"></label>
+      <label>Image URL (https://)<input id="devBgUrl" type="url" placeholder="https://..."></label>
+      <div class="vr-dev-bg-or">or</div>
+      <label class="btn sm ghost" for="devBgFile">📁 Upload image</label>
+      <input id="devBgFile" type="file" accept="image/*" hidden>
+      <div id="devBgPreview" class="vr-dev-bg-preview">Preview</div>
+      <button type="button" class="btn gold full" id="devBgSave">Save Background</button>
+    </div>
+  `, 'vr-bg-shop-sheet');
+  const prev = m.querySelector('#devBgPreview');
+  const setPreview = (url) => {
+    imageUrl = sanitizeDevBgImage(url);
+    prev.style.background = imageUrl ? `url("${imageUrl}") center / cover no-repeat` : '';
+    prev.textContent = imageUrl ? '' : 'Preview';
+  };
+  m.querySelector('#devBgUrl').addEventListener('input', (e) => setPreview(e.target.value));
+  m.querySelector('#devBgFile').addEventListener('change', async (e) => {
+    const f = e.target.files && e.target.files[0];
+    if (!f) return;
+    try {
+      const out = await compressImageFileToDataUrl(f, 1080, 1920, 0.8);
+      m.querySelector('#devBgUrl').value = '';
+      setPreview(out);
+    } catch { toast('Could not read that image'); }
+  });
+  m.querySelector('#devBgSave').addEventListener('click', async () => {
+    const name = m.querySelector('#devBgName').value.trim();
+    const price = Math.max(0, Math.round(Number(m.querySelector('#devBgPrice').value || 0)));
+    if (!name) return toast('Enter a background name');
+    if (!imageUrl) return toast('Add a valid https image URL or upload an image');
+    const id = 'dev_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    const asset = { id, name, coinPrice: price, imageUrl, accent: '#fbbf24', createdAt: Date.now(), createdBy: (typeof uid !== 'undefined' && uid) || '' };
+    const meta = devBgAssetToMeta(asset);
+    if (!meta) return toast('Invalid image');
+    if (price > 0) meta.durationDays = PARTY_PASS_DAYS;
+    PARTY_BG_META[id] = meta;
+    writeLocalDevBgAssets([...readLocalDevBgAssets(), asset]);
+    let cloudOk = false;
+    try {
+      if (typeof F !== 'undefined' && F && typeof db !== 'undefined') {
+        await F.setDoc(F.doc(db, PARTY_DEV_BG_COLLECTION, id), asset);
+        cloudOk = true;
+      }
+    } catch {}
+    toast(cloudOk ? `✨ "${name}" added for everyone` : `Saved on this device only — allow writes to "${PARTY_DEV_BG_COLLECTION}" in Firestore rules`);
+    m.close();
+    if (typeof onDone === 'function') onDone();
+  });
+}
+window.openDevAddBackgroundModal = openDevAddBackgroundModal;
+
 window.openVrBackgroundShopModal = openVrBackgroundShopModal;
 
 const PARTY_COVERS = {
@@ -901,6 +930,7 @@ function normalizePartyRoom(rm) {
     mode,
     modeUpdatedAt: Number(rm.modeUpdatedAt || 0),
     background,
+    backgroundExpiresAt: Number(rm.backgroundExpiresAt || 0),
     password: String(rm.password || '').trim().slice(0, 20),
     creatorUid,
     hostUid: effectiveHostUid,
@@ -5656,6 +5686,7 @@ function syncOwnedRoomProfileSnapshot(rm) {
     mode: rm.mode || me.ownedRoom.mode || 'normal',
     cover: rm.cover || me.ownedRoom.cover || 'cover_crown',
     background: rm.background || me.ownedRoom.background || 'club',
+    backgroundExpiresAt: Number(rm.backgroundExpiresAt || 0),
     customBackgroundUrl: String(rm.customBackgroundUrl || me.ownedRoom.customBackgroundUrl || ''),
     roomRules: String(rm.roomRules || me.ownedRoom.roomRules || ''),
     password: String(rm.password || ''),
@@ -6616,13 +6647,17 @@ function resolvePartyRoomBackdrop(rm, themeOverride) {
   const bgList = Object.values(PARTY_BG_META);
   const unlockedBgs = bgList.filter(b => Number(b.minLevel || 1) <= Number(lvInfo.level || 1));
   const fallbackBg = unlockedBgs.length ? unlockedBgs[unlockedBgs.length - 1] : PARTY_BG_META.club;
-  const chosenBg = (rm && rm.background && PARTY_BG_META[rm.background] && Number(PARTY_BG_META[rm.background].minLevel || 1) <= Number(lvInfo.level || 1))
-    ? PARTY_BG_META[rm.background]
+  const effId = rm ? getRoomEffectiveBgId(rm) : 'club';
+  const chosenBg = (rm && effId && PARTY_BG_META[effId] && Number(PARTY_BG_META[effId].minLevel || 1) <= Number(lvInfo.level || 1))
+    ? PARTY_BG_META[effId]
     : fallbackBg;
   const effectiveRm = rm ? { ...rm, background: chosenBg.id } : rm;
-  const baseCss = rules && typeof rules.resolveRoomBackdropCss === 'function'
-    ? rules.resolveRoomBackdropCss(effectiveRm, themeId)
-    : chosenBg.css;
+  // Shop / developer-added wallpapers carry their own CSS (they are not in PartyRoomRules list)
+  const baseCss = (chosenBg.specialShop || chosenBg.devAsset)
+    ? chosenBg.css
+    : (rules && typeof rules.resolveRoomBackdropCss === 'function'
+      ? rules.resolveRoomBackdropCss(effectiveRm, themeId)
+      : chosenBg.css);
   const modeStages = window.PartyModeStages || null;
   if (rm && rm.background === 'custom' && rm.customBackgroundUrl) {
     return baseCss;
@@ -6732,7 +6767,7 @@ function renderFullScreenPartyRoom() {
     root.dataset.roomTheme = activeRoomTheme;
   }
   const nextBackdrop = resolvePartyRoomBackdrop(rm, activeRoomTheme);
-  const effBgId = (PARTY_BG_META[rm.background] ? rm.background : 'club');
+  const effBgId = getRoomEffectiveBgId(rm);
   if (root.dataset.lastBackdrop !== nextBackdrop) {
     root.dataset.lastBackdrop = nextBackdrop;
     root.dataset.bgId = effBgId;
@@ -6761,7 +6796,7 @@ function renderFullScreenPartyRoom() {
           <div class="pfs-pk-slot" id="pfsPkSlot"></div>
           <div class="pfs-stage" id="pfsStageSlot"></div>
           <div class="pfs-rules-slot" id="pfsRulesSlot"></div>
-          <div class="pfs-react-dock" id="pfsReactDock" data-testid="vr-react-dock">
+          <div class="pfs-react-dock" id="pfsReactDock" data-testid="vr-react-dock" hidden>
             ${PARTY_REACTIONS.map(em => `<button type="button" class="pfs-react-btn" data-react="${em}" aria-label="React ${em}">${em}</button>`).join('')}
           </div>
           <div class="pfs-chat-feed" id="pfsChatFeed" data-testid="vr-chat-feed"></div>
@@ -6769,8 +6804,9 @@ function renderFullScreenPartyRoom() {
         <div class="pfs-mic-bar state-listener" id="pfsMicStatusBar" data-testid="vr-mic-status-bar" data-mic-state="listener" role="status" aria-live="polite"></div>
         <div class="pfs-dock pfs-dock-v14" id="pfsDockSlot" data-testid="vr-bottom-dock">
           <button type="button" class="pfs-dock-ico ${partySpeakerOn ? 'on' : 'off'}" id="pfsSpkBtn" data-pfs-act="toggle-speaker" aria-label="Toggle Speaker">${partySpeakerOn ? '🔊' : '🔈'}</button>
-          <button type="button" class="pfs-dock-ico ${canSpeak ? (mySeat.muted ? 'muted' : 'live') : 'listener'}" id="pfsMicBtn" data-pfs-act="toggle-mic" data-testid="vr-dock-mic-btn" title="Microphone" aria-label="Toggle Microphone">${!canSpeak ? '👂' : (mySeat.muted ? '🔇' : '🎙️')}</button>
+          <button type="button" class="pfs-dock-ico ${canSpeak ? (mySeat.muted ? 'muted' : 'live') : 'listener'}" id="pfsMicBtn" data-pfs-act="toggle-mic" aria-label="Toggle Microphone">${!canSpeak ? '👂' : (mySeat.muted ? '🔇' : '🎙️')}</button>
           <input id="pfsChatIn" maxlength="160" placeholder="Message..." aria-label="Room chat message" autocomplete="off">
+          <button type="button" class="pfs-dock-send" data-pfs-act="send-chat" data-testid="vr-chat-send" aria-label="Send message">➤</button>
           <button type="button" class="pfs-dock-ico emoji" data-pfs-act="toggle-emoji-dock" data-testid="vr-dock-emoji-btn" title="Emoji Reactions" aria-label="Toggle Emoji Reactions">😊</button>
           <button type="button" class="pfs-dock-ico gift" data-pfs-act="open-gift" data-testid="vr-dock-gift-btn" title="Send Gift" aria-label="Send Gift">🎁</button>
           <button type="button" class="pfs-dock-ico box" data-pfs-act="open-daily-tasks" data-testid="vr-dock-daily-btn" title="Daily Task Treasure Boxes" aria-label="Daily Task Treasure Boxes">🧰<span class="pfs-dock-badge" data-daily-badge hidden></span></button>
@@ -7523,7 +7559,6 @@ function orderPartySongById(rm, songId, opts) {
     if (typeof toast === 'function') {
       toast(`♪ Playing: ${res.track.title}`);
     }
-    rm._musicDrawerOpen = false;
   } else {
     applyPartyMusicPatch(
       rm,
@@ -9454,32 +9489,6 @@ function bindPartyRootDelegation(root) {
   if (!root || root.dataset.pfsBound === '1') return;
   root.dataset.pfsBound = '1';
 
-  function toggleEmojiDock(forceState) {
-    const dock = root.querySelector('#pfsReactDock');
-    if (!dock) return;
-    const isCurrentlyOpen = dock.classList.contains('open') || dock.dataset.open === '1';
-    const nextOpen = typeof forceState === 'boolean' ? forceState : !isCurrentlyOpen;
-    dock.classList.toggle('open', nextOpen);
-    dock.dataset.open = nextOpen ? '1' : '0';
-    dock.hidden = !nextOpen;
-    dock.style.display = nextOpen ? 'flex' : 'none';
-    if (nextOpen) {
-      try { dock.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch {}
-    }
-  }
-
-  root.addEventListener('keydown', e => {
-    if (e.key === 'Enter' && e.target && e.target.id === 'pfsChatIn') {
-      e.preventDefault();
-      const rmCur = partyRooms.find(r => r.id === activePartyRoomId);
-      const txt = (e.target.value || '').trim();
-      if (rmCur && txt) {
-        sendPartyChatMessage(rmCur, txt);
-        e.target.value = '';
-      }
-    }
-  });
-
   root.addEventListener('click', async e => {
     const rm = partyRooms.find(r => r.id === activePartyRoomId);
     if (!rm) return;
@@ -9487,7 +9496,7 @@ function bindPartyRootDelegation(root) {
     const reactBtn = e.target.closest('[data-react]');
     if (reactBtn && reactBtn.dataset.react) {
       sendPartyReaction(rm, reactBtn.dataset.react);
-      toggleEmojiDock(false);
+      { const rd = $('#pfsReactDock', root); if (rd) rd.hidden = true; }
       return;
     }
 
@@ -9549,17 +9558,7 @@ function bindPartyRootDelegation(root) {
     const act = actBtn.dataset.pfsAct;
     const extras = window.PartyRoomExtras || null;
 
-    if (act === 'send-chat') {
-      const chatIn = $('#pfsChatIn', root);
-      const txt = chatIn ? (chatIn.value || '').trim() : '';
-      if (txt) {
-        sendPartyChatMessage(rm, txt);
-        if (chatIn) chatIn.value = '';
-      }
-    } else if (act === 'toggle-music-drawer') {
-      rm._musicDrawerOpen = !Boolean(rm._musicDrawerOpen);
-      renderFullScreenPartyRoom();
-    } else if (act === 'exit-room' || act === 'close') {
+    if (act === 'exit-room' || act === 'close') {
       closePartyRoom();
     } else if (act === 'minimize') {
       minimizePartyRoom();
@@ -9585,7 +9584,8 @@ function bindPartyRootDelegation(root) {
     } else if (act === 'open-volume') {
       if (extras) extras.openRoomVolumeModal(rm);
     } else if (act === 'toggle-emoji-dock') {
-      toggleEmojiDock();
+      const dock = $('#pfsReactDock', root);
+      if (dock) dock.hidden = !dock.hidden;
     } else if (act === 'audio-toggle') {
       if (!assertRoomPerm(rm, 'control_playlist')) return;
       rm.musicPlaying = !rm.musicPlaying;
@@ -9621,6 +9621,61 @@ function bindPartyRootDelegation(root) {
       openPartyVideoModal(rm, { openPaste: true });
     } else if (act === 'open-playlist') {
       openPartyPlaylistDrawer(rm);
+    } else if (act === 'leave-seat') {
+      partyLeaveSeat(rm);
+    } else if (act === 'toggle-speaker') {
+      partySpeakerOn = !partySpeakerOn;
+      PartyWebRtcMesh.syncSpeaker(partySpeakerOn);
+      PartyAudioPlayer.syncSpeaker(partySpeakerOn);
+      PartyVideoSync.syncSpeaker(partySpeakerOn);
+      renderFullScreenPartyRoom();
+    } else if (act === 'retry-mic') {
+      await PartyWebRtcMesh.retryMic();
+    } else if (act === 'open-mic-device') {
+      const devices = await PartyWebRtcMesh.listAudioInputs();
+      const snap = PartyWebRtcMesh.getMicStatusSnapshot(rm);
+      const st = PartyWebRtcMesh.getAudioPipelineState();
+      const devListHtml = devices.length
+        ? devices.map(d => {
+            const isSel = st.selectedDeviceId === d.deviceId || (st.selectedDeviceId === 'default' && d.deviceId === 'default');
+            return `<button type="button" class="pfs-mic-dev-opt ${isSel ? 'active' : ''}" data-pick-mic-dev="${esc(d.deviceId)}">
+              <span>🎙️ ${esc(d.label)}</span>
+              ${isSel ? '<b class="pfs-mic-dev-tag">Active</b>' : ''}
+            </button>`;
+          }).join('')
+        : `<div class="pfs-mic-dev-empty">Default system microphone will be used once permission is granted.</div>`;
+      const dm = modal('🎙️ Microphone & Voice Audio', `
+        <div class="pfs-mic-modal" data-testid="vr-mic-device-modal">
+          <div class="pfs-mic-modal-stat state-${esc(snap.state)}">
+            <div>
+              <b>Status: ${esc(snap.label)}</b>
+              <small>${esc(snap.subLabel || 'Voice processing active')}</small>
+            </div>
+            ${snap.showRetry ? '<button type="button" class="btn sm gold" id="micModalRetryBtn">Retry Mic</button>' : ''}
+          </div>
+          <div class="pfs-mic-proc-grid">
+            <span class="pfs-mic-proc-chip">✓ Echo Cancel</span>
+            <span class="pfs-mic-proc-chip">✓ Noise Suppress</span>
+            <span class="pfs-mic-proc-chip">✓ Auto Gain</span>
+          </div>
+          <label class="pfs-mic-dev-hd">Audio Input Device</label>
+          <div class="pfs-mic-dev-list">${devListHtml}</div>
+        </div>
+      `);
+      const rBtn = $('#micModalRetryBtn', dm);
+      if (rBtn) {
+        rBtn.onclick = async () => {
+          dm.close();
+          await PartyWebRtcMesh.retryMic();
+        };
+      }
+      dm.querySelectorAll('[data-pick-mic-dev]').forEach(btn => {
+        btn.onclick = async () => {
+          const id = btn.dataset.pickMicDev;
+          dm.close();
+          await PartyWebRtcMesh.switchAudioInput(id);
+        };
+      });
     } else if (act === 'toggle-mic') {
       const key = findUserSeatKeyInRoom(rm, uid);
       if (key == null || !isMicSeatIndex(Number(key), rm)) {
@@ -9648,76 +9703,21 @@ function bindPartyRootDelegation(root) {
           rm.seats[key].muted = true;
           rm.seats[key].speaking = false;
         }
-        persistPartyRoom(rm);
         PartyWebRtcMesh.syncMicUiDom(rm);
+        persistPartyRoom(rm);
       } finally {
-        delete root.dataset.micToggleBusy;
+        root.dataset.micToggleBusy = '0';
       }
-    } else if (act === 'toggle-speaker') {
-      partySpeakerOn = !partySpeakerOn;
-      PartyWebRtcMesh.syncSpeaker(partySpeakerOn);
-      PartyAudioPlayer.syncSpeaker(partySpeakerOn);
-      PartyVideoSync.syncSpeaker(partySpeakerOn);
-      renderFullScreenPartyRoom();
-    } else if (act === 'retry-mic') {
-      await PartyWebRtcMesh.retryMic();
-    } else if (act === 'open-mic-device') {
-      const devices = await PartyWebRtcMesh.listAudioInputs();
-      const snap = PartyWebRtcMesh.getMicStatusSnapshot(rm);
-      const st = PartyWebRtcMesh.getAudioPipelineState();
-      const devListHtml = devices.length
-        ? devices.map(d => {
-            const isSel = st.selectedDeviceId === d.deviceId || (st.selectedDeviceId === 'default' && d.deviceId === 'default');
-            return `<button type="button" class="pfs-mic-dev-opt ${isSel ? 'active' : ''}" data-pick-mic-dev="${esc(d.deviceId)}">
-              <span>🎙️ ${esc(d.label)}</span>
-              ${isSel ? '<b class="pfs-mic-dev-tag">Active</b>' : ''}
-            </button>`;
-          }).join('')
-        : `<div class="pfs-mic-dev-empty">Default system microphone will be used once permission is granted.</div>`;
-      const dm = modal('🎙️ Microphone & Voice Audio', `
-        <div class="pfs-mic-modal" data-testid="vr-mic-device-modal">
-          <div class="pfs-mic-status-card">
-            <span class="pfs-mic-dot" aria-hidden="true"></span>
-            <div>
-              <b>${esc(snap.label)}</b>
-              <small>${esc(snap.subLabel || 'Voice clarity & automatic recovery active')}</small>
-            </div>
-          </div>
-          <div class="pfs-mic-dev-list">${devListHtml}</div>
-          <div class="pfs-mic-modal-acts">
-            <button type="button" class="btn ok sm" data-mic-mod-act="retry">↻ Test / Reconnect Mic</button>
-            <button type="button" class="btn ghost sm" data-mic-mod-act="speaker">${partySpeakerOn ? '🔊 Speaker On' : '🔈 Speaker Muted'}</button>
-          </div>
-        </div>
-      `);
-      dm.addEventListener('click', async ev => {
-        const pickBtn = ev.target.closest('[data-pick-mic-dev]');
-        if (pickBtn) {
-          const devId = pickBtn.dataset.pickMicDev;
-          dm.close();
-          await PartyWebRtcMesh.switchAudioInput(devId);
-          return;
-        }
-        const modActBtn = ev.target.closest('[data-mic-mod-act]');
-        if (modActBtn) {
-          const mAct = modActBtn.dataset.micModAct;
-          dm.close();
-          if (mAct === 'retry') {
-            await PartyWebRtcMesh.retryMic();
-          } else if (mAct === 'speaker') {
-            partySpeakerOn = !partySpeakerOn;
-            PartyWebRtcMesh.syncSpeaker(partySpeakerOn);
-            PartyAudioPlayer.syncSpeaker(partySpeakerOn);
-            PartyVideoSync.syncSpeaker(partySpeakerOn);
-            renderFullScreenPartyRoom();
-          }
-        }
-      });
+    } else if (act === 'send-chat') {
+      const inp = $('#pfsChatIn', root);
+      const txt = (inp?.value || '').trim();
+      if (!txt) return;
+      inp.value = '';
+      sendPartyChatMessage(rm, txt);
     } else if (act === 'open-gift') {
       if (typeof openGiftSendModal === 'function') {
-        openGiftSendModal(null, { inPartyRoom: rm.id });
-      } else if (extras && typeof extras.openPartyGiftModal === 'function') {
-        extras.openPartyGiftModal(rm);
+        const other = Object.values(rm.seats || {}).find(x => x && x.uid !== uid);
+        openGiftSendModal(other ? other.uid : null, { allowPickPlayer: true, inPartyRoom: rm.id });
       }
     }
   });
@@ -9726,12 +9726,12 @@ function bindPartyRootDelegation(root) {
     const scrub = e.target.closest('[data-audio-scrub]');
     if (!scrub) return;
     PartyAudioPlayer.setScrubbing(true);
-    const tEl = root.querySelector('[data-audio-time]');
-    if (tEl) {
+    const timeEl = root.querySelector('[data-audio-time]');
+    if (timeEl) {
       const cur = Math.max(0, Math.floor(Number(scrub.value) || 0));
-      const parts = String(tEl.textContent || '').split('/');
+      const parts = String(timeEl.textContent || '').split('/');
       const rhs = (parts[1] || '0:00').trim();
-      tEl.textContent = `${Math.floor(cur / 60)}:${String(cur % 60).padStart(2, '0')} / ${rhs}`;
+      timeEl.textContent = `${Math.floor(cur / 60)}:${String(cur % 60).padStart(2, '0')} / ${rhs}`;
     }
   });
 
@@ -9740,6 +9740,19 @@ function bindPartyRootDelegation(root) {
     if (!scrub) return;
     PartyAudioPlayer.setScrubbing(false);
     PartyAudioPlayer.seekTo(Number(scrub.value) || 0);
+  });
+
+  root.addEventListener('keydown', e => {
+    if (e.key !== 'Enter') return;
+    const inp = e.target.closest('#pfsChatIn');
+    if (!inp) return;
+    e.preventDefault();
+    const rm = partyRooms.find(r => r.id === activePartyRoomId);
+    if (!rm) return;
+    const txt = (inp.value || '').trim();
+    if (!txt) return;
+    inp.value = '';
+    sendPartyChatMessage(rm, txt);
   });
 }
 
