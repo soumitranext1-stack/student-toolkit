@@ -5194,6 +5194,172 @@ function showIsolatedSeatReactionBadge(root, targetUid, emoji) {
   }, 3250));
 }
 
+
+const CUSTOM_ANIMATED_REACTIONS = {
+  '🔥': {
+    id: 'phoenix_flame',
+    label: 'Inferno Flame',
+    accent: '#ff6b35',
+    sparks: ['🔥', '✨', '💥'],
+    svg: `<svg viewBox="0 0 80 80" class="vr-rx-svg rx-flame" aria-hidden="true">
+      <defs>
+        <radialGradient id="rxFlameCore" cx="50%" cy="62%" r="55%">
+          <stop offset="0%" stop-color="#fffbeb"/>
+          <stop offset="35%" stop-color="#fde047"/>
+          <stop offset="72%" stop-color="#f97316"/>
+          <stop offset="100%" stop-color="#dc2626"/>
+        </radialGradient>
+        <linearGradient id="rxFlameRing" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="#fef08a"/>
+          <stop offset="100%" stop-color="#ef4444"/>
+        </linearGradient>
+      </defs>
+      <circle cx="40" cy="44" r="28" fill="none" stroke="url(#rxFlameRing)" stroke-width="2.5" stroke-dasharray="10 6" class="rx-spin-ring"/>
+      <path d="M40 10 C49 24, 62 32, 58 51 C55 63, 46 69, 40 69 C33 69, 23 62, 22 49 C20 35, 31 27, 33 19 C35 25, 39 26, 40 10 Z" fill="url(#rxFlameCore)" class="rx-flame-body"/>
+      <path d="M40 31 C45 39, 50 45, 47 55 C45 61, 42 64, 40 64 C37 64, 33 60, 33 54 C32 46, 37 40, 40 31 Z" fill="#fff7ed" opacity="0.92"/>
+      <circle cx="22" cy="24" r="3" fill="#fde047" class="rx-spark s1"/>
+      <circle cx="59" cy="22" r="2.6" fill="#fb923c" class="rx-spark s2"/>
+      <circle cx="62" cy="48" r="2.2" fill="#fef08a" class="rx-spark s3"/>
+    </svg>`
+  },
+  '❤️': {
+    id: 'royal_heart',
+    label: 'Heart Shockwave',
+    accent: '#f43f5e',
+    sparks: ['💖', '💕', '✨'],
+    svg: `<svg viewBox="0 0 80 80" class="vr-rx-svg rx-heart" aria-hidden="true">
+      <defs>
+        <linearGradient id="rxHeartGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="#fda4af"/>
+          <stop offset="45%" stop-color="#f43f5e"/>
+          <stop offset="100%" stop-color="#be123c"/>
+        </linearGradient>
+      </defs>
+      <circle cx="40" cy="42" r="24" fill="none" stroke="#fda4af" stroke-width="2.5" class="rx-pulse-wave"/>
+      <circle cx="40" cy="42" r="31" fill="none" stroke="#f43f5e" stroke-width="1.6" stroke-dasharray="6 6" class="rx-spin-ring"/>
+      <path d="M40 64 C40 64 16 49 16 32 C16 23 23 17 31 17 C35.5 17 38.5 19.5 40 22.5 C41.5 19.5 44.5 17 49 17 C57 17 64 23 64 32 C64 49 40 64 40 64 Z" fill="url(#rxHeartGrad)" class="rx-heart-core"/>
+      <path d="M25 27 C27 23, 31 22, 34 23" fill="none" stroke="#fff" stroke-width="2.8" stroke-linecap="round" opacity="0.85"/>
+      <path d="M12 42 L24 42 L28 34 L33 50 L38 30 L43 47 L47 40 L68 40" fill="none" stroke="#ffe4e6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="0.8"/>
+    </svg>`
+  },
+  '😂': {
+    id: 'giggle_burst',
+    label: 'Mega LOL',
+    accent: '#facc15',
+    sparks: ['😆', '⭐', '💫'],
+    svg: `<svg viewBox="0 0 80 80" class="vr-rx-svg rx-lol" aria-hidden="true">
+      <defs>
+        <radialGradient id="rxGoldFace" cx="42%" cy="35%" r="62%">
+          <stop offset="0%" stop-color="#fef9c3"/>
+          <stop offset="55%" stop-color="#facc15"/>
+          <stop offset="100%" stop-color="#d97706"/>
+        </radialGradient>
+      </defs>
+      <circle cx="40" cy="41" r="25" fill="url(#rxGoldFace)" stroke="#fef08a" stroke-width="2" class="rx-wobble-face"/>
+      <path d="M26 35 L33 31 L27 28" fill="none" stroke="#78350f" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M54 35 L47 31 L53 28" fill="none" stroke="#78350f" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M27 43 Q40 58 53 43 Z" fill="#7f1d1d"/>
+      <path d="M31 45 Q40 48 49 45" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/>
+      <path d="M16 36 C11 40, 11 46, 16 47 C20 47, 21 41, 16 36 Z" fill="#38bdf8" class="rx-tear t1"/>
+      <path d="M64 36 C69 40, 69 46, 64 47 C60 47, 59 41, 64 36 Z" fill="#38bdf8" class="rx-tear t2"/>
+    </svg>`
+  },
+  '👏': {
+    id: 'golden_clap',
+    label: 'Thunder Applause',
+    accent: '#fbbf24',
+    sparks: ['✨', '🌟', '👏'],
+    svg: `<svg viewBox="0 0 80 80" class="vr-rx-svg rx-clap" aria-hidden="true">
+      <circle cx="40" cy="40" r="29" fill="none" stroke="#fde047" stroke-width="2.2" stroke-dasharray="4 7" class="rx-spin-ring"/>
+      <g class="rx-clap-rays" stroke="#fef08a" stroke-width="2.6" stroke-linecap="round">
+        <line x1="40" y1="9" x2="40" y2="17"/>
+        <line x1="21" y1="15" x2="26" y2="21"/>
+        <line x1="59" y1="15" x2="54" y2="21"/>
+        <line x1="14" y1="31" x2="21" y2="33"/>
+        <line x1="66" y1="31" x2="59" y2="33"/>
+      </g>
+      <text x="40" y="53" text-anchor="middle" font-size="34" class="rx-clap-hands">👏</text>
+    </svg>`
+  },
+  '🎉': {
+    id: 'party_cannon',
+    label: 'Confetti Cannon',
+    accent: '#a855f7',
+    sparks: ['🎊', '✨', '🎈'],
+    svg: `<svg viewBox="0 0 80 80" class="vr-rx-svg rx-party" aria-hidden="true">
+      <polygon points="18,62 32,32 50,50" fill="#f59e0b" stroke="#fef08a" stroke-width="2" stroke-linejoin="round"/>
+      <line x1="24" y1="49" x2="38" y2="55" stroke="#dc2626" stroke-width="3"/>
+      <circle cx="48" cy="22" r="3.5" fill="#f43f5e" class="rx-spark s1"/>
+      <circle cx="62" cy="30" r="3.5" fill="#38bdf8" class="rx-spark s2"/>
+      <circle cx="56" cy="14" r="3" fill="#4ade80" class="rx-spark s3"/>
+      <rect x="38" y="14" width="6" height="6" rx="1.5" fill="#fde047" transform="rotate(24 41 17)" class="rx-spin-ring"/>
+      <rect x="58" y="42" width="6" height="6" rx="1.5" fill="#e879f9" transform="rotate(-18 61 45)" class="rx-spin-ring"/>
+    </svg>`
+  },
+  '💎': {
+    id: 'prism_diamond',
+    label: 'Prism Diamond',
+    accent: '#38bdf8',
+    sparks: ['💎', '❄️', '✨'],
+    svg: `<svg viewBox="0 0 80 80" class="vr-rx-svg rx-gem" aria-hidden="true">
+      <defs>
+        <linearGradient id="rxGemGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="#e0f2fe"/>
+          <stop offset="45%" stop-color="#38bdf8"/>
+          <stop offset="100%" stop-color="#6366f1"/>
+        </linearGradient>
+      </defs>
+      <polygon points="40,10 68,40 40,70 12,40" fill="none" stroke="#7dd3fc" stroke-width="2" class="rx-pulse-wave"/>
+      <polygon points="26,22 54,22 65,36 40,64 15,36" fill="url(#rxGemGrad)" stroke="#ffffff" stroke-width="2" stroke-linejoin="round" class="rx-gem-core"/>
+      <polyline points="15,36 40,36 65,36" fill="none" stroke="#e0f2fe" stroke-width="1.6"/>
+      <polyline points="26,22 40,36 54,22" fill="none" stroke="#ffffff" stroke-width="1.6"/>
+      <line x1="40" y1="36" x2="40" y2="64" stroke="#bae6fd" stroke-width="1.6"/>
+    </svg>`
+  },
+  '👑': {
+    id: 'emperor_crown',
+    label: 'Royal Crown',
+    accent: '#ffd36b',
+    sparks: ['👑', '✨', '🌟'],
+    svg: `<svg viewBox="0 0 80 80" class="vr-rx-svg rx-crown" aria-hidden="true">
+      <defs>
+        <linearGradient id="rxCrownGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stop-color="#fef9c3"/>
+          <stop offset="50%" stop-color="#fbbf24"/>
+          <stop offset="100%" stop-color="#b45309"/>
+        </linearGradient>
+      </defs>
+      <circle cx="40" cy="42" r="30" fill="none" stroke="#fde047" stroke-width="2" stroke-dasharray="8 5" class="rx-spin-ring"/>
+      <path d="M16 54 L13 26 L29 39 L40 20 L51 39 L67 26 L64 54 Z" fill="url(#rxCrownGrad)" stroke="#fffbeb" stroke-width="2" stroke-linejoin="round" class="rx-crown-body"/>
+      <rect x="16" y="54" width="48" height="7" rx="3.5" fill="#92400e" stroke="#fde047" stroke-width="1.5"/>
+      <circle cx="40" cy="43" r="3.5" fill="#ef4444"/>
+      <circle cx="26" cy="46" r="2.6" fill="#38bdf8"/>
+      <circle cx="54" cy="46" r="2.6" fill="#38bdf8"/>
+    </svg>`
+  },
+  '😮': {
+    id: 'shock_bolt',
+    label: 'Thunder Shock',
+    accent: '#22d3ee',
+    sparks: ['⚡', '💥', '✨'],
+    svg: `<svg viewBox="0 0 80 80" class="vr-rx-svg rx-shock" aria-hidden="true">
+      <circle cx="40" cy="40" r="27" fill="none" stroke="#22d3ee" stroke-width="2.5" class="rx-pulse-wave"/>
+      <polygon points="44,10 22,43 38,43 33,70 58,36 42,36" fill="#fde047" stroke="#38bdf8" stroke-width="2" stroke-linejoin="round" class="rx-bolt-core"/>
+    </svg>`
+  }
+};
+window.CUSTOM_ANIMATED_REACTIONS = CUSTOM_ANIMATED_REACTIONS;
+
+const reactionComboTracker = new Map();
+function computeReactionCombo(uidKey, emoji) {
+  const k = `${uidKey || 'me'}:${emoji}`;
+  const now = Date.now();
+  const prev = reactionComboTracker.get(k);
+  const count = (prev && (now - prev.ts) < 2600) ? Math.min(99, prev.count + 1) : 1;
+  reactionComboTracker.set(k, { count, ts: now });
+  return count;
+}
+
 function triggerPartyReactionFx(rm, rx) {
   if (!rm || !rx || !rx.id || !rx.emoji) return;
   if (seenPartyReactionIds.has(rx.id)) return;
@@ -5214,20 +5380,42 @@ function triggerPartyReactionFx(rm, rx) {
   const root = document.getElementById('partyFsRoot');
   if (!root || activePartyRoomId !== rm.id) return;
 
-  // Lightweight isolated floating overlay — NEVER re-renders room, VR screen, or mode stage!
+  // Custom Multi-Layer SVG + Particle Scatter + Combo Multiplier Overlay
   const fxLayer = root.querySelector('#pfsFxLayer');
+  const customMeta = CUSTOM_ANIMATED_REACTIONS[rx.emoji] || null;
+  const comboCount = computeReactionCombo(rx.uid, rx.emoji);
   if (fxLayer) {
-    while (fxLayer.childElementCount >= 12) {
+    while (fxLayer.childElementCount >= 14) {
       try { fxLayer.firstElementChild.remove(); } catch { break; }
     }
     const el = document.createElement('div');
-    el.className = 'pfs-rx-float';
+    el.className = `pfs-rx-float pfs-rx-custom ${comboCount >= 3 ? 'is-mega' : ''}`;
     el.dataset.testid = 'vr-floating-emoji';
-    const leftPct = 14 + Math.floor(Math.random() * 72);
+    const leftPct = 16 + Math.floor(Math.random() * 68);
+    const driftX = (Math.random() * 56 - 28).toFixed(1);
+    const tiltDeg = (Math.random() * 24 - 12).toFixed(1);
     el.style.left = `${leftPct}%`;
-    el.innerHTML = `<span class="pfs-rx-em">${esc(rx.emoji)}</span><span class="pfs-rx-who">${esc(rx.name || 'Player')}</span>`;
+    el.style.setProperty('--rx-dx', `${driftX}px`);
+    el.style.setProperty('--rx-rot', `${tiltDeg}deg`);
+    el.style.setProperty('--rx-accent', customMeta ? customMeta.accent : '#ffd36b');
+
+    const sparksList = customMeta ? customMeta.sparks : ['✨', '⭐', '💫'];
+    const sparksHtml = sparksList.map((sp, i) => {
+      const ang = (i * 120) + Math.floor(Math.random() * 40);
+      return `<span class="pfs-rx-particle" style="--p-ang:${ang}deg;--p-delay:${i * 0.08}s">${sp}</span>`;
+    }).join('');
+
+    const artHtml = customMeta
+      ? `<div class="pfs-rx-art-box">${customMeta.svg}${sparksHtml}</div>`
+      : `<div class="pfs-rx-art-box"><span class="pfs-rx-em">${esc(rx.emoji)}</span>${sparksHtml}</div>`;
+
+    const comboHtml = comboCount > 1
+      ? `<span class="pfs-rx-combo">x${comboCount}${comboCount >= 5 ? ' 🔥' : ''}</span>`
+      : '';
+
+    el.innerHTML = `${artHtml}<div class="pfs-rx-tag-row"><span class="pfs-rx-who">${esc(rx.name || 'Player')}</span>${comboHtml}</div>`;
     fxLayer.appendChild(el);
-    setTimeout(() => { try { el.remove(); } catch {} }, 2200);
+    setTimeout(() => { try { el.remove(); } catch {} }, 2550);
   }
 
   const ticker = root.querySelector('#pfsRxTicker');
@@ -6558,16 +6746,18 @@ function renderFullScreenPartyRoom() {
           <div class="pfs-stage" id="pfsStageSlot"></div>
           <div class="pfs-rules-slot" id="pfsRulesSlot"></div>
           <div class="pfs-react-dock" id="pfsReactDock" data-testid="vr-react-dock">
-            ${PARTY_REACTIONS.map(em => `<button type="button" class="pfs-react-btn" data-react="${em}" aria-label="React ${em}">${em}</button>`).join('')}
+            ${PARTY_REACTIONS.map(em => {
+              const cm = CUSTOM_ANIMATED_REACTIONS[em];
+              return `<button type="button" class="pfs-react-btn custom-rx-btn" data-react="${em}" title="${cm ? cm.label : em}" aria-label="React ${cm ? cm.label : em}">${cm ? cm.svg : em}</button>`;
+            }).join('')}
           </div>
           <div class="pfs-chat-feed" id="pfsChatFeed" data-testid="vr-chat-feed"></div>
         </div>
         <div class="pfs-mic-bar state-listener" id="pfsMicStatusBar" data-testid="vr-mic-status-bar" data-mic-state="listener" role="status" aria-live="polite"></div>
         <div class="pfs-dock pfs-dock-v14" id="pfsDockSlot" data-testid="vr-bottom-dock">
           <button type="button" class="pfs-dock-ico ${partySpeakerOn ? 'on' : 'off'}" id="pfsSpkBtn" data-pfs-act="toggle-speaker" aria-label="Toggle Speaker">${partySpeakerOn ? '🔊' : '🔈'}</button>
-          <button type="button" class="pfs-dock-ico ${canSpeak ? (mySeat.muted ? 'muted' : 'live') : 'listener'}" id="pfsMicBtn" data-pfs-act="toggle-mic" aria-label="Toggle Microphone">${!canSpeak ? '👂' : (mySeat.muted ? '🔇' : '🎙️')}</button>
+          <button type="button" class="pfs-dock-ico ${canSpeak ? (mySeat.muted ? 'muted' : 'live') : 'listener'}" id="pfsMicBtn" data-pfs-act="toggle-mic" data-testid="vr-dock-mic-btn" title="Microphone" aria-label="Toggle Microphone">${!canSpeak ? '👂' : (mySeat.muted ? '🔇' : '🎙️')}</button>
           <input id="pfsChatIn" maxlength="160" placeholder="Message..." aria-label="Room chat message" autocomplete="off">
-          <button type="button" class="pfs-dock-send" data-pfs-act="send-chat" data-testid="vr-chat-send" aria-label="Send message">➤</button>
           <button type="button" class="pfs-dock-ico emoji" data-pfs-act="toggle-emoji-dock" data-testid="vr-dock-emoji-btn" title="Emoji Reactions" aria-label="Toggle Emoji Reactions">😊</button>
           <button type="button" class="pfs-dock-ico gift" data-pfs-act="open-gift" data-testid="vr-dock-gift-btn" title="Send Gift" aria-label="Send Gift">🎁</button>
           <button type="button" class="pfs-dock-ico box" data-pfs-act="open-daily-tasks" data-testid="vr-dock-daily-btn" title="Daily Task Treasure Boxes" aria-label="Daily Task Treasure Boxes">🧰<span class="pfs-dock-badge" data-daily-badge hidden></span></button>
@@ -9251,6 +9441,18 @@ function bindPartyRootDelegation(root) {
   if (!root || root.dataset.pfsBound === '1') return;
   root.dataset.pfsBound = '1';
 
+  root.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && e.target && e.target.id === 'pfsChatIn') {
+      e.preventDefault();
+      const rmCur = partyRooms.find(r => r.id === activePartyRoomId);
+      const txt = (e.target.value || '').trim();
+      if (rmCur && txt) {
+        sendPartyChatMessage(rmCur, txt);
+        e.target.value = '';
+      }
+    }
+  });
+
   root.addEventListener('click', async e => {
     const rm = partyRooms.find(r => r.id === activePartyRoomId);
     if (!rm) return;
@@ -9319,7 +9521,14 @@ function bindPartyRootDelegation(root) {
     const act = actBtn.dataset.pfsAct;
     const extras = window.PartyRoomExtras || null;
 
-    if (act === 'toggle-music-drawer') {
+    if (act === 'send-chat') {
+      const chatIn = $('#pfsChatIn', root);
+      const txt = chatIn ? (chatIn.value || '').trim() : '';
+      if (txt) {
+        sendPartyChatMessage(rm, txt);
+        if (chatIn) chatIn.value = '';
+      }
+    } else if (act === 'toggle-music-drawer') {
       rm._musicDrawerOpen = !Boolean(rm._musicDrawerOpen);
       renderFullScreenPartyRoom();
     } else if (act === 'exit-room' || act === 'close') {
@@ -9349,7 +9558,16 @@ function bindPartyRootDelegation(root) {
       if (extras) extras.openRoomVolumeModal(rm);
     } else if (act === 'toggle-emoji-dock') {
       const dock = $('#pfsReactDock', root);
-      if (dock) dock.hidden = !dock.hidden;
+      if (dock) {
+        const nextHidden = !dock.hidden;
+        dock.hidden = nextHidden;
+        if (!nextHidden) {
+          dock.style.display = 'flex';
+          dock.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        } else {
+          dock.style.display = 'none';
+        }
+      }
     } else if (act === 'audio-toggle') {
       if (!assertRoomPerm(rm, 'control_playlist')) return;
       rm.musicPlaying = !rm.musicPlaying;
@@ -9387,6 +9605,27 @@ function bindPartyRootDelegation(root) {
       openPartyPlaylistDrawer(rm);
     } else if (act === 'leave-seat') {
       partyLeaveSeat(rm);
+    } else if (act === 'toggle-mic') {
+      const sKey = findUserSeatKeyInRoom(rm, uid);
+      if (sKey != null && isMicSeatIndex(Number(sKey), rm) && rm.seats[sKey]) {
+        const nextMuted = !rm.seats[sKey].muted;
+        if (!nextMuted) {
+          const ok = await PartyWebRtcMesh.enableMic(true, { hqAudio: Boolean(rm.hqAudio), fromToggle: true });
+          if (!ok) return;
+        } else {
+          PartyWebRtcMesh.setMicMuted(true);
+        }
+        rm.seats[sKey].muted = nextMuted;
+        rm.seats[sKey].speaking = !nextMuted;
+        persistPartyRoom(rm);
+      } else {
+        const openIdx = [1, 2, 3].find(k => !rm.seats[String(k)] && !(rm.lockedSeats || []).includes(k));
+        if (openIdx != null) {
+          partyTakeSeat(rm, openIdx);
+        } else {
+          toast('All mic seats (1-3) are full right now');
+        }
+      }
     } else if (act === 'toggle-speaker') {
       partySpeakerOn = !partySpeakerOn;
       PartyWebRtcMesh.syncSpeaker(partySpeakerOn);
