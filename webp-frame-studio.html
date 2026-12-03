@@ -1,662 +1,307 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Transparent Animated WebP Frame Studio</title>
-  <script src="https://cdn.tailwindcss.com"></script>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <style>
-    * {
-      box-sizing: border-box;
-      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-      -webkit-tap-highlight-color: transparent;
-    }
-
-    body {
-      background-color: #080a11;
-      color: #f3f4f6;
-      margin: 0;
-      padding: 0;
-      overflow-x: hidden;
-    }
-
-    /* Thumb-friendly dark studio range sliders */
-    input[type="range"] {
-      -webkit-appearance: none;
-      appearance: none;
-      width: 100%;
-      height: 6px;
-      border-radius: 999px;
-      background: #1b2236;
-      outline: none;
-    }
-
-    input[type="range"]::-webkit-slider-thumb {
-      -webkit-appearance: none;
-      appearance: none;
-      width: 20px;
-      height: 20px;
-      border-radius: 50%;
-      background: linear-gradient(135deg, #8b5cf6, #ec4899);
-      cursor: pointer;
-      border: 2px solid #ffffff;
-      box-shadow: 0 0 10px rgba(139, 92, 246, 0.55);
-      transition: transform 0.12s ease;
-    }
-
-    input[type="range"]::-webkit-slider-thumb:active {
-      transform: scale(1.16);
-    }
-
-    /* Stage Backdrops */
-    .bg-checker {
-      background-color: #161925;
-      background-image:
-        linear-gradient(45deg, #23283b 25%, transparent 25%),
-        linear-gradient(-45deg, #23283b 25%, transparent 25%),
-        linear-gradient(45deg, transparent 75%, #23283b 75%),
-        linear-gradient(-45deg, transparent 75%, #23283b 75%);
-      background-size: 20px 20px;
-      background-position: 0 0, 0 10px, 10px -10px, -10px 0;
-    }
-
-    .bg-dark-room {
-      background: radial-gradient(circle at 50% 40%, #1e1b4b 0%, #0d1021 65%, #070912 100%);
-    }
-
-    .bg-light-rank {
-      background: linear-gradient(180deg, #ffffff 0%, #f1f5f9 100%);
-    }
-
-    .bg-vip-purple {
-      background: radial-gradient(circle at 50% 35%, #581c87 0%, #2e1065 60%, #150734 100%);
-    }
-
-    /* Custom Scrollbar */
-    ::-webkit-scrollbar {
-      width: 6px;
-      height: 6px;
-    }
-    ::-webkit-scrollbar-track {
-      background: #0b0e18;
-    }
-    ::-webkit-scrollbar-thumb {
-      background: #28314d;
-      border-radius: 999px;
-    }
-  </style>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Transparent Animated WebP Frame Studio</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+<style>*{box-sizing:border-box;font-family:Inter,-apple-system,BlinkMacSystemFont,sans-serif;-webkit-tap-highlight-color:transparent}body{background-color:#080a11;color:#f3f4f6;margin:0;padding:0;overflow-x:hidden}input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:6px;border-radius:999px;background:#1b2236;outline:none}input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:20px;height:20px;border-radius:50%;background:linear-gradient(135deg,#8b5cf6,#ec4899);cursor:pointer;border:2px solid #ffffff;box-shadow:0 0 10px #8b5cf68c;transition:transform .12s ease}input[type=range]::-webkit-slider-thumb:active{transform:scale(1.16)}.bg-checker{background-color:#161925;background-image:linear-gradient(45deg,#23283b 25%,transparent 25%),linear-gradient(-45deg,#23283b 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#23283b 75%),linear-gradient(-45deg,transparent 75%,#23283b 75%);background-size:20px 20px;background-position:0 0,0 10px,10px -10px,-10px 0}.bg-dark-room{background:radial-gradient(circle at 50% 40%,#1e1b4b,#0d1021 65%,#070912)}.bg-light-rank{background:linear-gradient(180deg,#fff,#f1f5f9)}.bg-vip-purple{background:radial-gradient(circle at 50% 35%,#581c87,#2e1065 60%,#150734)}::-webkit-scrollbar{width:6px;height:6px}::-webkit-scrollbar-track{background:#0b0e18}::-webkit-scrollbar-thumb{background:#28314d;border-radius:999px}</style>
 </head>
 <body class="min-h-screen pb-14">
-
-  <!-- Sticky Studio Header -->
-  <header class="sticky top-0 z-30 bg-[#0b0e18]/90 backdrop-blur-md border-b border-white/10 px-4 py-3">
-    <div class="max-w-2xl mx-auto flex items-center justify-between gap-2">
-      <div class="flex items-center gap-2.5">
-        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-violet-500 via-fuchsia-500 to-amber-500 flex items-center justify-center shadow-lg shadow-violet-500/25">
-          <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M3.375 19.5h17.25m-17.25 0a1.125 1.125 0 01-1.125-1.125M3.375 19.5h1.5C5.496 19.5 6 18.996 6 18.375m-3.75 0V5.625m0 12.75v-1.5c0-.621.504-1.125 1.125-1.125m18.375 2.625V5.625m0 12.75c0 .621-.504 1.125-1.125 1.125m1.125-1.125v-1.5c0-.621-.504-1.125-1.125-1.125m0 3.75h-1.5A1.125 1.125 0 0118 18.375M20.625 4.5H3.375m17.25 0c.621 0 1.125.504 1.125 1.125M20.625 4.5h-1.5C18.504 4.5 18 5.004 18 5.625m3.75 0v1.5c0 .621-.504 1.125-1.125 1.125M3.375 4.5c-.621 0-1.125.504-1.125 1.125M3.375 4.5h1.5C5.496 4.5 6 5.004 6 5.625m-3.75 0v1.5c0 .621.504 1.125 1.125 1.125m0 0h1.5m-1.5 0c-.621 0-1.125.504-1.125 1.125v1.5c0 .621.504 1.125 1.125 1.125m1.5-3.75C5.496 8.25 6 7.746 6 7.125v-1.5M4.875 8.25C5.496 8.25 6 8.754 6 9.375v1.5m0-5.25v5.25m0-5.25C6 5.004 6.504 4.5 7.125 4.5h9.75c.621 0 1.125.504 1.125 1.125m1.125 2.625h1.5m-1.5 0A1.125 1.125 0 0118 7.125v-1.5m1.125 2.625c-.621 0-1.125.504-1.125 1.125v1.5m2.625-2.625c.621 0 1.125.504 1.125 1.125v1.5c0 .621-.504 1.125-1.125 1.125M18 5.625v5.25M7.125 12h9.75m-9.75 0A1.125 1.125 0 016 10.875M7.125 12C6.504 12 6 12.504 6 13.125m0-2.25C6 11.496 5.496 12 4.875 12M18 10.875c0 .621-.504 1.125-1.125 1.125M18 10.875c0 .621.504 1.125 1.125 1.125m-2.25 0c.621 0 1.125.504 1.125 1.125m-12 5.25v-5.25m0 5.25c0 .621.504 1.125 1.125 1.125h9.75c.621 0 1.125-.504 1.125-1.125m-12 0v-1.5c0-.621-.504-1.125-1.125-1.125M18 18.375v-5.25m0 5.25v-1.5c0-.621.504-1.125 1.125-1.125M18 13.125v1.5c0 .621.504 1.125 1.125 1.125M18 13.125c0-.621.504-1.125 1.125-1.125M6 13.125v1.5c0 .621-.504 1.125-1.125 1.125M6 13.125C6 12.504 5.496 12 4.875 12m-1.5 0h1.5m-1.5 0c-.621 0-1.125.504-1.125 1.125v1.5c0 .621.504 1.125 1.125 1.125M19.125 12h1.5m0 0c.621 0 1.125.504 1.125 1.125v1.5c0 .621-.504 1.125-1.125 1.125m-17.25 0h1.5m14.25 0h1.5" />
-          </svg>
-        </div>
-        <div>
-          <h1 class="text-sm sm:text-base font-extrabold text-white tracking-tight leading-tight">
-            Animated WebP Frame Studio
-          </h1>
-          <p class="text-[11px] text-slate-400">100% Offline Client-Side Transparent Loop Muxer</p>
-        </div>
-      </div>
-
-      <span id="statusPill" class="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-violet-500/15 text-violet-300 border border-violet-500/30">
-        Demo Loop Active
-      </span>
-    </div>
-  </header>
-
-  <main class="max-w-2xl mx-auto px-4 pt-4 space-y-4">
-
-    <!-- STEP 1: Input Mode & Source Upload -->
-    <section class="rounded-3xl bg-[#111524] border border-white/10 p-4 space-y-3.5">
-      <div class="flex items-center justify-between">
-        <span class="text-xs font-bold uppercase tracking-wider text-violet-300">Step 1 • Source Media Input</span>
-        <span class="text-[11px] text-slate-400">Zero Server Upload</span>
-      </div>
-
-      <!-- Mode Switch Tabs -->
-      <div class="grid grid-cols-2 gap-2 p-1 rounded-2xl bg-[#090c16] border border-white/10">
-        <button type="button" id="tabVideoMode" class="py-2.5 px-3 rounded-xl text-xs font-bold bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white shadow-md transition">
-          🎬 Video (MP4 / WebM)
-        </button>
-        <button type="button" id="tabPngMode" class="py-2.5 px-3 rounded-xl text-xs font-bold text-slate-400 hover:text-white transition">
-          🖼️ PNG Sequence
-        </button>
-      </div>
-
-      <!-- Video Upload Box -->
-      <div id="videoInputPanel" class="space-y-3">
-        <label class="cursor-pointer flex flex-col items-center justify-center gap-1.5 py-4 px-4 rounded-2xl border-2 border-dashed border-violet-500/40 bg-violet-500/5 hover:bg-violet-500/10 transition text-center">
-          <div class="w-10 h-10 rounded-full bg-violet-500/20 flex items-center justify-center text-violet-300">
-            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5" />
-            </svg>
-          </div>
-          <span class="text-xs sm:text-sm font-bold text-white">Tap to Upload Veo / Flow Video</span>
-          <span class="text-[11px] text-slate-400">Supports MP4, WebM, MOV (Auto trims up to 5.0s loop)</span>
-          <input id="videoFileInput" type="file" accept="video/mp4,video/webm,video/quicktime,video/*" class="hidden" />
-        </label>
-
-        <!-- Trim Controls (Revealed when video is loaded) -->
-        <div id="videoTrimBox" class="hidden rounded-2xl bg-[#0b0e18] border border-white/10 p-3 space-y-2.5">
-          <div class="flex items-center justify-between text-xs">
-            <span class="font-semibold text-slate-300">Clip Loop Trim Range (Max 5.0s)</span>
-            <span id="trimSummaryText" class="font-bold text-amber-400">0.0s → 3.0s (3.0s)</span>
-          </div>
-          <div class="grid grid-cols-2 gap-3">
-            <div>
-              <div class="flex justify-between text-[11px] text-slate-400 mb-1">
-                <span>Start Time</span>
-                <span id="trimStartVal">0.0s</span>
-              </div>
-              <input id="trimStartSlider" type="range" min="0" max="10" step="0.1" value="0" />
-            </div>
-            <div>
-              <div class="flex justify-between text-[11px] text-slate-400 mb-1">
-                <span>End Time</span>
-                <span id="trimEndVal">3.0s</span>
-              </div>
-              <input id="trimEndSlider" type="range" min="0.5" max="10" step="0.1" value="3.0" />
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- PNG Sequence Upload Box -->
-      <div id="pngInputPanel" class="hidden space-y-2">
-        <label class="cursor-pointer flex flex-col items-center justify-center gap-1.5 py-4 px-4 rounded-2xl border-2 border-dashed border-fuchsia-500/40 bg-fuchsia-500/5 hover:bg-fuchsia-500/10 transition text-center">
-          <div class="w-10 h-10 rounded-full bg-fuchsia-500/20 flex items-center justify-center text-fuchsia-300">
-            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M2.25 15.75l5.159-5.159a2.25 2.25 0 013.182 0l5.159 5.159m-1.5-1.5l1.409-1.409a2.25 2.25 0 013.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 001.5-1.5V6a1.5 1.5 0 00-1.5-1.5H3.75A1.5 1.5 0 002.25 6v12a1.5 1.5 0 001.5 1.5zm10.5-11.25h.008v.008h-.008V8.25zm.375 0a.375.375 0 11-.75 0 .375.375 0 01.75 0z" />
-            </svg>
-          </div>
-          <span class="text-xs sm:text-sm font-bold text-white">Select Multiple PNG Frames (2–60 files)</span>
-          <span class="text-[11px] text-slate-400">Sorted alphabetically &amp; stitched into an infinite WebP loop</span>
-          <input id="pngSequenceInput" type="file" accept="image/png,image/webp,image/*" multiple class="hidden" />
-        </label>
-      </div>
-
-      <!-- Loaded Source Meta & Custom DP Button -->
-      <div class="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px] text-slate-400">
-        <span id="sourceInfoLabel" class="truncate max-w-[62%]">Source: Built-in Animated Fire Crown Demo</span>
-        <label class="cursor-pointer inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[#192036] hover:bg-[#222b47] text-slate-200 font-semibold border border-white/10 transition">
-          <span>👤 Test Custom DP</span>
-          <input id="customDpInput" type="file" accept="image/*" class="hidden" />
-        </label>
-      </div>
-    </section>
-
-    <!-- STEP 2: Live Avatar Preview & Backdrop Tester -->
-    <section class="rounded-3xl bg-[#111524] border border-white/10 p-4 space-y-3">
-      <div class="flex flex-wrap items-center justify-between gap-2">
-        <span class="text-xs font-bold uppercase tracking-wider text-amber-300">Step 2 • Live Transparency &amp; Fit Check</span>
-
-        <!-- Backdrop Switcher Pills -->
-        <div class="inline-flex rounded-xl bg-[#090c16] p-1 border border-white/10">
-          <button type="button" data-backdrop="checker" class="backdrop-btn px-2 py-1 rounded-lg text-[11px] font-semibold bg-white/15 text-white transition">
-            Grid
-          </button>
-          <button type="button" data-backdrop="dark" class="backdrop-btn px-2 py-1 rounded-lg text-[11px] font-semibold text-slate-400 hover:text-white transition">
-            Dark Room
-          </button>
-          <button type="button" data-backdrop="purple" class="backdrop-btn px-2 py-1 rounded-lg text-[11px] font-semibold text-slate-400 hover:text-white transition">
-            VIP
-          </button>
-          <button type="button" data-backdrop="light" class="backdrop-btn px-2 py-1 rounded-lg text-[11px] font-semibold text-slate-400 hover:text-white transition">
-            Light
-          </button>
-        </div>
-      </div>
-
-      <!-- Interactive Stage Box -->
-      <div id="previewStage" class="bg-checker relative rounded-2xl border border-white/15 py-6 px-4 flex flex-col sm:flex-row items-center justify-around gap-6 overflow-hidden transition-colors duration-200">
-        
-        <!-- Large Store / Profile Preview -->
-        <div class="flex flex-col items-center">
-          <div class="relative w-[156px] h-[156px] flex items-center justify-center">
-            <!-- Sample Circular DP -->
-            <div id="dpWrapperLarge" class="relative w-[132px] h-[132px] rounded-full overflow-hidden ring-2 ring-white/25 shadow-xl bg-slate-800 z-10 transition-opacity">
-              <img id="dpImgLarge" alt="Profile Avatar" class="w-full h-full object-cover" />
-            </div>
-            <!-- Live Processed Frame Canvas -->
-            <canvas id="livePreviewCanvas" width="300" height="300" class="absolute pointer-events-none z-20" style="width: 136%; height: 136%;"></canvas>
-          </div>
-          <span id="stageCaptionLarge" class="mt-4 text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-black/50 text-slate-200 backdrop-blur-sm">
-            Profile / Store Preview
-          </span>
-        </div>
-
-        <!-- Mini Voice Seat Preview -->
-        <div class="flex flex-col items-center">
-          <div class="relative w-[78px] h-[78px] flex items-center justify-center">
-            <div id="dpWrapperMini" class="relative w-[62px] h-[62px] rounded-full overflow-hidden ring-1 ring-white/30 shadow-md bg-slate-800 z-10 transition-opacity">
-              <img id="dpImgMini" alt="Seat Avatar" class="w-full h-full object-cover" />
-            </div>
-            <canvas id="miniPreviewCanvas" width="150" height="150" class="absolute pointer-events-none z-20" style="width: 136%; height: 136%;"></canvas>
-          </div>
-          <span id="stageCaptionMini" class="mt-3 text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-black/50 text-slate-200 backdrop-blur-sm">
-            Voice Seat (62px)
-          </span>
-        </div>
-
-        <!-- Toggle DP Visibility Helper -->
-        <button type="button" id="toggleDpBtn" class="absolute bottom-2.5 right-2.5 z-30 px-2.5 py-1 rounded-lg bg-black/60 hover:bg-black/80 text-[11px] font-semibold text-slate-200 border border-white/15 backdrop-blur-md transition">
-          👁️ Hide DP (Check Cutout)
-        </button>
-      </div>
-
-      <!-- Frame Scale Over Avatar Slider -->
-      <div class="pt-1 space-y-1">
-        <div class="flex justify-between text-xs">
-          <span class="text-slate-300 font-medium">Preview Frame Scale Over DP</span>
-          <span id="previewScaleVal" class="font-bold text-amber-400">136%</span>
-        </div>
-        <input id="previewScaleSlider" type="range" min="115" max="155" value="136" />
-      </div>
-    </section>
-
-    <!-- STEP 3: Smart Auto-Transparency & Center Cutout Engine -->
-    <section class="rounded-3xl bg-[#111524] border border-white/10 p-4 space-y-4">
-      <div class="flex items-center justify-between">
-        <span class="text-xs font-bold uppercase tracking-wider text-emerald-300">Step 3 • Auto-Transparency &amp; Crop Engine</span>
-        <button type="button" id="resetMatteBtn" class="text-[11px] font-semibold text-slate-400 hover:text-white transition">
-          Reset
-        </button>
-      </div>
-
-      <!-- Square Crop Toggle -->
-      <div class="flex items-center justify-between p-3 rounded-2xl bg-[#0b0e18] border border-white/10">
-        <div>
-          <div class="text-xs font-bold text-white">Auto 1:1 Square Crop</div>
-          <div class="text-[11px] text-slate-400">Removes wide 16:9 sidebars &amp; corner watermarks</div>
-        </div>
-        <label class="relative inline-flex items-center cursor-pointer">
-          <input id="squareCropToggle" type="checkbox" checked class="sr-only peer" />
-          <div class="w-11 h-6 bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-emerald-500"></div>
-        </label>
-      </div>
-
-      <!-- Fine-Tune Crop Pan X / Y -->
-      <div class="grid grid-cols-2 gap-3">
-        <div class="space-y-1">
-          <div class="flex justify-between text-[11px]">
-            <span class="text-slate-300">Center Pan X</span>
-            <span id="panXVal" class="font-bold text-emerald-400">0%</span>
-          </div>
-          <input id="panXSlider" type="range" min="-25" max="25" value="0" />
-        </div>
-        <div class="space-y-1">
-          <div class="flex justify-between text-[11px]">
-            <span class="text-slate-300">Center Pan Y</span>
-            <span id="panYVal" class="font-bold text-emerald-400">0%</span>
-          </div>
-          <input id="panYSlider" type="range" min="-25" max="25" value="0" />
-        </div>
-      </div>
-
-      <!-- Black/Dark Background Removal Mode & Threshold -->
-      <div class="space-y-3 pt-1 border-t border-white/10">
-        <div class="flex items-center justify-between">
-          <span class="text-xs font-bold text-slate-200">Black Background Removal Mode</span>
-          <select id="keyModeSelect" class="rounded-xl bg-[#0b0e18] border border-white/15 px-2.5 py-1.5 text-xs font-semibold text-white focus:outline-none">
-            <option value="luma" selected>🔥 Smart Black-to-Alpha (Best for Fire/Glow)</option>
-            <option value="hard">✂️ Solid Cutout (Best for Crisp Borders)</option>
-            <option value="off">🚫 Off (Already Transparent PNGs)</option>
-          </select>
-        </div>
-
-        <div class="space-y-1">
-          <div class="flex justify-between text-xs">
-            <span class="text-slate-300 font-medium">Black Removal Threshold</span>
-            <span id="blackThreshVal" class="font-bold text-emerald-400">28</span>
-          </div>
-          <input id="blackThreshSlider" type="range" min="0" max="110" value="28" />
-        </div>
-
-        <div class="space-y-1">
-          <div class="flex justify-between text-xs">
-            <span class="text-slate-300 font-medium">Edge Glow Feathering (Anti-Halo)</span>
-            <span id="featherVal" class="font-bold text-emerald-400">42</span>
-          </div>
-          <input id="featherSlider" type="range" min="1" max="120" value="42" />
-        </div>
-
-        <!-- Inner Circle Cutout Helper -->
-        <div class="space-y-1">
-          <div class="flex justify-between text-xs">
-            <span class="text-slate-300 font-medium">Inner DP Circle Cutout Mask Radius</span>
-            <span id="innerHoleVal" class="font-bold text-amber-400">58%</span>
-          </div>
-          <input id="innerHoleSlider" type="range" min="0" max="75" value="58" />
-          <p class="text-[10px] text-slate-400">Guarantees the center DP circle stays 100% clear even if dark smoke enters inside.</p>
-        </div>
-      </div>
-    </section>
-
-    <!-- STEP 4: Lightweight Animated WebP Export & Download -->
-    <section class="rounded-3xl bg-gradient-to-br from-[#161b2e] to-[#101423] border border-violet-500/30 p-4 space-y-4 shadow-xl">
-      <div class="flex items-center justify-between">
-        <span class="text-xs font-bold uppercase tracking-wider text-violet-300">Step 4 • Export Animated .WebP</span>
-        <span class="text-[11px] font-semibold text-emerald-400">RIFF VP8X + ANIM Muxer</span>
-      </div>
-
-      <!-- Output Resolution Selector -->
-      <div class="space-y-1.5">
-        <label class="text-xs font-medium text-slate-300">Output Resolution</label>
-        <div class="grid grid-cols-3 gap-2" id="sizePresetGroup">
-          <button type="button" data-size="256" class="size-btn py-2 px-2 rounded-xl text-xs font-bold border border-violet-500 bg-violet-500/20 text-white transition">
-            256×256 px
-            <span class="block text-[10px] font-normal text-violet-200">Ultra-Light</span>
-          </button>
-          <button type="button" data-size="300" class="size-btn py-2 px-2 rounded-xl text-xs font-bold border border-white/10 bg-[#0b0e18] text-slate-300 transition">
-            300×300 px
-            <span class="block text-[10px] font-normal text-slate-400">Balanced</span>
-          </button>
-          <button type="button" data-size="360" class="size-btn py-2 px-2 rounded-xl text-xs font-bold border border-white/10 bg-[#0b0e18] text-slate-300 transition">
-            360×360 px
-            <span class="block text-[10px] font-normal text-slate-400">Crisp HD</span>
-          </button>
-        </div>
-      </div>
-
-      <!-- FPS & Quality Sliders -->
-      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <div class="space-y-1">
-          <div class="flex justify-between text-xs">
-            <span class="text-slate-300 font-medium">Frame Rate (FPS)</span>
-            <span id="fpsVal" class="font-bold text-violet-300">15 fps</span>
-          </div>
-          <input id="fpsSlider" type="range" min="8" max="24" value="15" />
-        </div>
-
-        <div class="space-y-1">
-          <div class="flex justify-between text-xs">
-            <span class="text-slate-300 font-medium">WebP Compression Quality</span>
-            <span id="qualityVal" class="font-bold text-violet-300">80%</span>
-          </div>
-          <input id="qualitySlider" type="range" min="50" max="95" value="80" />
-        </div>
-      </div>
-
-      <!-- Progress Bar (Shown while encoding) -->
-      <div id="encodeProgressBox" class="hidden space-y-1.5">
-        <div class="flex justify-between text-xs">
-          <span id="encodeStatusText" class="font-semibold text-amber-300">Extracting &amp; keying frames...</span>
-          <span id="encodePercentText" class="font-bold text-white">0%</span>
-        </div>
-        <div class="w-full h-2.5 rounded-full bg-[#090c16] overflow-hidden border border-white/10">
-          <div id="encodeProgressBar" class="h-full bg-gradient-to-r from-violet-500 via-fuchsia-500 to-amber-400 transition-all duration-150" style="width: 0%;"></div>
-        </div>
-      </div>
-
-      <!-- Generate Button -->
-      <button type="button" id="generateWebpBtn" class="w-full py-3.5 px-4 rounded-2xl bg-gradient-to-r from-violet-600 via-fuchsia-600 to-pink-600 hover:from-violet-500 hover:to-pink-500 text-white font-extrabold text-xs sm:text-sm shadow-lg shadow-fuchsia-600/25 active:scale-[0.98] transition flex items-center justify-center gap-2">
-        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" d="M9.813 15.904L9 18.75l-.813-2.846a4.5 4.5 0 00-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 003.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 003.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 00-3.09 3.09z" />
-        </svg>
-        <span>Build Transparent Animated .WebP</span>
-      </button>
-
-      <!-- Export Result Card (Appears once built) -->
-      <div id="exportResultCard" class="hidden rounded-2xl bg-[#090c16] border border-emerald-500/40 p-3.5 space-y-3">
-        <div class="flex items-center justify-between gap-2">
-          <div>
-            <div class="text-xs font-extrabold text-emerald-400 flex items-center gap-1.5">
-              <span>✅ Animated WebP Ready!</span>
-            </div>
-            <div id="exportStatsText" class="text-[11px] text-slate-300 mt-0.5">
-              Size: 214 KB • 36 Frames • 256×256 px • Infinite Loop
-            </div>
-          </div>
-          <img id="exportedWebpThumb" alt="Encoded WebP Preview" class="w-12 h-12 rounded-xl bg-checker border border-white/15 object-contain" />
-        </div>
-
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-          <a id="downloadWebpLink" download="avatar-frame-animated.webp" class="cursor-pointer py-3 px-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs text-center shadow-lg shadow-emerald-500/20 transition flex items-center justify-center gap-1.5">
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3" />
-            </svg>
-            <span>Download Animated .webp</span>
-          </a>
-
-          <button type="button" id="downloadPngSnapshotBtn" class="py-3 px-3 rounded-xl bg-[#182036] hover:bg-[#222c4a] text-slate-200 font-bold text-xs border border-white/10 transition flex items-center justify-center gap-1.5">
-            <span>📸 Save Static PNG Snapshot</span>
-          </button>
-        </div>
-      </div>
-    </section>
-
-  </main>
-
-  <!-- Hidden Source Video Element for Frame Extraction -->
-  <video id="hiddenSourceVideo" playsinline muted loop crossorigin="anonymous" class="hidden"></video>
-
-  <!-- Non-blocking Toast Banner -->
-  <div id="toastBanner" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-2xl bg-violet-600 text-white text-xs font-bold shadow-2xl opacity-0 pointer-events-none transition-all duration-300">
-    <span id="toastText">Ready!</span>
-  </div>
-
-  <script>
-    // =========================================================================
-    // 1. Pure-JS RIFF / VP8X Animated WebP Binary Muxer
-    //    Combines individual WebP frames (VP8 or VP8L) into a valid looping
-    //    animated WebP file with VP8X, ANIM, and ANMF chunks.
-    // =========================================================================
-    class AnimatedWebPMuxer {
-      static dataUrlToUint8Array(dataUrl) {
-        const base64 = dataUrl.split(',')[1];
-        const binary = atob(base64);
-        const len = binary.length;
-        const bytes = new Uint8Array(len);
-        for (let i = 0; i < len; i++) {
-          bytes[i] = binary.charCodeAt(i);
-        }
-        return bytes;
-      }
-
-      static readFourCC(bytes, offset) {
-        return String.fromCharCode(
-          bytes[offset],
-          bytes[offset + 1],
-          bytes[offset + 2],
-          bytes[offset + 3]
-        );
-      }
-
-      static writeFourCC(view, offset, str) {
-        for (let i = 0; i < 4; i++) {
-          view.setUint8(offset + i, str.charCodeAt(i));
-        }
-      }
-
-      static writeUint24LE(view, offset, val) {
-        view.setUint8(offset, val & 0xff);
-        view.setUint8(offset + 1, (val >> 8) & 0xff);
-        view.setUint8(offset + 2, (val >> 16) & 0xff);
-      }
-
-      // Extract inner chunks (ALPH, VP8, VP8L) from a single-frame WebP RIFF container
-      static parseSingleWebPFrame(webpBytes) {
-        if (
-          this.readFourCC(webpBytes, 0) !== 'RIFF' ||
-          this.readFourCC(webpBytes, 8) !== 'WEBP'
-        ) {
-          throw new Error('Browser did not output valid WebP frame data.');
-        }
-
-        const view = new DataView(webpBytes.buffer, webpBytes.byteOffset, webpBytes.byteLength);
-        let offset = 12;
-        const payloadChunks = [];
-        let hasAlpha = false;
-
-        while (offset + 8 <= webpBytes.length) {
-          const fourCC = this.readFourCC(webpBytes, offset);
-          const chunkSize = view.getUint32(offset + 4, true);
-          const paddedSize = chunkSize + (chunkSize % 2);
-          const chunkTotal = 8 + paddedSize;
-
-          if (offset + chunkTotal > webpBytes.length) break;
-
-          if (fourCC === 'ALPH') {
-            hasAlpha = true;
-            payloadChunks.push(webpBytes.slice(offset, offset + chunkTotal));
-          } else if (fourCC === 'VP8 ') {
-            payloadChunks.push(webpBytes.slice(offset, offset + chunkTotal));
-          } else if (fourCC === 'VP8L') {
-            // Check VP8L alpha bit (bit 4 of byte 4 after signature 0x2f)
-            if (chunkSize >= 5 && (webpBytes[offset + 12] & 0x10) !== 0) {
-              hasAlpha = true;
-            }
-            payloadChunks.push(webpBytes.slice(offset, offset + chunkTotal));
-          }
-
-          offset += chunkTotal;
-        }
-
-        // Concatenate extracted frame chunks
-        const totalLen = payloadChunks.reduce((acc, c) => acc + c.length, 0);
-        const merged = new Uint8Array(totalLen);
-        let pos = 0;
-        for (const c of payloadChunks) {
-          merged.set(c, pos);
-          pos += c.length;
-        }
-
-        return { payload: merged, hasAlpha };
-      }
-
-      // Build complete Animated WebP Blob from array of { dataUrl, delayMs }
-      static buildAnimatedWebP(frames, width, height, loopCount = 0) {
-        if (!frames || frames.length === 0) {
-          throw new Error('No frames provided for WebP encoding.');
-        }
-
-        const parsedFrames = frames.map((f) => {
-          const raw = this.dataUrlToUint8Array(f.dataUrl);
-          const parsed = this.parseSingleWebPFrame(raw);
-          return {
-            payload: parsed.payload,
-            hasAlpha: parsed.hasAlpha,
-            delayMs: Math.max(10, Math.round(f.delayMs))
-          };
-        });
-
-        const anyAlpha = parsedFrames.some((f) => f.hasAlpha);
-
-        // 1. VP8X Chunk (10 bytes payload + 8 bytes header = 18 bytes)
-        const vp8xChunk = new Uint8Array(18);
-        const vp8xView = new DataView(vp8xChunk.buffer);
-        this.writeFourCC(vp8xView, 0, 'VP8X');
-        vp8xView.setUint32(4, 10, true);
-        // Flags: Animation bit (0x02) | Alpha bit (0x10 if alpha present)
-        const flags = 0x02 | (anyAlpha ? 0x10 : 0x00);
-        vp8xView.setUint32(8, flags, true);
-        this.writeUint24LE(vp8xView, 12, width - 1);
-        this.writeUint24LE(vp8xView, 15, height - 1);
-
-        // 2. ANIM Chunk (6 bytes payload + 8 bytes header = 14 bytes)
-        const animChunk = new Uint8Array(14);
-        const animView = new DataView(animChunk.buffer);
-        this.writeFourCC(animView, 0, 'ANIM');
-        animView.setUint32(4, 6, true);
-        animView.setUint32(8, 0x00000000, true); // Transparent background BGRA = 0
-        animView.setUint16(12, loopCount, true); // 0 = infinite loop
-
-        // 3. ANMF Chunks for each frame
-        const anmfChunks = parsedFrames.map((frame) => {
-          const anmfPayloadSize = 16 + frame.payload.length;
-          const paddedAnmfSize = anmfPayloadSize + (anmfPayloadSize % 2);
-          const chunk = new Uint8Array(8 + paddedAnmfSize);
-          const view = new DataView(chunk.buffer);
-
-          this.writeFourCC(view, 0, 'ANMF');
-          view.setUint32(4, anmfPayloadSize, true);
-          this.writeUint24LE(view, 8, 0); // Frame X / 2
-          this.writeUint24LE(view, 11, 0); // Frame Y / 2
-          this.writeUint24LE(view, 14, width - 1);
-          this.writeUint24LE(view, 17, height - 1);
-          this.writeUint24LE(view, 20, frame.delayMs);
-          // Frame flags: Disposal = 1 (dispose to background, bit 0 = 1), Blending = 1 (do not blend, bit 1 = 1) => 0x03
-          view.setUint8(23, 0x03);
-
-          chunk.set(frame.payload, 24);
-          return chunk;
-        });
-
-        // Calculate total RIFF payload size
-        const totalAnmfBytes = anmfChunks.reduce((sum, c) => sum + c.length, 0);
-        const riffPayloadSize = 4 + vp8xChunk.length + animChunk.length + totalAnmfBytes; // 'WEBP' + chunks
-        const output = new Uint8Array(8 + riffPayloadSize);
-        const outView = new DataView(output.buffer);
-
-        this.writeFourCC(outView, 0, 'RIFF');
-        outView.setUint32(4, riffPayloadSize, true);
-        this.writeFourCC(outView, 8, 'WEBP');
-
-        let writePos = 12;
-        output.set(vp8xChunk, writePos);
-        writePos += vp8xChunk.length;
-        output.set(animChunk, writePos);
-        writePos += animChunk.length;
-
-        for (const anmf of anmfChunks) {
-          output.set(anmf, writePos);
-          writePos += anmf.length;
-        }
-
-        return new Blob([output], { type: 'image/webp' });
-      }
-    }
-
-    // =========================================================================
-    // 2. Application State & DOM Elements
-    // =========================================================================
-    const state = {
-      inputMode: 'video', // 'video' | 'png' | 'demo'
-      videoReady: false,
-      videoDuration: 3.0,
-      trimStart: 0.0,
-      trimEnd: 3.0,
-      pngFrames: [], // Array of HTMLImageElement
-      pngIndex: 0,
-      lastPngTick: 0,
-      hideDp: false,
-      previewScale: 136,
-      squareCrop: true,
-      panX: 0,
-      panY: 0,
-      keyMode: 'luma', // 'luma' | 'hard' | 'off'
-      blackThresh: 28,
-      feather: 42,
-      innerHoleRadius: 58,
-      outputSize: 256,
-      fps: 15,
-      quality: 80,
-      isEncoding: false,
-      lastWebpUrl: null
-    };
-
-    const hiddenVideo = document.getElementById('hiddenSourceVideo');
-    const livePreviewCanvas = document.getElementById('livePreviewCanvas');
-    const liveCtx = livePreviewCanvas.getContext('2d', { willReadFrequently: true });
-    const miniPreviewCanvas = document.getElementById('miniPreviewCanvas');
-    const miniCtx = miniPreviewCanvas.getContext('2d');
-
-    // Offscreen processing canvas
-    const workCanvas = document.createElement('canvas');
-    const workCtx = workCanvas.getContext('2d', { willReadFrequently: true });
-
-    // Default Stylish Avatar SVG
-    const defaultAvatarSvg = `data:image/svg+xml;utf8,` + encodeURIComponent(`
+<header class="sticky top-0 z-30 bg-[#0b0e18]/90 backdrop-blur-md border-b border-white/10 px-4 py-3">
+<div class="max-w-2xl mx-auto flex items-center justify-between gap-2">
+<div class="flex items-center gap-2.5">
+<div class="w-9 h-9 rounded-xl bg-gradient-to-br from-violet-500 via-fuchsia-500 to-amber-500 flex items-center justify-center shadow-lg shadow-violet-500/25">
+<svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+<path stroke-linecap="round" stroke-linejoin="round" d="M3.375 19.5h17.25m-17.25 0a1.125 1.125 0 01-1.125-1.125M3.375 19.5h1.5C5.496 19.5 6 18.996 6 18.375m-3.75 0V5.625m0 12.75v-1.5c0-.621.504-1.125 1.125-1.125m18.375 2.625V5.625m0 12.75c0 .621-.504 1.125-1.125 1.125m1.125-1.125v-1.5c0-.621-.504-1.125-1.125-1.125m0 3.75h-1.5A1.125 1.125 0 0118 18.375M20.625 4.5H3.375m17.25 0c.621 0 1.125.504 1.125 1.125M20.625 4.5h-1.5C18.504 4.5 18 5.004 18 5.625m3.75 0v1.5c0 .621-.504 1.125-1.125 1.125M3.375 4.5c-.621 0-1.125.504-1.125 1.125M3.375 4.5h1.5C5.496 4.5 6 5.004 6 5.625m-3.75 0v1.5c0 .621.504 1.125 1.125 1.125m0 0h1.5m-1.5 0c-.621 0-1.125.504-1.125 1.125v1.5c0 .621.504 1.125 1.125 1.125m1.5-3.75C5.496 8.25 6 7.746 6 7.125v-1.5M4.875 8.25C5.496 8.25 6 8.754 6 9.375v1.5m0-5.25v5.25m0-5.25C6 5.004 6.504 4.5 7.125 4.5h9.75c.621 0 1.125.504 1.125 1.125m1.125 2.625h1.5m-1.5 0A1.125 1.125 0 0118 7.125v-1.5m1.125 2.625c-.621 0-1.125.504-1.125 1.125v1.5m2.625-2.625c.621 0 1.125.504 1.125 1.125v1.5c0 .621-.504 1.125-1.125 1.125M18 5.625v5.25M7.125 12h9.75m-9.75 0A1.125 1.125 0 016 10.875M7.125 12C6.504 12 6 12.504 6 13.125m0-2.25C6 11.496 5.496 12 4.875 12M18 10.875c0 .621-.504 1.125-1.125 1.125M18 10.875c0 .621.504 1.125 1.125 1.125m-2.25 0c.621 0 1.125.504 1.125 1.125m-12 5.25v-5.25m0 5.25c0 .621.504 1.125 1.125 1.125h9.75c.621 0 1.125-.504 1.125-1.125m-12 0v-1.5c0-.621-.504-1.125-1.125-1.125M18 18.375v-5.25m0 5.25v-1.5c0-.621.504-1.125 1.125-1.125M18 13.125v1.5c0 .621.504 1.125 1.125 1.125M18 13.125c0-.621.504-1.125 1.125-1.125M6 13.125v1.5c0 .621-.504 1.125-1.125 1.125M6 13.125C6 12.504 5.496 12 4.875 12m-1.5 0h1.5m-1.5 0c-.621 0-1.125.504-1.125 1.125v1.5c0 .621.504 1.125 1.125 1.125M19.125 12h1.5m0 0c.621 0 1.125.504 1.125 1.125v1.5c0 .621-.504 1.125-1.125 1.125m-17.25 0h1.5m14.25 0h1.5" />
+</svg>
+</div>
+<div>
+<h1 class="text-sm sm:text-base font-extrabold text-white tracking-tight leading-tight">
+Animated WebP Frame Studio
+</h1>
+<p class="text-[11px] text-slate-400">100% Offline Client-Side Transparent Loop Muxer</p>
+</div>
+</div>
+<span id="statusPill" class="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-violet-500/15 text-violet-300 border border-violet-500/30">
+Demo Loop Active
+</span>
+</div>
+</header>
+<main class="max-w-2xl mx-auto px-4 pt-4 space-y-4">
+<section class="rounded-3xl bg-[#111524] border border-white/10 p-4 space-y-3.5">
+<div class="flex items-center justify-between">
+<span class="text-xs font-bold uppercase tracking-wider text-violet-300">Step 1 • Source Media Input</span>
+<span class="text-[11px] text-slate-400">Zero Server Upload</span>
+</div>
+<div class="grid grid-cols-2 gap-2 p-1 rounded-2xl bg-[#090c16] border border-white/10">
+<button type="button" id="tabVideoMode" class="py-2.5 px-3 rounded-xl text-xs font-bold bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white shadow-md transition">
+🎬 Video (MP4 / WebM)
+</button>
+<button type="button" id="tabPngMode" class="py-2.5 px-3 rounded-xl text-xs font-bold text-slate-400 hover:text-white transition">
+🖼️ PNG Sequence
+</button>
+</div>
+<div id="videoInputPanel" class="space-y-3">
+<label class="cursor-pointer flex flex-col items-center justify-center gap-1.5 py-4 px-4 rounded-2xl border-2 border-dashed border-violet-500/40 bg-violet-500/5 hover:bg-violet-500/10 transition text-center">
+<div class="w-10 h-10 rounded-full bg-violet-500/20 flex items-center justify-center text-violet-300">
+<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+<path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5" />
+</svg>
+</div>
+<span class="text-xs sm:text-sm font-bold text-white">Tap to Upload Veo / Flow Video</span>
+<span class="text-[11px] text-slate-400">Supports MP4, WebM, MOV (Auto trims up to 5.0s loop)</span>
+<input id="videoFileInput" type="file" accept="video/mp4,video/webm,video/quicktime,video/*" class="hidden" />
+</label>
+<div id="videoTrimBox" class="hidden rounded-2xl bg-[#0b0e18] border border-white/10 p-3 space-y-2.5">
+<div class="flex items-center justify-between text-xs">
+<span class="font-semibold text-slate-300">Clip Loop Trim Range (Max 5.0s)</span>
+<span id="trimSummaryText" class="font-bold text-amber-400">0.0s → 3.0s (3.0s)</span>
+</div>
+<div class="grid grid-cols-2 gap-3">
+<div>
+<div class="flex justify-between text-[11px] text-slate-400 mb-1">
+<span>Start Time</span>
+<span id="trimStartVal">0.0s</span>
+</div>
+<input id="trimStartSlider" type="range" min="0" max="10" step="0.1" value="0" />
+</div>
+<div>
+<div class="flex justify-between text-[11px] text-slate-400 mb-1">
+<span>End Time</span>
+<span id="trimEndVal">3.0s</span>
+</div>
+<input id="trimEndSlider" type="range" min="0.5" max="10" step="0.1" value="3.0" />
+</div>
+</div>
+</div>
+</div>
+<div id="pngInputPanel" class="hidden space-y-2">
+<label class="cursor-pointer flex flex-col items-center justify-center gap-1.5 py-4 px-4 rounded-2xl border-2 border-dashed border-fuchsia-500/40 bg-fuchsia-500/5 hover:bg-fuchsia-500/10 transition text-center">
+<div class="w-10 h-10 rounded-full bg-fuchsia-500/20 flex items-center justify-center text-fuchsia-300">
+<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+<path stroke-linecap="round" stroke-linejoin="round" d="M2.25 15.75l5.159-5.159a2.25 2.25 0 013.182 0l5.159 5.159m-1.5-1.5l1.409-1.409a2.25 2.25 0 013.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 001.5-1.5V6a1.5 1.5 0 00-1.5-1.5H3.75A1.5 1.5 0 002.25 6v12a1.5 1.5 0 001.5 1.5zm10.5-11.25h.008v.008h-.008V8.25zm.375 0a.375.375 0 11-.75 0 .375.375 0 01.75 0z" />
+</svg>
+</div>
+<span class="text-xs sm:text-sm font-bold text-white">Select Multiple PNG Frames (2–60 files)</span>
+<span class="text-[11px] text-slate-400">Sorted alphabetically &amp; stitched into an infinite WebP loop</span>
+<input id="pngSequenceInput" type="file" accept="image/png,image/webp,image/*" multiple class="hidden" />
+</label>
+</div>
+<div class="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px] text-slate-400">
+<span id="sourceInfoLabel" class="truncate max-w-[62%]">Source: Built-in Animated Fire Crown Demo</span>
+<label class="cursor-pointer inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[#192036] hover:bg-[#222b47] text-slate-200 font-semibold border border-white/10 transition">
+<span>👤 Test Custom DP</span>
+<input id="customDpInput" type="file" accept="image/*" class="hidden" />
+</label>
+</div>
+</section>
+<section class="rounded-3xl bg-[#111524] border border-white/10 p-4 space-y-3">
+<div class="flex flex-wrap items-center justify-between gap-2">
+<span class="text-xs font-bold uppercase tracking-wider text-amber-300">Step 2 • Live Transparency &amp; Fit Check</span>
+<div class="inline-flex rounded-xl bg-[#090c16] p-1 border border-white/10">
+<button type="button" data-backdrop="checker" class="backdrop-btn px-2 py-1 rounded-lg text-[11px] font-semibold bg-white/15 text-white transition">
+Grid
+</button>
+<button type="button" data-backdrop="dark" class="backdrop-btn px-2 py-1 rounded-lg text-[11px] font-semibold text-slate-400 hover:text-white transition">
+Dark Room
+</button>
+<button type="button" data-backdrop="purple" class="backdrop-btn px-2 py-1 rounded-lg text-[11px] font-semibold text-slate-400 hover:text-white transition">
+VIP
+</button>
+<button type="button" data-backdrop="light" class="backdrop-btn px-2 py-1 rounded-lg text-[11px] font-semibold text-slate-400 hover:text-white transition">
+Light
+</button>
+</div>
+</div>
+<div id="previewStage" class="bg-checker relative rounded-2xl border border-white/15 py-6 px-4 flex flex-col sm:flex-row items-center justify-around gap-6 overflow-hidden transition-colors duration-200">
+<div class="flex flex-col items-center">
+<div class="relative w-[156px] h-[156px] flex items-center justify-center">
+<div id="dpWrapperLarge" class="relative w-[132px] h-[132px] rounded-full overflow-hidden ring-2 ring-white/25 shadow-xl bg-slate-800 z-10 transition-opacity">
+<img id="dpImgLarge" alt="Profile Avatar" class="w-full h-full object-cover" />
+</div>
+<canvas id="livePreviewCanvas" width="300" height="300" class="absolute pointer-events-none z-20" style="width: 136%; height: 136%;"></canvas>
+</div>
+<span id="stageCaptionLarge" class="mt-4 text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-black/50 text-slate-200 backdrop-blur-sm">
+Profile / Store Preview
+</span>
+</div>
+<div class="flex flex-col items-center">
+<div class="relative w-[78px] h-[78px] flex items-center justify-center">
+<div id="dpWrapperMini" class="relative w-[62px] h-[62px] rounded-full overflow-hidden ring-1 ring-white/30 shadow-md bg-slate-800 z-10 transition-opacity">
+<img id="dpImgMini" alt="Seat Avatar" class="w-full h-full object-cover" />
+</div>
+<canvas id="miniPreviewCanvas" width="150" height="150" class="absolute pointer-events-none z-20" style="width: 136%; height: 136%;"></canvas>
+</div>
+<span id="stageCaptionMini" class="mt-3 text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-black/50 text-slate-200 backdrop-blur-sm">
+Voice Seat (62px)
+</span>
+</div>
+<button type="button" id="toggleDpBtn" class="absolute bottom-2.5 right-2.5 z-30 px-2.5 py-1 rounded-lg bg-black/60 hover:bg-black/80 text-[11px] font-semibold text-slate-200 border border-white/15 backdrop-blur-md transition">
+👁️ Hide DP (Check Cutout)
+</button>
+</div>
+<div class="pt-1 space-y-1">
+<div class="flex justify-between text-xs">
+<span class="text-slate-300 font-medium">Preview Frame Scale Over DP</span>
+<span id="previewScaleVal" class="font-bold text-amber-400">136%</span>
+</div>
+<input id="previewScaleSlider" type="range" min="115" max="155" value="136" />
+</div>
+</section>
+<section class="rounded-3xl bg-[#111524] border border-white/10 p-4 space-y-4">
+<div class="flex items-center justify-between">
+<span class="text-xs font-bold uppercase tracking-wider text-emerald-300">Step 3 • Auto-Transparency &amp; Crop Engine</span>
+<button type="button" id="resetMatteBtn" class="text-[11px] font-semibold text-slate-400 hover:text-white transition">
+Reset
+</button>
+</div>
+<div class="flex items-center justify-between p-3 rounded-2xl bg-[#0b0e18] border border-white/10">
+<div>
+<div class="text-xs font-bold text-white">Auto 1:1 Square Crop</div>
+<div class="text-[11px] text-slate-400">Removes wide 16:9 sidebars &amp; corner watermarks</div>
+</div>
+<label class="relative inline-flex items-center cursor-pointer">
+<input id="squareCropToggle" type="checkbox" checked class="sr-only peer" />
+<div class="w-11 h-6 bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-emerald-500"></div>
+</label>
+</div>
+<div class="grid grid-cols-2 gap-3">
+<div class="space-y-1">
+<div class="flex justify-between text-[11px]">
+<span class="text-slate-300">Center Pan X</span>
+<span id="panXVal" class="font-bold text-emerald-400">0%</span>
+</div>
+<input id="panXSlider" type="range" min="-25" max="25" value="0" />
+</div>
+<div class="space-y-1">
+<div class="flex justify-between text-[11px]">
+<span class="text-slate-300">Center Pan Y</span>
+<span id="panYVal" class="font-bold text-emerald-400">0%</span>
+</div>
+<input id="panYSlider" type="range" min="-25" max="25" value="0" />
+</div>
+</div>
+<div class="space-y-3 pt-1 border-t border-white/10">
+<div class="flex items-center justify-between">
+<span class="text-xs font-bold text-slate-200">Black Background Removal Mode</span>
+<select id="keyModeSelect" class="rounded-xl bg-[#0b0e18] border border-white/15 px-2.5 py-1.5 text-xs font-semibold text-white focus:outline-none">
+<option value="luma" selected>🔥 Smart Black-to-Alpha (Best for Fire/Glow)</option>
+<option value="hard">✂️ Solid Cutout (Best for Crisp Borders)</option>
+<option value="off">🚫 Off (Already Transparent PNGs)</option>
+</select>
+</div>
+<div class="space-y-1">
+<div class="flex justify-between text-xs">
+<span class="text-slate-300 font-medium">Black Removal Threshold</span>
+<span id="blackThreshVal" class="font-bold text-emerald-400">28</span>
+</div>
+<input id="blackThreshSlider" type="range" min="0" max="110" value="28" />
+</div>
+<div class="space-y-1">
+<div class="flex justify-between text-xs">
+<span class="text-slate-300 font-medium">Edge Glow Feathering (Anti-Halo)</span>
+<span id="featherVal" class="font-bold text-emerald-400">42</span>
+</div>
+<input id="featherSlider" type="range" min="1" max="120" value="42" />
+</div>
+<div class="space-y-1">
+<div class="flex justify-between text-xs">
+<span class="text-slate-300 font-medium">Inner DP Circle Cutout Mask Radius</span>
+<span id="innerHoleVal" class="font-bold text-amber-400">58%</span>
+</div>
+<input id="innerHoleSlider" type="range" min="0" max="75" value="58" />
+<p class="text-[10px] text-slate-400">Guarantees the center DP circle stays 100% clear even if dark smoke enters inside.</p>
+</div>
+</div>
+</section>
+<section class="rounded-3xl bg-gradient-to-br from-[#161b2e] to-[#101423] border border-violet-500/30 p-4 space-y-4 shadow-xl">
+<div class="flex items-center justify-between">
+<span class="text-xs font-bold uppercase tracking-wider text-violet-300">Step 4 • Export Animated .WebP</span>
+<span class="text-[11px] font-semibold text-emerald-400">RIFF VP8X + ANIM Muxer</span>
+</div>
+<div class="space-y-1.5">
+<label class="text-xs font-medium text-slate-300">Output Resolution</label>
+<div class="grid grid-cols-3 gap-2" id="sizePresetGroup">
+<button type="button" data-size="256" class="size-btn py-2 px-2 rounded-xl text-xs font-bold border border-violet-500 bg-violet-500/20 text-white transition">
+256×256 px
+<span class="block text-[10px] font-normal text-violet-200">Ultra-Light</span>
+</button>
+<button type="button" data-size="300" class="size-btn py-2 px-2 rounded-xl text-xs font-bold border border-white/10 bg-[#0b0e18] text-slate-300 transition">
+300×300 px
+<span class="block text-[10px] font-normal text-slate-400">Balanced</span>
+</button>
+<button type="button" data-size="360" class="size-btn py-2 px-2 rounded-xl text-xs font-bold border border-white/10 bg-[#0b0e18] text-slate-300 transition">
+360×360 px
+<span class="block text-[10px] font-normal text-slate-400">Crisp HD</span>
+</button>
+</div>
+</div>
+<div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+<div class="space-y-1">
+<div class="flex justify-between text-xs">
+<span class="text-slate-300 font-medium">Frame Rate (FPS)</span>
+<span id="fpsVal" class="font-bold text-violet-300">15 fps</span>
+</div>
+<input id="fpsSlider" type="range" min="8" max="24" value="15" />
+</div>
+<div class="space-y-1">
+<div class="flex justify-between text-xs">
+<span class="text-slate-300 font-medium">WebP Compression Quality</span>
+<span id="qualityVal" class="font-bold text-violet-300">80%</span>
+</div>
+<input id="qualitySlider" type="range" min="50" max="95" value="80" />
+</div>
+</div>
+<div id="encodeProgressBox" class="hidden space-y-1.5">
+<div class="flex justify-between text-xs">
+<span id="encodeStatusText" class="font-semibold text-amber-300">Extracting &amp; keying frames...</span>
+<span id="encodePercentText" class="font-bold text-white">0%</span>
+</div>
+<div class="w-full h-2.5 rounded-full bg-[#090c16] overflow-hidden border border-white/10">
+<div id="encodeProgressBar" class="h-full bg-gradient-to-r from-violet-500 via-fuchsia-500 to-amber-400 transition-all duration-150" style="width: 0%;"></div>
+</div>
+</div>
+<button type="button" id="generateWebpBtn" class="w-full py-3.5 px-4 rounded-2xl bg-gradient-to-r from-violet-600 via-fuchsia-600 to-pink-600 hover:from-violet-500 hover:to-pink-500 text-white font-extrabold text-xs sm:text-sm shadow-lg shadow-fuchsia-600/25 active:scale-[0.98] transition flex items-center justify-center gap-2">
+<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+<path stroke-linecap="round" stroke-linejoin="round" d="M9.813 15.904L9 18.75l-.813-2.846a4.5 4.5 0 00-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 003.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 003.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 00-3.09 3.09z" />
+</svg>
+<span>Build Transparent Animated .WebP</span>
+</button>
+<div id="exportResultCard" class="hidden rounded-2xl bg-[#090c16] border border-emerald-500/40 p-3.5 space-y-3">
+<div class="flex items-center justify-between gap-2">
+<div>
+<div class="text-xs font-extrabold text-emerald-400 flex items-center gap-1.5">
+<span>✅ Animated WebP Ready!</span>
+</div>
+<div id="exportStatsText" class="text-[11px] text-slate-300 mt-0.5">
+Size: 214 KB • 36 Frames • 256×256 px • Infinite Loop
+</div>
+</div>
+<img id="exportedWebpThumb" alt="Encoded WebP Preview" class="w-12 h-12 rounded-xl bg-checker border border-white/15 object-contain" />
+</div>
+<div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+<a id="downloadWebpLink" download="avatar-frame-animated.webp" class="cursor-pointer py-3 px-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs text-center shadow-lg shadow-emerald-500/20 transition flex items-center justify-center gap-1.5">
+<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+<path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3" />
+</svg>
+<span>Download Animated .webp</span>
+</a>
+<button type="button" id="downloadPngSnapshotBtn" class="py-3 px-3 rounded-xl bg-[#182036] hover:bg-[#222c4a] text-slate-200 font-bold text-xs border border-white/10 transition flex items-center justify-center gap-1.5">
+<span>📸 Save Static PNG Snapshot</span>
+</button>
+</div>
+</div>
+</section>
+</main>
+<video id="hiddenSourceVideo" playsinline muted loop crossorigin="anonymous" class="hidden"></video>
+<div id="toastBanner" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-2xl bg-violet-600 text-white text-xs font-bold shadow-2xl opacity-0 pointer-events-none transition-all duration-300">
+<span id="toastText">Ready!</span>
+</div>
+<script>class AnimatedWebPMuxer{static dataUrlToUint8Array(e){const a=e.split(",")[1],n=atob(a),d=n.length,o=new Uint8Array(d);for(let i=0;i<d;i++)o[i]=n.charCodeAt(i);return o}static readFourCC(e,a){return String.fromCharCode(e[a],e[a+1],e[a+2],e[a+3])}static writeFourCC(e,a,n){for(let d=0;d<4;d++)e.setUint8(a+d,n.charCodeAt(d))}static writeUint24LE(e,a,n){e.setUint8(a,n&255),e.setUint8(a+1,n>>8&255),e.setUint8(a+2,n>>16&255)}static parseSingleWebPFrame(e){if(this.readFourCC(e,0)!=="RIFF"||this.readFourCC(e,8)!=="WEBP")throw new Error("Browser did not output valid WebP frame data.");const a=new DataView(e.buffer,e.byteOffset,e.byteLength);let n=12;const d=[];let o=!1;for(;n+8<=e.length;){const p=this.readFourCC(e,n),u=a.getUint32(n+4,!0),s=8+(u+u%2);if(n+s>e.length)break;p==="ALPH"?(o=!0,d.push(e.slice(n,n+s))):p==="VP8 "?d.push(e.slice(n,n+s)):p==="VP8L"&&(u>=5&&(e[n+12]&16)!==0&&(o=!0),d.push(e.slice(n,n+s))),n+=s}const i=d.reduce((p,u)=>p+u.length,0),g=new Uint8Array(i);let c=0;for(const p of d)g.set(p,c),c+=p.length;return{payload:g,hasAlpha:o}}static buildAnimatedWebP(e,a,n,d=0){if(!e||e.length===0)throw new Error("No frames provided for WebP encoding.");const o=e.map(h=>{const w=this.dataUrlToUint8Array(h.dataUrl),C=this.parseSingleWebPFrame(w);return{payload:C.payload,hasAlpha:C.hasAlpha,delayMs:Math.max(10,Math.round(h.delayMs))}}),i=o.some(h=>h.hasAlpha),g=new Uint8Array(18),c=new DataView(g.buffer);this.writeFourCC(c,0,"VP8X"),c.setUint32(4,10,!0);const p=2|(i?16:0);c.setUint32(8,p,!0),this.writeUint24LE(c,12,a-1),this.writeUint24LE(c,15,n-1);const u=new Uint8Array(14),r=new DataView(u.buffer);this.writeFourCC(r,0,"ANIM"),r.setUint32(4,6,!0),r.setUint32(8,0,!0),r.setUint16(12,d,!0);const s=o.map(h=>{const w=16+h.payload.length,C=w+w%2,y=new Uint8Array(8+C),v=new DataView(y.buffer);return this.writeFourCC(v,0,"ANMF"),v.setUint32(4,w,!0),this.writeUint24LE(v,8,0),this.writeUint24LE(v,11,0),this.writeUint24LE(v,14,a-1),this.writeUint24LE(v,17,n-1),this.writeUint24LE(v,20,h.delayMs),v.setUint8(23,3),y.set(h.payload,24),y}),l=s.reduce((h,w)=>h+w.length,0),m=4+g.length+u.length+l,f=new Uint8Array(8+m),I=new DataView(f.buffer);this.writeFourCC(I,0,"RIFF"),I.setUint32(4,m,!0),this.writeFourCC(I,8,"WEBP");let E=12;f.set(g,E),E+=g.length,f.set(u,E),E+=u.length;for(const h of s)f.set(h,E),E+=h.length;return new Blob([f],{type:"image/webp"})}}const state={inputMode:"video",videoReady:!1,videoDuration:3,trimStart:0,trimEnd:3,pngFrames:[],pngIndex:0,lastPngTick:0,hideDp:!1,previewScale:136,squareCrop:!0,panX:0,panY:0,keyMode:"luma",blackThresh:28,feather:42,innerHoleRadius:58,outputSize:256,fps:15,quality:80,isEncoding:!1,lastWebpUrl:null},hiddenVideo=document.getElementById("hiddenSourceVideo"),livePreviewCanvas=document.getElementById("livePreviewCanvas"),liveCtx=livePreviewCanvas.getContext("2d",{willReadFrequently:!0}),miniPreviewCanvas=document.getElementById("miniPreviewCanvas"),miniCtx=miniPreviewCanvas.getContext("2d"),workCanvas=document.createElement("canvas"),workCtx=workCanvas.getContext("2d",{willReadFrequently:!0}),defaultAvatarSvg="data:image/svg+xml;utf8,"+encodeURIComponent(`
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">
         <defs>
           <linearGradient id="g1" x1="0" y1="0" x2="1" y2="1">
@@ -669,640 +314,6 @@
         <circle cx="100" cy="76" r="33" fill="#fde68a"/>
         <path d="M44 186 C44 140, 156 140, 156 186 Z" fill="#f8fafc"/>
       </svg>
-    `);
-
-    document.getElementById('dpImgLarge').src = defaultAvatarSvg;
-    document.getElementById('dpImgMini').src = defaultAvatarSvg;
-
-    // =========================================================================
-    // 3. Pixel-Level Auto-Transparency, Square Crop & Inner Circle Cutout Engine
-    // =========================================================================
-    function renderProcessedFrameToCanvas(sourceElement, targetCanvas, targetCtx, sizePx) {
-      if (targetCanvas.width !== sizePx || targetCanvas.height !== sizePx) {
-        targetCanvas.width = sizePx;
-        targetCanvas.height = sizePx;
-      }
-
-      targetCtx.clearRect(0, 0, sizePx, sizePx);
-
-      const srcW = sourceElement.videoWidth || sourceElement.naturalWidth || sourceElement.width || sizePx;
-      const srcH = sourceElement.videoHeight || sourceElement.naturalHeight || sourceElement.height || sizePx;
-
-      if (!srcW || !srcH) return;
-
-      let sx = 0, sy = 0, sw = srcW, sh = srcH;
-
-      if (state.squareCrop) {
-        const minSide = Math.min(srcW, srcH);
-        sw = minSide;
-        sh = minSide;
-        const maxPanX = (srcW - minSide) / 2;
-        const maxPanY = (srcH - minSide) / 2;
-        sx = Math.max(0, Math.min(srcW - minSide, (srcW - minSide) / 2 + (state.panX / 25) * maxPanX));
-        sy = Math.max(0, Math.min(srcH - minSide, (srcH - minSide) / 2 + (state.panY / 25) * maxPanY));
-      }
-
-      targetCtx.drawImage(sourceElement, sx, sy, sw, sh, 0, 0, sizePx, sizePx);
-
-      // Skip pixel manipulation if keyMode is 'off' and innerHoleRadius is 0
-      if (state.keyMode === 'off' && state.innerHoleRadius <= 0) return;
-
-      const imgData = targetCtx.getImageData(0, 0, sizePx, sizePx);
-      const data = imgData.data;
-      const cx = sizePx * 0.5;
-      const cy = sizePx * 0.5;
-      const maxHoleR = (sizePx * 0.5) * (state.innerHoleRadius / 100);
-      const holeFeather = Math.max(2, sizePx * 0.015);
-      const holeInnerSq = Math.max(0, (maxHoleR - holeFeather) * (maxHoleR - holeFeather));
-      const holeOuterSq = maxHoleR * maxHoleR;
-
-      const thresh = state.blackThresh;
-      const feather = Math.max(1, state.feather);
-      const threshPlusFeather = thresh + feather;
-
-      for (let y = 0; y < sizePx; y++) {
-        const dy = y - cy;
-        const dySq = dy * dy;
-
-        for (let x = 0; x < sizePx; x++) {
-          const idx = (y * sizePx + x) * 4;
-          const origA = data[idx + 3];
-          if (origA === 0) continue;
-
-          // 1. Inner Circle Cutout Helper
-          if (state.innerHoleRadius > 0) {
-            const dx = x - cx;
-            const distSq = dx * dx + dySq;
-            if (distSq <= holeInnerSq) {
-              data[idx + 3] = 0;
-              continue;
-            } else if (distSq < holeOuterSq) {
-              const dist = Math.sqrt(distSq);
-              const holeAlphaFactor = (dist - (maxHoleR - holeFeather)) / holeFeather;
-              data[idx + 3] = Math.round(origA * Math.max(0, Math.min(1, holeAlphaFactor)));
-            }
-          }
-
-          // 2. Black / Dark Background Removal
-          if (state.keyMode !== 'off') {
-            const r = data[idx];
-            const g = data[idx + 1];
-            const b = data[idx + 2];
-            // Peak channel + perceived luminance blend preserves bright fire/neon colors cleanly
-            const maxChan = r > g ? (r > b ? r : b) : (g > b ? g : b);
-            const luma = 0.299 * r + 0.587 * g + 0.114 * b;
-            const energy = maxChan * 0.65 + luma * 0.35;
-
-            if (state.keyMode === 'hard') {
-              if (energy <= thresh) {
-                data[idx + 3] = 0;
-              } else if (energy < threshPlusFeather) {
-                const factor = (energy - thresh) / feather;
-                data[idx + 3] = Math.round(data[idx + 3] * factor);
-              }
-            } else if (state.keyMode === 'luma') {
-              // Smart Black-to-Alpha: smoothly un-premultiplies dark glow edges so fire/crystals have zero black halo
-              if (energy <= thresh) {
-                data[idx + 3] = 0;
-              } else if (energy < threshPlusFeather) {
-                const alphaFactor = (energy - thresh) / feather;
-                const boost = 1 / Math.max(0.22, alphaFactor);
-                data[idx] = Math.min(255, Math.round(r * boost));
-                data[idx + 1] = Math.min(255, Math.round(g * boost));
-                data[idx + 2] = Math.min(255, Math.round(b * boost));
-                data[idx + 3] = Math.round(data[idx + 3] * alphaFactor);
-              }
-            }
-          }
-        }
-      }
-
-      targetCtx.putImageData(imgData, 0, 0);
-    }
-
-    // =========================================================================
-    // 4. Built-in Animated Demo Frame (Rendered on Canvas when no file uploaded)
-    // =========================================================================
-    const demoCanvas = document.createElement('canvas');
-    demoCanvas.width = 300;
-    demoCanvas.height = 300;
-    const demoCtx = demoCanvas.getContext('2d');
-
-    function drawBuiltInDemoFrame(timeSec) {
-      const w = 300, h = 300, cx = 150, cy = 154;
-      demoCtx.clearRect(0, 0, w, h);
-
-      // Solid black background to demonstrate auto-transparency in action!
-      demoCtx.fillStyle = '#000000';
-      demoCtx.fillRect(0, 0, w, h);
-
-      // Animated rising fire aura particles around ring
-      for (let i = 0; i < 28; i++) {
-        const angle = (i / 28) * Math.PI * 2 + timeSec * 0.6;
-        const pulse = Math.sin(timeSec * 5 + i * 1.7) * 6;
-        const r = 104 + pulse;
-        const px = cx + Math.cos(angle) * r;
-        const py = cy + Math.sin(angle) * r - ((timeSec * 25 + i * 11) % 16);
-        const radius = 4 + Math.sin(timeSec * 7 + i) * 2.5;
-
-        const grad = demoCtx.createRadialGradient(px, py, 0, px, py, Math.max(2, radius * 2.2));
-        grad.addColorStop(0, '#fef08a');
-        grad.addColorStop(0.5, '#f97316');
-        grad.addColorStop(1, 'rgba(220, 38, 38, 0)');
-        demoCtx.fillStyle = grad;
-        demoCtx.beginPath();
-        demoCtx.arc(px, py, Math.max(2, radius * 2.2), 0, Math.PI * 2);
-        demoCtx.fill();
-      }
-
-      // Metallic Gold Outer Ring
-      const ringGrad = demoCtx.createLinearGradient(50, 50, 250, 250);
-      ringGrad.addColorStop(0, '#fef08a');
-      ringGrad.addColorStop(0.4, '#f59e0b');
-      ringGrad.addColorStop(0.75, '#b45309');
-      ringGrad.addColorStop(1, '#fde047');
-
-      demoCtx.strokeStyle = ringGrad;
-      demoCtx.lineWidth = 13;
-      demoCtx.beginPath();
-      demoCtx.arc(cx, cy, 96, 0, Math.PI * 2);
-      demoCtx.stroke();
-
-      // Inner Black Circle Cutout
-      demoCtx.fillStyle = '#000000';
-      demoCtx.beginPath();
-      demoCtx.arc(cx, cy, 89, 0, Math.PI * 2);
-      demoCtx.fill();
-
-      // Royal Crown on Top with Shimmer
-      demoCtx.save();
-      demoCtx.translate(cx, 46 + Math.sin(timeSec * 3) * 1.5);
-      demoCtx.fillStyle = ringGrad;
-      demoCtx.beginPath();
-      demoCtx.moveTo(-36, 16);
-      demoCtx.lineTo(-44, -14);
-      demoCtx.lineTo(-20, 2);
-      demoCtx.lineTo(0, -24);
-      demoCtx.lineTo(20, 2);
-      demoCtx.lineTo(44, -14);
-      demoCtx.lineTo(36, 16);
-      demoCtx.closePath();
-      demoCtx.fill();
-
-      // Ruby Jewel Pulse
-      demoCtx.fillStyle = `rgba(244, 63, 94, ${0.75 + 0.25 * Math.sin(timeSec * 6)})`;
-      demoCtx.beginPath();
-      demoCtx.arc(0, 2, 5.5, 0, Math.PI * 2);
-      demoCtx.fill();
-      demoCtx.restore();
-    }
-
-    // =========================================================================
-    // 5. Real-Time Live Preview Loop
-    // =========================================================================
-    function previewLoop(timestamp) {
-      const timeSec = timestamp / 1000;
-
-      if (!state.isEncoding) {
-        if (state.inputMode === 'video' && state.videoReady) {
-          // Enforce user trim loop
-          if (hiddenVideo.currentTime < state.trimStart || hiddenVideo.currentTime >= state.trimEnd) {
-            hiddenVideo.currentTime = state.trimStart;
-          }
-          if (hiddenVideo.paused) {
-            hiddenVideo.play().catch(() => {});
-          }
-          renderProcessedFrameToCanvas(hiddenVideo, livePreviewCanvas, liveCtx, 300);
-        } else if (state.inputMode === 'png' && state.pngFrames.length > 0) {
-          const frameInterval = 1000 / state.fps;
-          if (timestamp - state.lastPngTick >= frameInterval) {
-            state.lastPngTick = timestamp;
-            state.pngIndex = (state.pngIndex + 1) % state.pngFrames.length;
-          }
-          renderProcessedFrameToCanvas(state.pngFrames[state.pngIndex], livePreviewCanvas, liveCtx, 300);
-        } else {
-          // Demo animation mode
-          drawBuiltInDemoFrame(timeSec);
-          renderProcessedFrameToCanvas(demoCanvas, livePreviewCanvas, liveCtx, 300);
-        }
-
-        // Mirror to Mini Voice Seat Canvas
-        miniCtx.clearRect(0, 0, 150, 150);
-        miniCtx.drawImage(livePreviewCanvas, 0, 0, 150, 150);
-      }
-
-      requestAnimationFrame(previewLoop);
-    }
-
-    // =========================================================================
-    // 6. Animated WebP Build & Frame Extraction Pipeline
-    // =========================================================================
-    function seekVideoTo(videoEl, timeSec) {
-      return new Promise((resolve) => {
-        const onSeeked = () => {
-          videoEl.removeEventListener('seeked', onSeeked);
-          resolve();
-        };
-        videoEl.addEventListener('seeked', onSeeked);
-        videoEl.currentTime = Math.min(Math.max(0, timeSec), Math.max(0, videoEl.duration - 0.02));
-      });
-    }
-
-    document.getElementById('generateWebpBtn').addEventListener('click', async () => {
-      if (state.isEncoding) return;
-      state.isEncoding = true;
-
-      const progressBox = document.getElementById('encodeProgressBox');
-      const progressBar = document.getElementById('encodeProgressBar');
-      const statusText = document.getElementById('encodeStatusText');
-      const percentText = document.getElementById('encodePercentText');
-      const resultCard = document.getElementById('exportResultCard');
-
-      progressBox.classList.remove('hidden');
-      resultCard.classList.add('hidden');
-      progressBar.style.width = '5%';
-      percentText.textContent = '5%';
-
-      try {
-        const sizePx = state.outputSize;
-        const qualityFloat = state.quality / 100;
-        const delayMs = Math.round(1000 / state.fps);
-        const encodedFrames = [];
-
-        if (state.inputMode === 'video' && state.videoReady) {
-          hiddenVideo.pause();
-          const clipLen = Math.max(0.3, state.trimEnd - state.trimStart);
-          const totalFrames = Math.min(90, Math.max(4, Math.round(clipLen * state.fps)));
-
-          for (let i = 0; i < totalFrames; i++) {
-            const t = state.trimStart + (i / totalFrames) * clipLen;
-            await seekVideoTo(hiddenVideo, t);
-
-            renderProcessedFrameToCanvas(hiddenVideo, workCanvas, workCtx, sizePx);
-            const webpDataUrl = workCanvas.toDataURL('image/webp', qualityFloat);
-            encodedFrames.push({ dataUrl: webpDataUrl, delayMs });
-
-            const pct = Math.round(((i + 1) / totalFrames) * 85);
-            progressBar.style.width = `${pct}%`;
-            percentText.textContent = `${pct}%`;
-            statusText.textContent = `Keying & encoding frame ${i + 1} / ${totalFrames}...`;
-          }
-          hiddenVideo.play().catch(() => {});
-        } else if (state.inputMode === 'png' && state.pngFrames.length > 0) {
-          const totalFrames = state.pngFrames.length;
-          for (let i = 0; i < totalFrames; i++) {
-            renderProcessedFrameToCanvas(state.pngFrames[i], workCanvas, workCtx, sizePx);
-            const webpDataUrl = workCanvas.toDataURL('image/webp', qualityFloat);
-            encodedFrames.push({ dataUrl: webpDataUrl, delayMs });
-
-            const pct = Math.round(((i + 1) / totalFrames) * 85);
-            progressBar.style.width = `${pct}%`;
-            percentText.textContent = `${pct}%`;
-            statusText.textContent = `Stitching PNG frame ${i + 1} / ${totalFrames}...`;
-            await new Promise((r) => setTimeout(r, 10));
-          }
-        } else {
-          // Encode 2-second loop from built-in Demo Frame
-          const demoDuration = 2.0;
-          const totalFrames = Math.round(demoDuration * state.fps);
-          for (let i = 0; i < totalFrames; i++) {
-            const t = (i / totalFrames) * demoDuration;
-            drawBuiltInDemoFrame(t);
-            renderProcessedFrameToCanvas(demoCanvas, workCanvas, workCtx, sizePx);
-            const webpDataUrl = workCanvas.toDataURL('image/webp', qualityFloat);
-            encodedFrames.push({ dataUrl: webpDataUrl, delayMs });
-
-            const pct = Math.round(((i + 1) / totalFrames) * 85);
-            progressBar.style.width = `${pct}%`;
-            percentText.textContent = `${pct}%`;
-            statusText.textContent = `Encoding demo frame ${i + 1} / ${totalFrames}...`;
-            await new Promise((r) => setTimeout(r, 10));
-          }
-        }
-
-        statusText.textContent = 'Muxing RIFF VP8X + ANIM chunks...';
-        progressBar.style.width = '94%';
-        percentText.textContent = '94%';
-        await new Promise((r) => setTimeout(r, 20));
-
-        const animatedBlob = AnimatedWebPMuxer.buildAnimatedWebP(encodedFrames, sizePx, sizePx, 0);
-
-        if (state.lastWebpUrl) {
-          URL.revokeObjectURL(state.lastWebpUrl);
-        }
-        const blobUrl = URL.createObjectURL(animatedBlob);
-        state.lastWebpUrl = blobUrl;
-
-        const sizeKB = (animatedBlob.size / 1024).toFixed(1);
-        document.getElementById('exportStatsText').textContent =
-          `Size: ${sizeKB} KB • ${encodedFrames.length} Frames • ${sizePx}×${sizePx} px • Infinite Loop`;
-        document.getElementById('exportedWebpThumb').src = blobUrl;
-        document.getElementById('downloadWebpLink').href = blobUrl;
-
-        progressBar.style.width = '100%';
-        percentText.textContent = '100%';
-        statusText.textContent = 'Complete!';
-
-        setTimeout(() => {
-          progressBox.classList.add('hidden');
-          resultCard.classList.remove('hidden');
-          showToast(`Animated .WebP built (${sizeKB} KB)!`);
-        }, 250);
-      } catch (err) {
-        console.error(err);
-        showToast('Error building WebP: ' + err.message);
-        progressBox.classList.add('hidden');
-      } finally {
-        state.isEncoding = false;
-      }
-    });
-
-    // Save Static PNG Snapshot of Current Frame
-    document.getElementById('downloadPngSnapshotBtn').addEventListener('click', () => {
-      livePreviewCanvas.toBlob((blob) => {
-        if (!blob) return;
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = 'avatar-frame-snapshot.png';
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        setTimeout(() => URL.revokeObjectURL(url), 1000);
-        showToast('Static transparent PNG downloaded!');
-      }, 'image/png');
-    });
-
-    // =========================================================================
-    // 7. UI Event Listeners (Uploads, Sliders, Tabs, Backdrops)
-    // =========================================================================
-    const tabVideoMode = document.getElementById('tabVideoMode');
-    const tabPngMode = document.getElementById('tabPngMode');
-    const videoInputPanel = document.getElementById('videoInputPanel');
-    const pngInputPanel = document.getElementById('pngInputPanel');
-
-    tabVideoMode.addEventListener('click', () => {
-      state.inputMode = 'video';
-      tabVideoMode.className = 'py-2.5 px-3 rounded-xl text-xs font-bold bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white shadow-md transition';
-      tabPngMode.className = 'py-2.5 px-3 rounded-xl text-xs font-bold text-slate-400 hover:text-white transition';
-      videoInputPanel.classList.remove('hidden');
-      pngInputPanel.classList.add('hidden');
-    });
-
-    tabPngMode.addEventListener('click', () => {
-      state.inputMode = 'png';
-      tabPngMode.className = 'py-2.5 px-3 rounded-xl text-xs font-bold bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white shadow-md transition';
-      tabVideoMode.className = 'py-2.5 px-3 rounded-xl text-xs font-bold text-slate-400 hover:text-white transition';
-      pngInputPanel.classList.remove('hidden');
-      videoInputPanel.classList.add('hidden');
-    });
-
-    // Handle Video Upload
-    document.getElementById('videoFileInput').addEventListener('change', (e) => {
-      const file = e.target.files && e.target.files[0];
-      if (!file) return;
-
-      const url = URL.createObjectURL(file);
-      hiddenVideo.src = url;
-      hiddenVideo.onloadedmetadata = () => {
-        state.inputMode = 'video';
-        state.videoReady = true;
-        state.videoDuration = hiddenVideo.duration || 3.0;
-        state.trimStart = 0;
-        state.trimEnd = Math.min(5.0, state.videoDuration);
-
-        const trimStartSlider = document.getElementById('trimStartSlider');
-        const trimEndSlider = document.getElementById('trimEndSlider');
-        trimStartSlider.max = state.videoDuration.toFixed(1);
-        trimEndSlider.max = state.videoDuration.toFixed(1);
-        trimStartSlider.value = 0;
-        trimEndSlider.value = state.trimEnd.toFixed(1);
-
-        updateTrimLabels();
-        document.getElementById('videoTrimBox').classList.remove('hidden');
-        document.getElementById('sourceInfoLabel').textContent =
-          `Video: ${file.name} (${hiddenVideo.videoWidth}×${hiddenVideo.videoHeight}, ${state.videoDuration.toFixed(1)}s)`;
-        document.getElementById('statusPill').textContent = 'Video Loaded';
-        document.getElementById('statusPill').className =
-          'text-[11px] font-semibold px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30';
-
-        hiddenVideo.currentTime = 0;
-        hiddenVideo.play().catch(() => {});
-        showToast('Video loaded! Adjust black threshold if needed.');
-      };
-    });
-
-    function updateTrimLabels() {
-      const len = Math.max(0.2, state.trimEnd - state.trimStart);
-      document.getElementById('trimStartVal').textContent = `${state.trimStart.toFixed(1)}s`;
-      document.getElementById('trimEndVal').textContent = `${state.trimEnd.toFixed(1)}s`;
-      document.getElementById('trimSummaryText').textContent =
-        `${state.trimStart.toFixed(1)}s → ${state.trimEnd.toFixed(1)}s (${len.toFixed(1)}s)`;
-    }
-
-    document.getElementById('trimStartSlider').addEventListener('input', (e) => {
-      let val = parseFloat(e.target.value);
-      if (val >= state.trimEnd - 0.3) val = Math.max(0, state.trimEnd - 0.3);
-      if (state.trimEnd - val > 5.0) state.trimEnd = val + 5.0;
-      state.trimStart = val;
-      document.getElementById('trimStartSlider').value = val;
-      document.getElementById('trimEndSlider').value = state.trimEnd;
-      hiddenVideo.currentTime = val;
-      updateTrimLabels();
-    });
-
-    document.getElementById('trimEndSlider').addEventListener('input', (e) => {
-      let val = parseFloat(e.target.value);
-      if (val <= state.trimStart + 0.3) val = Math.min(state.videoDuration, state.trimStart + 0.3);
-      if (val - state.trimStart > 5.0) state.trimStart = val - 5.0;
-      state.trimEnd = val;
-      document.getElementById('trimStartSlider').value = state.trimStart;
-      document.getElementById('trimEndSlider').value = val;
-      updateTrimLabels();
-    });
-
-    // Handle PNG Sequence Upload
-    document.getElementById('pngSequenceInput').addEventListener('change', async (e) => {
-      const files = Array.from(e.target.files || []);
-      if (files.length === 0) return;
-
-      files.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
-      const loadedImgs = [];
-
-      for (const f of files.slice(0, 60)) {
-        const img = await new Promise((resolve) => {
-          const reader = new FileReader();
-          reader.onload = (ev) => {
-            const image = new Image();
-            image.onload = () => resolve(image);
-            image.src = ev.target.result;
-          };
-          reader.readAsDataURL(f);
-        });
-        loadedImgs.push(img);
-      }
-
-      state.inputMode = 'png';
-      state.pngFrames = loadedImgs;
-      state.pngIndex = 0;
-
-      // Default to 'off' keyMode if user uploads already transparent PNGs
-      document.getElementById('keyModeSelect').value = 'off';
-      state.keyMode = 'off';
-
-      document.getElementById('sourceInfoLabel').textContent = `PNG Sequence: ${loadedImgs.length} frames loaded`;
-      document.getElementById('statusPill').textContent = `${loadedImgs.length} PNGs Ready`;
-      document.getElementById('statusPill').className =
-        'text-[11px] font-semibold px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30';
-      showToast(`Loaded ${loadedImgs.length} PNG frames!`);
-    });
-
-    // Custom DP Upload
-    document.getElementById('customDpInput').addEventListener('change', (e) => {
-      const file = e.target.files && e.target.files[0];
-      if (!file) return;
-      const reader = new FileReader();
-      reader.onload = (ev) => {
-        document.getElementById('dpImgLarge').src = ev.target.result;
-        document.getElementById('dpImgMini').src = ev.target.result;
-        showToast('Custom profile photo updated!');
-      };
-      reader.readAsDataURL(file);
-    });
-
-    // Toggle DP Visibility
-    document.getElementById('toggleDpBtn').addEventListener('click', (e) => {
-      state.hideDp = !state.hideDp;
-      const op = state.hideDp ? '0' : '1';
-      document.getElementById('dpWrapperLarge').style.opacity = op;
-      document.getElementById('dpWrapperMini').style.opacity = op;
-      e.target.textContent = state.hideDp ? '👁️ Show DP' : '👁️ Hide DP (Check Cutout)';
-    });
-
-    // Backdrop Switcher
-    const previewStage = document.getElementById('previewStage');
-    document.querySelectorAll('.backdrop-btn').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        document.querySelectorAll('.backdrop-btn').forEach((b) => {
-          b.className = 'backdrop-btn px-2 py-1 rounded-lg text-[11px] font-semibold text-slate-400 hover:text-white transition';
-        });
-        btn.className = 'backdrop-btn px-2 py-1 rounded-lg text-[11px] font-semibold bg-white/15 text-white transition';
-
-        previewStage.classList.remove('bg-checker', 'bg-dark-room', 'bg-light-rank', 'bg-vip-purple');
-        const mode = btn.dataset.backdrop;
-        if (mode === 'checker') previewStage.classList.add('bg-checker');
-        if (mode === 'dark') previewStage.classList.add('bg-dark-room');
-        if (mode === 'light') previewStage.classList.add('bg-light-rank');
-        if (mode === 'purple') previewStage.classList.add('bg-vip-purple');
-      });
-    });
-
-    // Preview Frame Scale
-    document.getElementById('previewScaleSlider').addEventListener('input', (e) => {
-      state.previewScale = parseInt(e.target.value, 10);
-      document.getElementById('previewScaleVal').textContent = `${state.previewScale}%`;
-      livePreviewCanvas.style.width = `${state.previewScale}%`;
-      livePreviewCanvas.style.height = `${state.previewScale}%`;
-      miniPreviewCanvas.style.width = `${state.previewScale}%`;
-      miniPreviewCanvas.style.height = `${state.previewScale}%`;
-    });
-
-    // Crop & Transparency Sliders
-    document.getElementById('squareCropToggle').addEventListener('change', (e) => {
-      state.squareCrop = e.target.checked;
-    });
-
-    document.getElementById('panXSlider').addEventListener('input', (e) => {
-      state.panX = parseInt(e.target.value, 10);
-      document.getElementById('panXVal').textContent = `${state.panX}%`;
-    });
-
-    document.getElementById('panYSlider').addEventListener('input', (e) => {
-      state.panY = parseInt(e.target.value, 10);
-      document.getElementById('panYVal').textContent = `${state.panY}%`;
-    });
-
-    document.getElementById('keyModeSelect').addEventListener('change', (e) => {
-      state.keyMode = e.target.value;
-    });
-
-    document.getElementById('blackThreshSlider').addEventListener('input', (e) => {
-      state.blackThresh = parseInt(e.target.value, 10);
-      document.getElementById('blackThreshVal').textContent = state.blackThresh;
-    });
-
-    document.getElementById('featherSlider').addEventListener('input', (e) => {
-      state.feather = parseInt(e.target.value, 10);
-      document.getElementById('featherVal').textContent = state.feather;
-    });
-
-    document.getElementById('innerHoleSlider').addEventListener('input', (e) => {
-      state.innerHoleRadius = parseInt(e.target.value, 10);
-      document.getElementById('innerHoleVal').textContent = `${state.innerHoleRadius}%`;
-    });
-
-    document.getElementById('resetMatteBtn').addEventListener('click', () => {
-      state.squareCrop = true;
-      state.panX = 0;
-      state.panY = 0;
-      state.keyMode = 'luma';
-      state.blackThresh = 28;
-      state.feather = 42;
-      state.innerHoleRadius = 58;
-
-      document.getElementById('squareCropToggle').checked = true;
-      document.getElementById('panXSlider').value = 0;
-      document.getElementById('panYSlider').value = 0;
-      document.getElementById('keyModeSelect').value = 'luma';
-      document.getElementById('blackThreshSlider').value = 28;
-      document.getElementById('featherSlider').value = 42;
-      document.getElementById('innerHoleSlider').value = 58;
-
-      document.getElementById('panXVal').textContent = '0%';
-      document.getElementById('panYVal').textContent = '0%';
-      document.getElementById('blackThreshVal').textContent = '28';
-      document.getElementById('featherVal').textContent = '42';
-      document.getElementById('innerHoleVal').textContent = '58%';
-      showToast('Transparency & crop settings reset');
-    });
-
-    // Output Size Preset Buttons
-    document.querySelectorAll('.size-btn').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        state.outputSize = parseInt(btn.dataset.size, 10);
-        document.querySelectorAll('.size-btn').forEach((b) => {
-          b.className = 'size-btn py-2 px-2 rounded-xl text-xs font-bold border border-white/10 bg-[#0b0e18] text-slate-300 transition';
-        });
-        btn.className = 'size-btn py-2 px-2 rounded-xl text-xs font-bold border border-violet-500 bg-violet-500/20 text-white transition';
-      });
-    });
-
-    document.getElementById('fpsSlider').addEventListener('input', (e) => {
-      state.fps = parseInt(e.target.value, 10);
-      document.getElementById('fpsVal').textContent = `${state.fps} fps`;
-    });
-
-    document.getElementById('qualitySlider').addEventListener('input', (e) => {
-      state.quality = parseInt(e.target.value, 10);
-      document.getElementById('qualityVal').textContent = `${state.quality}%`;
-    });
-
-    let toastTimeout = null;
-    function showToast(msg) {
-      const banner = document.getElementById('toastBanner');
-      document.getElementById('toastText').textContent = msg;
-      banner.classList.remove('opacity-0');
-      banner.classList.add('opacity-100');
-      clearTimeout(toastTimeout);
-      toastTimeout = setTimeout(() => {
-        banner.classList.remove('opacity-100');
-        banner.classList.add('opacity-0');
-      }, 2400);
-    }
-
-    window.onload = function () {
-      requestAnimationFrame(previewLoop);
-    };
-  </script>
+    `);document.getElementById("dpImgLarge").src=defaultAvatarSvg,document.getElementById("dpImgMini").src=defaultAvatarSvg;function renderProcessedFrameToCanvas(t,e,a,n){(e.width!==n||e.height!==n)&&(e.width=n,e.height=n),a.clearRect(0,0,n,n);const d=t.videoWidth||t.naturalWidth||t.width||n,o=t.videoHeight||t.naturalHeight||t.height||n;if(!d||!o)return;let i=0,g=0,c=d,p=o;if(state.squareCrop){const y=Math.min(d,o);c=y,p=y;const v=(d-y)/2,F=(o-y)/2;i=Math.max(0,Math.min(d-y,(d-y)/2+state.panX/25*v)),g=Math.max(0,Math.min(o-y,(o-y)/2+state.panY/25*F))}if(a.drawImage(t,i,g,c,p,0,0,n,n),state.keyMode==="off"&&state.innerHoleRadius<=0)return;const u=a.getImageData(0,0,n,n),r=u.data,s=n*.5,l=n*.5,m=n*.5*(state.innerHoleRadius/100),f=Math.max(2,n*.015),I=Math.max(0,(m-f)*(m-f)),E=m*m,h=state.blackThresh,w=Math.max(1,state.feather),C=h+w;for(let y=0;y<n;y++){const v=y-l,F=v*v;for(let L=0;L<n;L++){const x=(y*n+L)*4,P=r[x+3];if(P!==0){if(state.innerHoleRadius>0){const S=L-s,b=S*S+F;if(b<=I){r[x+3]=0;continue}else if(b<E){const U=(Math.sqrt(b)-(m-f))/f;r[x+3]=Math.round(P*Math.max(0,Math.min(1,U)))}}if(state.keyMode!=="off"){const S=r[x],b=r[x+1],B=r[x+2],U=S>b?S>B?S:B:b>B?b:B,R=.299*S+.587*b+.114*B,M=U*.65+R*.35;if(state.keyMode==="hard"){if(M<=h)r[x+3]=0;else if(M<C){const k=(M-h)/w;r[x+3]=Math.round(r[x+3]*k)}}else if(state.keyMode==="luma"){if(M<=h)r[x+3]=0;else if(M<C){const k=(M-h)/w,T=1/Math.max(.22,k);r[x]=Math.min(255,Math.round(S*T)),r[x+1]=Math.min(255,Math.round(b*T)),r[x+2]=Math.min(255,Math.round(B*T)),r[x+3]=Math.round(r[x+3]*k)}}}}}}a.putImageData(u,0,0)}const demoCanvas=document.createElement("canvas");demoCanvas.width=300,demoCanvas.height=300;const demoCtx=demoCanvas.getContext("2d");function drawBuiltInDemoFrame(t){demoCtx.clearRect(0,0,300,300),demoCtx.fillStyle="#000000",demoCtx.fillRect(0,0,300,300);for(let i=0;i<28;i++){const g=i/28*Math.PI*2+t*.6,p=104+Math.sin(t*5+i*1.7)*6,u=150+Math.cos(g)*p,r=154+Math.sin(g)*p-(t*25+i*11)%16,s=4+Math.sin(t*7+i)*2.5,l=demoCtx.createRadialGradient(u,r,0,u,r,Math.max(2,s*2.2));l.addColorStop(0,"#fef08a"),l.addColorStop(.5,"#f97316"),l.addColorStop(1,"rgba(220, 38, 38, 0)"),demoCtx.fillStyle=l,demoCtx.beginPath(),demoCtx.arc(u,r,Math.max(2,s*2.2),0,Math.PI*2),demoCtx.fill()}const o=demoCtx.createLinearGradient(50,50,250,250);o.addColorStop(0,"#fef08a"),o.addColorStop(.4,"#f59e0b"),o.addColorStop(.75,"#b45309"),o.addColorStop(1,"#fde047"),demoCtx.strokeStyle=o,demoCtx.lineWidth=13,demoCtx.beginPath(),demoCtx.arc(150,154,96,0,Math.PI*2),demoCtx.stroke(),demoCtx.fillStyle="#000000",demoCtx.beginPath(),demoCtx.arc(150,154,89,0,Math.PI*2),demoCtx.fill(),demoCtx.save(),demoCtx.translate(150,46+Math.sin(t*3)*1.5),demoCtx.fillStyle=o,demoCtx.beginPath(),demoCtx.moveTo(-36,16),demoCtx.lineTo(-44,-14),demoCtx.lineTo(-20,2),demoCtx.lineTo(0,-24),demoCtx.lineTo(20,2),demoCtx.lineTo(44,-14),demoCtx.lineTo(36,16),demoCtx.closePath(),demoCtx.fill(),demoCtx.fillStyle=`rgba(244, 63, 94, ${.75+.25*Math.sin(t*6)})`,demoCtx.beginPath(),demoCtx.arc(0,2,5.5,0,Math.PI*2),demoCtx.fill(),demoCtx.restore()}function previewLoop(t){const e=t/1e3;if(!state.isEncoding){if(state.inputMode==="video"&&state.videoReady)(hiddenVideo.currentTime<state.trimStart||hiddenVideo.currentTime>=state.trimEnd)&&(hiddenVideo.currentTime=state.trimStart),hiddenVideo.paused&&hiddenVideo.play().catch(()=>{}),renderProcessedFrameToCanvas(hiddenVideo,livePreviewCanvas,liveCtx,300);else if(state.inputMode==="png"&&state.pngFrames.length>0){const a=1e3/state.fps;t-state.lastPngTick>=a&&(state.lastPngTick=t,state.pngIndex=(state.pngIndex+1)%state.pngFrames.length),renderProcessedFrameToCanvas(state.pngFrames[state.pngIndex],livePreviewCanvas,liveCtx,300)}else drawBuiltInDemoFrame(e),renderProcessedFrameToCanvas(demoCanvas,livePreviewCanvas,liveCtx,300);miniCtx.clearRect(0,0,150,150),miniCtx.drawImage(livePreviewCanvas,0,0,150,150)}requestAnimationFrame(previewLoop)}function seekVideoTo(t,e){return new Promise(a=>{const n=()=>{t.removeEventListener("seeked",n),a()};t.addEventListener("seeked",n),t.currentTime=Math.min(Math.max(0,e),Math.max(0,t.duration-.02))})}document.getElementById("generateWebpBtn").addEventListener("click",async()=>{if(state.isEncoding)return;state.isEncoding=!0;const t=document.getElementById("encodeProgressBox"),e=document.getElementById("encodeProgressBar"),a=document.getElementById("encodeStatusText"),n=document.getElementById("encodePercentText"),d=document.getElementById("exportResultCard");t.classList.remove("hidden"),d.classList.add("hidden"),e.style.width="5%",n.textContent="5%";try{const o=state.outputSize,i=state.quality/100,g=Math.round(1e3/state.fps),c=[];if(state.inputMode==="video"&&state.videoReady){hiddenVideo.pause();const s=Math.max(.3,state.trimEnd-state.trimStart),l=Math.min(90,Math.max(4,Math.round(s*state.fps)));for(let m=0;m<l;m++){const f=state.trimStart+m/l*s;await seekVideoTo(hiddenVideo,f),renderProcessedFrameToCanvas(hiddenVideo,workCanvas,workCtx,o);const I=workCanvas.toDataURL("image/webp",i);c.push({dataUrl:I,delayMs:g});const E=Math.round((m+1)/l*85);e.style.width=`${E}%`,n.textContent=`${E}%`,a.textContent=`Keying & encoding frame ${m+1} / ${l}...`}hiddenVideo.play().catch(()=>{})}else if(state.inputMode==="png"&&state.pngFrames.length>0){const s=state.pngFrames.length;for(let l=0;l<s;l++){renderProcessedFrameToCanvas(state.pngFrames[l],workCanvas,workCtx,o);const m=workCanvas.toDataURL("image/webp",i);c.push({dataUrl:m,delayMs:g});const f=Math.round((l+1)/s*85);e.style.width=`${f}%`,n.textContent=`${f}%`,a.textContent=`Stitching PNG frame ${l+1} / ${s}...`,await new Promise(I=>setTimeout(I,10))}}else{const l=Math.round(2*state.fps);for(let m=0;m<l;m++){const f=m/l*2;drawBuiltInDemoFrame(f),renderProcessedFrameToCanvas(demoCanvas,workCanvas,workCtx,o);const I=workCanvas.toDataURL("image/webp",i);c.push({dataUrl:I,delayMs:g});const E=Math.round((m+1)/l*85);e.style.width=`${E}%`,n.textContent=`${E}%`,a.textContent=`Encoding demo frame ${m+1} / ${l}...`,await new Promise(h=>setTimeout(h,10))}}a.textContent="Muxing RIFF VP8X + ANIM chunks...",e.style.width="94%",n.textContent="94%",await new Promise(s=>setTimeout(s,20));const p=AnimatedWebPMuxer.buildAnimatedWebP(c,o,o,0);state.lastWebpUrl&&URL.revokeObjectURL(state.lastWebpUrl);const u=URL.createObjectURL(p);state.lastWebpUrl=u;const r=(p.size/1024).toFixed(1);document.getElementById("exportStatsText").textContent=`Size: ${r} KB \u2022 ${c.length} Frames \u2022 ${o}\xD7${o} px \u2022 Infinite Loop`,document.getElementById("exportedWebpThumb").src=u,document.getElementById("downloadWebpLink").href=u,e.style.width="100%",n.textContent="100%",a.textContent="Complete!",setTimeout(()=>{t.classList.add("hidden"),d.classList.remove("hidden"),showToast(`Animated .WebP built (${r} KB)!`)},250)}catch(o){console.error(o),showToast("Error building WebP: "+o.message),t.classList.add("hidden")}finally{state.isEncoding=!1}}),document.getElementById("downloadPngSnapshotBtn").addEventListener("click",()=>{livePreviewCanvas.toBlob(t=>{if(!t)return;const e=URL.createObjectURL(t),a=document.createElement("a");a.href=e,a.download="avatar-frame-snapshot.png",document.body.appendChild(a),a.click(),document.body.removeChild(a),setTimeout(()=>URL.revokeObjectURL(e),1e3),showToast("Static transparent PNG downloaded!")},"image/png")});const tabVideoMode=document.getElementById("tabVideoMode"),tabPngMode=document.getElementById("tabPngMode"),videoInputPanel=document.getElementById("videoInputPanel"),pngInputPanel=document.getElementById("pngInputPanel");tabVideoMode.addEventListener("click",()=>{state.inputMode="video",tabVideoMode.className="py-2.5 px-3 rounded-xl text-xs font-bold bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white shadow-md transition",tabPngMode.className="py-2.5 px-3 rounded-xl text-xs font-bold text-slate-400 hover:text-white transition",videoInputPanel.classList.remove("hidden"),pngInputPanel.classList.add("hidden")}),tabPngMode.addEventListener("click",()=>{state.inputMode="png",tabPngMode.className="py-2.5 px-3 rounded-xl text-xs font-bold bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white shadow-md transition",tabVideoMode.className="py-2.5 px-3 rounded-xl text-xs font-bold text-slate-400 hover:text-white transition",pngInputPanel.classList.remove("hidden"),videoInputPanel.classList.add("hidden")}),document.getElementById("videoFileInput").addEventListener("change",t=>{const e=t.target.files&&t.target.files[0];if(!e)return;const a=URL.createObjectURL(e);hiddenVideo.src=a,hiddenVideo.onloadedmetadata=()=>{state.inputMode="video",state.videoReady=!0,state.videoDuration=hiddenVideo.duration||3,state.trimStart=0,state.trimEnd=Math.min(5,state.videoDuration);const n=document.getElementById("trimStartSlider"),d=document.getElementById("trimEndSlider");n.max=state.videoDuration.toFixed(1),d.max=state.videoDuration.toFixed(1),n.value=0,d.value=state.trimEnd.toFixed(1),updateTrimLabels(),document.getElementById("videoTrimBox").classList.remove("hidden"),document.getElementById("sourceInfoLabel").textContent=`Video: ${e.name} (${hiddenVideo.videoWidth}\xD7${hiddenVideo.videoHeight}, ${state.videoDuration.toFixed(1)}s)`,document.getElementById("statusPill").textContent="Video Loaded",document.getElementById("statusPill").className="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30",hiddenVideo.currentTime=0,hiddenVideo.play().catch(()=>{}),showToast("Video loaded! Adjust black threshold if needed.")}});function updateTrimLabels(){const t=Math.max(.2,state.trimEnd-state.trimStart);document.getElementById("trimStartVal").textContent=`${state.trimStart.toFixed(1)}s`,document.getElementById("trimEndVal").textContent=`${state.trimEnd.toFixed(1)}s`,document.getElementById("trimSummaryText").textContent=`${state.trimStart.toFixed(1)}s \u2192 ${state.trimEnd.toFixed(1)}s (${t.toFixed(1)}s)`}document.getElementById("trimStartSlider").addEventListener("input",t=>{let e=parseFloat(t.target.value);e>=state.trimEnd-.3&&(e=Math.max(0,state.trimEnd-.3)),state.trimEnd-e>5&&(state.trimEnd=e+5),state.trimStart=e,document.getElementById("trimStartSlider").value=e,document.getElementById("trimEndSlider").value=state.trimEnd,hiddenVideo.currentTime=e,updateTrimLabels()}),document.getElementById("trimEndSlider").addEventListener("input",t=>{let e=parseFloat(t.target.value);e<=state.trimStart+.3&&(e=Math.min(state.videoDuration,state.trimStart+.3)),e-state.trimStart>5&&(state.trimStart=e-5),state.trimEnd=e,document.getElementById("trimStartSlider").value=state.trimStart,document.getElementById("trimEndSlider").value=e,updateTrimLabels()}),document.getElementById("pngSequenceInput").addEventListener("change",async t=>{const e=Array.from(t.target.files||[]);if(e.length===0)return;e.sort((n,d)=>n.name.localeCompare(d.name,void 0,{numeric:!0}));const a=[];for(const n of e.slice(0,60)){const d=await new Promise(o=>{const i=new FileReader;i.onload=g=>{const c=new Image;c.onload=()=>o(c),c.src=g.target.result},i.readAsDataURL(n)});a.push(d)}state.inputMode="png",state.pngFrames=a,state.pngIndex=0,document.getElementById("keyModeSelect").value="off",state.keyMode="off",document.getElementById("sourceInfoLabel").textContent=`PNG Sequence: ${a.length} frames loaded`,document.getElementById("statusPill").textContent=`${a.length} PNGs Ready`,document.getElementById("statusPill").className="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30",showToast(`Loaded ${a.length} PNG frames!`)}),document.getElementById("customDpInput").addEventListener("change",t=>{const e=t.target.files&&t.target.files[0];if(!e)return;const a=new FileReader;a.onload=n=>{document.getElementById("dpImgLarge").src=n.target.result,document.getElementById("dpImgMini").src=n.target.result,showToast("Custom profile photo updated!")},a.readAsDataURL(e)}),document.getElementById("toggleDpBtn").addEventListener("click",t=>{state.hideDp=!state.hideDp;const e=state.hideDp?"0":"1";document.getElementById("dpWrapperLarge").style.opacity=e,document.getElementById("dpWrapperMini").style.opacity=e,t.target.textContent=state.hideDp?"\u{1F441}\uFE0F Show DP":"\u{1F441}\uFE0F Hide DP (Check Cutout)"});const previewStage=document.getElementById("previewStage");document.querySelectorAll(".backdrop-btn").forEach(t=>{t.addEventListener("click",()=>{document.querySelectorAll(".backdrop-btn").forEach(a=>{a.className="backdrop-btn px-2 py-1 rounded-lg text-[11px] font-semibold text-slate-400 hover:text-white transition"}),t.className="backdrop-btn px-2 py-1 rounded-lg text-[11px] font-semibold bg-white/15 text-white transition",previewStage.classList.remove("bg-checker","bg-dark-room","bg-light-rank","bg-vip-purple");const e=t.dataset.backdrop;e==="checker"&&previewStage.classList.add("bg-checker"),e==="dark"&&previewStage.classList.add("bg-dark-room"),e==="light"&&previewStage.classList.add("bg-light-rank"),e==="purple"&&previewStage.classList.add("bg-vip-purple")})}),document.getElementById("previewScaleSlider").addEventListener("input",t=>{state.previewScale=parseInt(t.target.value,10),document.getElementById("previewScaleVal").textContent=`${state.previewScale}%`,livePreviewCanvas.style.width=`${state.previewScale}%`,livePreviewCanvas.style.height=`${state.previewScale}%`,miniPreviewCanvas.style.width=`${state.previewScale}%`,miniPreviewCanvas.style.height=`${state.previewScale}%`}),document.getElementById("squareCropToggle").addEventListener("change",t=>{state.squareCrop=t.target.checked}),document.getElementById("panXSlider").addEventListener("input",t=>{state.panX=parseInt(t.target.value,10),document.getElementById("panXVal").textContent=`${state.panX}%`}),document.getElementById("panYSlider").addEventListener("input",t=>{state.panY=parseInt(t.target.value,10),document.getElementById("panYVal").textContent=`${state.panY}%`}),document.getElementById("keyModeSelect").addEventListener("change",t=>{state.keyMode=t.target.value}),document.getElementById("blackThreshSlider").addEventListener("input",t=>{state.blackThresh=parseInt(t.target.value,10),document.getElementById("blackThreshVal").textContent=state.blackThresh}),document.getElementById("featherSlider").addEventListener("input",t=>{state.feather=parseInt(t.target.value,10),document.getElementById("featherVal").textContent=state.feather}),document.getElementById("innerHoleSlider").addEventListener("input",t=>{state.innerHoleRadius=parseInt(t.target.value,10),document.getElementById("innerHoleVal").textContent=`${state.innerHoleRadius}%`}),document.getElementById("resetMatteBtn").addEventListener("click",()=>{state.squareCrop=!0,state.panX=0,state.panY=0,state.keyMode="luma",state.blackThresh=28,state.feather=42,state.innerHoleRadius=58,document.getElementById("squareCropToggle").checked=!0,document.getElementById("panXSlider").value=0,document.getElementById("panYSlider").value=0,document.getElementById("keyModeSelect").value="luma",document.getElementById("blackThreshSlider").value=28,document.getElementById("featherSlider").value=42,document.getElementById("innerHoleSlider").value=58,document.getElementById("panXVal").textContent="0%",document.getElementById("panYVal").textContent="0%",document.getElementById("blackThreshVal").textContent="28",document.getElementById("featherVal").textContent="42",document.getElementById("innerHoleVal").textContent="58%",showToast("Transparency & crop settings reset")}),document.querySelectorAll(".size-btn").forEach(t=>{t.addEventListener("click",()=>{state.outputSize=parseInt(t.dataset.size,10),document.querySelectorAll(".size-btn").forEach(e=>{e.className="size-btn py-2 px-2 rounded-xl text-xs font-bold border border-white/10 bg-[#0b0e18] text-slate-300 transition"}),t.className="size-btn py-2 px-2 rounded-xl text-xs font-bold border border-violet-500 bg-violet-500/20 text-white transition"})}),document.getElementById("fpsSlider").addEventListener("input",t=>{state.fps=parseInt(t.target.value,10),document.getElementById("fpsVal").textContent=`${state.fps} fps`}),document.getElementById("qualitySlider").addEventListener("input",t=>{state.quality=parseInt(t.target.value,10),document.getElementById("qualityVal").textContent=`${state.quality}%`});let toastTimeout=null;function showToast(t){const e=document.getElementById("toastBanner");document.getElementById("toastText").textContent=t,e.classList.remove("opacity-0"),e.classList.add("opacity-100"),clearTimeout(toastTimeout),toastTimeout=setTimeout(()=>{e.classList.remove("opacity-100"),e.classList.add("opacity-0")},2400)}window.onload=function(){requestAnimationFrame(previewLoop)};</script>
 </body>
 </html>

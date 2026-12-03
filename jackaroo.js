@@ -1,71 +1,25 @@
-"use strict";
-/* =====================================================================
-   JACKAROO ROYAL — UPGRADED 2-PLAYER (1v1) & 4-PLAYER (2v2) EDITION (v17)
-   - Emerald Arabian Tapestry + Scalloped Carved-Oak 2P & 4P Boards
-   - Full Official Card Roles (A–K incl. 5 Any-Stone, K Sweep-Capture,
-     Suit-Specific J/Q, 7 Split, 4 Back, 10 Burn, Teleport & +1 Combo)
-   - Ornate Parchment Rules Book Modal (4 Pages)
-   - VS Clash Intro + Golden Winged GAME OVER Screen with Play Again (14s)
-   - Invite Friend Modal (Room Code, World Share, Roster Invite & Seat Fill)
-   - Full Mic Options (Open Mic / Push-to-Talk / Team vs All / Noise Gate /
-     Male-Female Quick Voice) + Live Table Chat & Emoji Reactions
-   ===================================================================== */
-
-const JK_SEAT_PALETTES = {
-  // 1v1 matches reference: Seat 0 = Amber Gold (Bottom-Left B), Seat 2 = Emerald Green (Top-Right A)
-  '1v1': {
-    0: { name: 'Amber', hex: '#f59e0b', hi: '#fef08a', dark: '#b45309', ring: '#fbbf24', badge: 'B', emoji: '🟡' },
-    2: { name: 'Emerald', hex: '#22c55e', hi: '#bbf7d0', dark: '#15803d', ring: '#4ade80', badge: 'A', emoji: '🟢' }
-  },
-  // 2v2 matches 4-player reference: Red (Bottom-Left A), Blue (Bottom-Right B), Green (Top-Left B), Amber (Top-Right A)
-  '2v2': {
-    0: { name: 'Crimson', hex: '#ef4444', hi: '#fecaca', dark: '#991b1b', ring: '#f87171', badge: 'A', emoji: '🔴' },
-    1: { name: 'Emerald', hex: '#22c55e', hi: '#bbf7d0', dark: '#15803d', ring: '#4ade80', badge: 'B', emoji: '🟢' },
-    2: { name: 'Amber', hex: '#f59e0b', hi: '#fef08a', dark: '#b45309', ring: '#fbbf24', badge: 'A', emoji: '🟡' },
-    3: { name: 'Sapphire', hex: '#38bdf8', hi: '#bae6fd', dark: '#0369a1', ring: '#38bdf8', badge: 'B', emoji: '🔵' }
-  }
-};
-
-function jkAvatarHtml(av) {
-  if (typeof renderAvatarGlyph === 'function') return renderAvatarGlyph(av);
-  return `<span>${esc(av || '🎮')}</span>`;
-}
-
-function openJackarooRulesModal(initialPage) {
-  let page = Number(initialPage || 0);
-  const pages = [
-    {
-      title: '1. Card Roles (A–7)',
-      html: `
+"use strict";const JK_SEAT_PALETTES={"1v1":{0:{name:"Amber",hex:"#f59e0b",hi:"#fef08a",dark:"#b45309",ring:"#fbbf24",badge:"B",emoji:"\u{1F7E1}"},2:{name:"Emerald",hex:"#22c55e",hi:"#bbf7d0",dark:"#15803d",ring:"#4ade80",badge:"A",emoji:"\u{1F7E2}"}},"2v2":{0:{name:"Crimson",hex:"#ef4444",hi:"#fecaca",dark:"#991b1b",ring:"#f87171",badge:"A",emoji:"\u{1F534}"},1:{name:"Emerald",hex:"#22c55e",hi:"#bbf7d0",dark:"#15803d",ring:"#4ade80",badge:"B",emoji:"\u{1F7E2}"},2:{name:"Amber",hex:"#f59e0b",hi:"#fef08a",dark:"#b45309",ring:"#fbbf24",badge:"A",emoji:"\u{1F7E1}"},3:{name:"Sapphire",hex:"#38bdf8",hi:"#bae6fd",dark:"#0369a1",ring:"#38bdf8",badge:"B",emoji:"\u{1F535}"}}};function jkAvatarHtml(D){return typeof renderAvatarGlyph=="function"?renderAvatarGlyph(D):`<span>${esc(D||"\u{1F3AE}")}</span>`}function openJackarooRulesModal(D){let h=Number(D||0);const I=[{title:"1. Card Roles (A\u20137)",html:`
         <div class="jkr-list">
-          <div class="jkr-row"><span class="jkr-mini blk"><b>A</b><i>♣</i></span><p>Move your stone <b>1 step</b> forward (or 11) or <b>place a new stone</b></p></div>
-          <div class="jkr-row"><span class="jkr-mini blk"><b>2</b><i>♣</i></span><p>Move a stone <b>2 steps</b> forward or <b>place a new stone</b></p></div>
-          <div class="jkr-row"><span class="jkr-mini blk"><b>3</b><i>♣</i></span><p>Move your stone forward by <b>3 steps</b></p></div>
-          <div class="jkr-row"><span class="jkr-mini blk"><b>4</b><i>♣</i></span><p>Move your stone <b>back 4 steps</b> (−4)</p></div>
-          <div class="jkr-row"><span class="jkr-mini blk"><b>5</b><i>♣</i></span><p>Move <b>any stone</b> (yours or rival's) forward <b>5 steps</b></p></div>
-          <div class="jkr-row"><span class="jkr-mini blk"><b>6</b><i>♣</i></span><p>Move your stone forward by <b>6 steps</b></p></div>
-          <div class="jkr-row"><span class="jkr-mini blk"><b>7</b><i>♣</i></span><p>Move <b>1 or 2 stones</b> a total of <b>7 steps</b> forward (Split)</p></div>
+          <div class="jkr-row"><span class="jkr-mini blk"><b>A</b><i>\u2663</i></span><p>Move your stone <b>1 step</b> forward (or 11) or <b>place a new stone</b></p></div>
+          <div class="jkr-row"><span class="jkr-mini blk"><b>2</b><i>\u2663</i></span><p>Move a stone <b>2 steps</b> forward or <b>place a new stone</b></p></div>
+          <div class="jkr-row"><span class="jkr-mini blk"><b>3</b><i>\u2663</i></span><p>Move your stone forward by <b>3 steps</b></p></div>
+          <div class="jkr-row"><span class="jkr-mini blk"><b>4</b><i>\u2663</i></span><p>Move your stone <b>back 4 steps</b> (\u22124)</p></div>
+          <div class="jkr-row"><span class="jkr-mini blk"><b>5</b><i>\u2663</i></span><p>Move <b>any stone</b> (yours or rival's) forward <b>5 steps</b></p></div>
+          <div class="jkr-row"><span class="jkr-mini blk"><b>6</b><i>\u2663</i></span><p>Move your stone forward by <b>6 steps</b></p></div>
+          <div class="jkr-row"><span class="jkr-mini blk"><b>7</b><i>\u2663</i></span><p>Move <b>1 or 2 stones</b> a total of <b>7 steps</b> forward (Split)</p></div>
         </div>
-      `
-    },
-    {
-      title: '1. Card Roles (8–K)',
-      html: `
+      `},{title:"1. Card Roles (8\u2013K)",html:`
         <div class="jkr-list">
-          <div class="jkr-row"><span class="jkr-mini blk"><b>8</b><i>♣</i></span><p>Move your stone forward by <b>8 steps</b></p></div>
-          <div class="jkr-row"><span class="jkr-mini blk"><b>9</b><i>♣</i></span><p>Move your stone forward by <b>9 steps</b></p></div>
-          <div class="jkr-row"><span class="jkr-mini blk"><b>10</b><i>♣</i></span><p>Move forward <b>10 steps</b> OR force rival to <b>discard a card</b> (turn passes to next player)</p></div>
-          <div class="jkr-row"><span class="jkr-mini blk"><b>J</b><i>♣</i></span><p><b>Black J (♣/♠):</b> Swap your stone with another player's stone</p></div>
-          <div class="jkr-row"><span class="jkr-mini red"><b>J</b><i>♦</i></span><p><b>Red J (♦/♥):</b> Move your stone forward by <b>11 steps</b></p></div>
-          <div class="jkr-row"><span class="jkr-mini blk"><b>Q</b><i>♣</i></span><p><b>Black Q (♣/♠):</b> Move your stone forward by <b>12 steps</b></p></div>
-          <div class="jkr-row"><span class="jkr-mini red"><b>Q</b><i>♦</i></span><p><b>Red Q (1v1 Only):</b> Pick 1 of rival's <b>hidden cards</b> to reveal &amp; discard (turn passes to rival)</p></div>
-          <div class="jkr-row"><span class="jkr-mini blk"><b>K</b><i>♣</i></span><p><b>King (1v1 Only):</b> Open a stone OR move <b>13 steps, capturing all passed stones</b></p></div>
+          <div class="jkr-row"><span class="jkr-mini blk"><b>8</b><i>\u2663</i></span><p>Move your stone forward by <b>8 steps</b></p></div>
+          <div class="jkr-row"><span class="jkr-mini blk"><b>9</b><i>\u2663</i></span><p>Move your stone forward by <b>9 steps</b></p></div>
+          <div class="jkr-row"><span class="jkr-mini blk"><b>10</b><i>\u2663</i></span><p>Move forward <b>10 steps</b> OR force rival to <b>discard a card</b> (turn passes to next player)</p></div>
+          <div class="jkr-row"><span class="jkr-mini blk"><b>J</b><i>\u2663</i></span><p><b>Black J (\u2663/\u2660):</b> Swap your stone with another player's stone</p></div>
+          <div class="jkr-row"><span class="jkr-mini red"><b>J</b><i>\u2666</i></span><p><b>Red J (\u2666/\u2665):</b> Move your stone forward by <b>11 steps</b></p></div>
+          <div class="jkr-row"><span class="jkr-mini blk"><b>Q</b><i>\u2663</i></span><p><b>Black Q (\u2663/\u2660):</b> Move your stone forward by <b>12 steps</b></p></div>
+          <div class="jkr-row"><span class="jkr-mini red"><b>Q</b><i>\u2666</i></span><p><b>Red Q (1v1 Only):</b> Pick 1 of rival's <b>hidden cards</b> to reveal &amp; discard (turn passes to rival)</p></div>
+          <div class="jkr-row"><span class="jkr-mini blk"><b>K</b><i>\u2663</i></span><p><b>King (1v1 Only):</b> Open a stone OR move <b>13 steps, capturing all passed stones</b></p></div>
         </div>
-      `
-    },
-    {
-      title: 'Bonus Turns & Teleport Rule',
-      html: `
+      `},{title:"Bonus Turns & Teleport Rule",html:`
         <div class="jkr-sec">
           <h4>Combo &amp; Bonus Turn Rules</h4>
           <div class="jkr-combo-box">
@@ -76,141 +30,49 @@ function openJackarooRulesModal(initialPage) {
         <div class="jkr-sec" style="margin-top:14px">
           <h4>1v1 vs 2v2 Board Rules</h4>
           <div class="jkr-tp-diagram" aria-hidden="true">
-            <span class="jkr-swirl">🌀</span>
+            <span class="jkr-swirl">\u{1F300}</span>
             <span class="jkr-dash"></span>
             <span class="jkr-tp-dot"></span>
           </div>
-          <p class="jkr-desc"><b>1v1 (2P):</b> 52-spot oval with forward neck teleports, King 13⊗ &amp; Red Q Hidden-Card Burn.<br><b>2v2 (4P):</b> 72-spot cross board — no teleports, no Card 13 (K), no Only-Discard (Red Q). Once your 4 stones reach Home, you play for your partner!</p>
+          <p class="jkr-desc"><b>1v1 (2P):</b> 52-spot oval with forward neck teleports, King 13\u2297 &amp; Red Q Hidden-Card Burn.<br><b>2v2 (4P):</b> 72-spot cross board \u2014 no teleports, no Card 13 (K), no Only-Discard (Red Q). Once your 4 stones reach Home, you play for your partner!</p>
         </div>
-      `
-    },
-    {
-      title: 'Moving Stones & Tickets',
-      html: `
+      `},{title:"Moving Stones & Tickets",html:`
         <div class="jkr-sec">
           <h4>2. Rules for Moving Stones</h4>
           <ul class="jkr-bullets">
-            <li>Stones resting at their own <b>opening/start spot</b> are safe — nobody can cross, swap, capture, or push them with 5.</li>
+            <li>Stones resting at their own <b>opening/start spot</b> are safe \u2014 nobody can cross, swap, capture, or push them with 5.</li>
             <li>You <b>cannot pass</b> if a stone blocks the <b>step right before the end</b> (Home entry).</li>
             <li>If stones of the <b>same color</b> lie within your forward range, you <b>cannot cross them</b>.</li>
           </ul>
         </div>
         <div class="jkr-sec" style="margin-top:14px">
           <h4>3. Ticket &amp; Stake Rules</h4>
-          <p class="jkr-desc">Play <b>Free Bot</b> matches anytime with daily win rewards, or enter <b>Smart Bot / Friend Stake</b> rooms (25, 50, 100, or 250 coins — winner takes 90% of the pot).</p>
+          <p class="jkr-desc">Play <b>Free Bot</b> matches anytime with daily win rewards, or enter <b>Smart Bot / Friend Stake</b> rooms (25, 50, 100, or 250 coins \u2014 winner takes 90% of the pot).</p>
         </div>
-      `
-    }
-  ];
-
-  const m = modal('', `<div class="jkr-scroll-wrap" id="jkrWrap"></div>`, 'jkr-rules-modal');
-  // Hide default generic modal header to render authentic parchment scroll header
-  const defHead = m.querySelector('.sh');
-  if (defHead) defHead.style.display = 'none';
-
-  const renderPage = () => {
-    const wrap = $('#jkrWrap', m);
-    if (!wrap) return;
-    const p = pages[page] || pages[0];
-    wrap.innerHTML = `
+      `}],O=modal("",'<div class="jkr-scroll-wrap" id="jkrWrap"></div>',"jkr-rules-modal"),G=O.querySelector(".sh");G&&(G.style.display="none");const E=()=>{const d=$("#jkrWrap",O);if(!d)return;const V=I[h]||I[0];d.innerHTML=`
       <div class="jkr-parchment">
-        <button type="button" class="jkr-close-btn" id="jkrCloseBtn" aria-label="Close rules">✕</button>
+        <button type="button" class="jkr-close-btn" id="jkrCloseBtn" aria-label="Close rules">\u2715</button>
         <div class="jkr-banner">
-          <span class="jkr-orn">✦</span>
+          <span class="jkr-orn">\u2726</span>
           <h3>Rules</h3>
-          <span class="jkr-orn">✦</span>
+          <span class="jkr-orn">\u2726</span>
         </div>
-        <div class="jkr-subhead">${esc(p.title)}</div>
-        <div class="jkr-body">${p.html}</div>
+        <div class="jkr-subhead">${esc(V.title)}</div>
+        <div class="jkr-body">${V.html}</div>
         <div class="jkr-footer">
-          <button type="button" class="jkr-nav-btn" id="jkrPrev" ${page === 0 ? 'disabled' : ''}>‹ Prev</button>
+          <button type="button" class="jkr-nav-btn" id="jkrPrev" ${h===0?"disabled":""}>\u2039 Prev</button>
           <div class="jkr-dots" role="tablist" aria-label="Rules pages">
-            ${pages.map((_, idx) => `<button type="button" class="jkr-dot ${idx === page ? 'on' : ''}" data-jkrp="${idx}" aria-label="Rules page ${idx + 1}"></button>`).join('')}
+            ${I.map((u,T)=>`<button type="button" class="jkr-dot ${T===h?"on":""}" data-jkrp="${T}" aria-label="Rules page ${T+1}"></button>`).join("")}
           </div>
-          <button type="button" class="jkr-nav-btn" id="jkrNext" ${page === pages.length - 1 ? 'disabled' : ''}>Next ›</button>
+          <button type="button" class="jkr-nav-btn" id="jkrNext" ${h===I.length-1?"disabled":""}>Next \u203A</button>
         </div>
       </div>
-    `;
-    $('#jkrCloseBtn', wrap).onclick = () => m.close();
-    $('#jkrPrev', wrap).onclick = () => { if (page > 0) { page--; renderPage(); } };
-    $('#jkrNext', wrap).onclick = () => { if (page < pages.length - 1) { page++; renderPage(); } };
-    wrap.querySelectorAll('[data-jkrp]').forEach(btn => {
-      btn.onclick = () => { page = Number(btn.dataset.jkrp); renderPage(); };
-    });
-  };
-  renderPage();
-  return m;
-}
-window.openJackarooRulesModal = openJackarooRulesModal;
-
-function jkSendDmRoomInvite(friend, roomCode, mode, stake, tierLabel) {
-  if (!friend || !friend.uid) return;
-  try {
-    const cleanCode = String(roomCode || '').trim().toUpperCase();
-    const url = typeof buildRoomInviteUrl === 'function'
-      ? buildRoomInviteUrl({ gameId: 'jackaroo', roomCode: cleanCode, mode })
-      : `?room=${encodeURIComponent(cleanCode)}&game=jackaroo&mode=${encodeURIComponent(mode)}`;
-    const txt = `🃏 Join my Jackaroo Royal (${tierLabel || (mode === '1v1' ? '1v1' : '2v2')}${Number(stake || 0) > 0 ? ' · ' + stake + ' 🪙' : ' · Free'})! Room Code: ${cleanCode} ${url}`;
-    if (typeof sendUniversalRoomInviteToDm === 'function') {
-      sendUniversalRoomInviteToDm(friend, {
-        gameId: 'jackaroo',
-        gameName: 'Jackaroo Royal',
-        roomCode: cleanCode,
-        mode,
-        stake: Number(stake || 0),
-        text: txt
-      });
-      return;
-    }
-    const myUid = typeof uid !== 'undefined' ? uid : 'local';
-    const myName = (typeof me !== 'undefined' && me?.name) || 'Player';
-    const msgId = 'dm_jki_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
-    const docData = { id: msgId, from: myUid, to: String(friend.uid), fromName: myName, type: 'game_invite', text: txt, roomCode: cleanCode, gameId: 'jackaroo', mode, stake: Number(stake || 0), url, ts: Date.now() };
-    if (typeof dbOp === 'function' && typeof F !== 'undefined' && F && typeof db !== 'undefined' && db) {
-      dbOp(() => F.setDoc(F.doc(db, 'dm_messages', msgId), docData));
-    }
-  } catch {}
-}
-
-function openJackarooInviteModal(opts) {
-  const o = opts || {};
-  const mode = o.mode === '1v1' ? '1v1' : '2v2';
-  const stake = Math.max(0, Number(o.stake || 0));
-  const tierLabel = o.tierLabel || (mode === '1v1' ? '1v1 Junior' : 'Basic | Junior');
-  const roomCode = String(o.roomCode || ('JK' + Math.random().toString(36).slice(2, 6))).toUpperCase();
-  const friendIds = new Set((typeof me !== 'undefined' && Array.isArray(me?.friends)) ? me.friends : []);
-
-  // Only genuine active online non-guest players (filter out guest IDs)
-  const baseContacts = typeof getRealOnlineUsers === 'function'
-    ? getRealOnlineUsers()
-    : (typeof allUsers === 'function' ? allUsers() : []).filter(u => u && u.uid && u.uid !== (typeof uid !== 'undefined' ? uid : '') && u.accountType !== 'guest');
-
-  const contacts = baseContacts
-    .map(u => {
-      const act = typeof getUserLiveActivity === 'function' ? getUserLiveActivity(u) : { isOnline: true, label: 'Online' };
-      return {
-        uid: String(u.uid),
-        name: String(u.name || 'Player'),
-        avatar: u.avatar || 'av_b1',
-        level: Number(u.level || (typeof calcLevel === 'function' ? calcLevel(u.exp || 0) : 1)),
-        isFriend: friendIds.has(u.uid),
-        actLabel: act.label || 'Online'
-      };
-    })
-    .sort((a, b) => (b.isFriend ? 1 : 0) - (a.isFriend ? 1 : 0));
-
-  const invitedSet = new Set(Array.isArray(o.alreadyInRoomUids) ? o.alreadyInRoomUids.map(String) : []);
-  const shareUrl = typeof buildRoomInviteUrl === 'function'
-    ? buildRoomInviteUrl({ gameId: 'jackaroo', roomCode, mode })
-    : `?room=${encodeURIComponent(roomCode)}&game=jackaroo&mode=${encodeURIComponent(mode)}`;
-  const shareText = `🃏 Join my Jackaroo Royal (${tierLabel}${stake > 0 ? ' · ' + stake + ' Coins' : ' · Free'}) table! Room Code: ${roomCode} ${shareUrl}`;
-
-  const m = modal(`Share & Invite · ${tierLabel}`, `
+    `,$("#jkrCloseBtn",d).onclick=()=>O.close(),$("#jkrPrev",d).onclick=()=>{h>0&&(h--,E())},$("#jkrNext",d).onclick=()=>{h<I.length-1&&(h++,E())},d.querySelectorAll("[data-jkrp]").forEach(u=>{u.onclick=()=>{h=Number(u.dataset.jkrp),E()}})};return E(),O}window.openJackarooRulesModal=openJackarooRulesModal;function jkSendDmRoomInvite(D,h,I,O,G){if(!(!D||!D.uid))try{const E=String(h||"").trim().toUpperCase(),d=typeof buildRoomInviteUrl=="function"?buildRoomInviteUrl({gameId:"jackaroo",roomCode:E,mode:I}):`?room=${encodeURIComponent(E)}&game=jackaroo&mode=${encodeURIComponent(I)}`,V=`\u{1F0CF} Join my Jackaroo Royal (${G||(I==="1v1"?"1v1":"2v2")}${Number(O||0)>0?" \xB7 "+O+" \u{1FA99}":" \xB7 Free"})! Room Code: ${E} ${d}`;if(typeof sendUniversalRoomInviteToDm=="function"){sendUniversalRoomInviteToDm(D,{gameId:"jackaroo",gameName:"Jackaroo Royal",roomCode:E,mode:I,stake:Number(O||0),text:V});return}const u=typeof uid<"u"?uid:"local",T=typeof me<"u"&&me?.name||"Player",_="dm_jki_"+Date.now().toString(36)+Math.random().toString(36).slice(2,5),H={id:_,from:u,to:String(D.uid),fromName:T,type:"game_invite",text:V,roomCode:E,gameId:"jackaroo",mode:I,stake:Number(O||0),url:d,ts:Date.now()};typeof dbOp=="function"&&typeof F<"u"&&F&&typeof db<"u"&&db&&dbOp(()=>F.setDoc(F.doc(db,"dm_messages",_),H))}catch{}}function openJackarooInviteModal(D){const h=D||{},I=h.mode==="1v1"?"1v1":"2v2",O=Math.max(0,Number(h.stake||0)),G=h.tierLabel||(I==="1v1"?"1v1 Junior":"Basic | Junior"),E=String(h.roomCode||"JK"+Math.random().toString(36).slice(2,6)).toUpperCase(),d=new Set(typeof me<"u"&&Array.isArray(me?.friends)?me.friends:[]),u=(typeof getRealOnlineUsers=="function"?getRealOnlineUsers():(typeof allUsers=="function"?allUsers():[]).filter(x=>x&&x.uid&&x.uid!==(typeof uid<"u"?uid:"")&&x.accountType!=="guest")).map(x=>{const U=typeof getUserLiveActivity=="function"?getUserLiveActivity(x):{isOnline:!0,label:"Online"};return{uid:String(x.uid),name:String(x.name||"Player"),avatar:x.avatar||"av_b1",level:Number(x.level||(typeof calcLevel=="function"?calcLevel(x.exp||0):1)),isFriend:d.has(x.uid),actLabel:U.label||"Online"}}).sort((x,U)=>(U.isFriend?1:0)-(x.isFriend?1:0)),T=new Set(Array.isArray(h.alreadyInRoomUids)?h.alreadyInRoomUids.map(String):[]),_=typeof buildRoomInviteUrl=="function"?buildRoomInviteUrl({gameId:"jackaroo",roomCode:E,mode:I}):`?room=${encodeURIComponent(E)}&game=jackaroo&mode=${encodeURIComponent(I)}`,H=`\u{1F0CF} Join my Jackaroo Royal (${G}${O>0?" \xB7 "+O+" Coins":" \xB7 Free"}) table! Room Code: ${E} ${_}`,g=modal(`Share & Invite \xB7 ${G}`,`
     <div class="jki-shell" data-testid="jackaroo-invite-sheet">
       <div class="jki-code-card">
         <div class="jki-code-meta">
           <small class="jki-lbl">Room Code</small>
-          <b class="jki-code" id="jkiCodeVal">${esc(roomCode)}</b>
+          <b class="jki-code" id="jkiCodeVal">${esc(E)}</b>
         </div>
         <div class="jki-code-actions">
           <button type="button" class="btn sm gold" id="jkiCopyBtn">Copy Code</button>
@@ -218,21 +80,21 @@ function openJackarooInviteModal(opts) {
         </div>
       </div>
 
-      ${typeof o.onSwitchMode === 'function' ? `
+      ${typeof h.onSwitchMode=="function"?`
         <div class="jki-mode-row">
-          <button type="button" class="mode-pill ${mode === '1v1' ? 'on' : ''}" data-jkimode="1v1">2 Players (1v1)</button>
-          <button type="button" class="mode-pill ${mode === '2v2' ? 'on' : ''}" data-jkimode="2v2">4 Players (2v2)</button>
+          <button type="button" class="mode-pill ${I==="1v1"?"on":""}" data-jkimode="1v1">2 Players (1v1)</button>
+          <button type="button" class="mode-pill ${I==="2v2"?"on":""}" data-jkimode="2v2">4 Players (2v2)</button>
         </div>
-      ` : ''}
+      `:""}
 
       <div class="jki-search-wrap">
-        <span class="jki-search-ico" aria-hidden="true">🔍</span>
+        <span class="jki-search-ico" aria-hidden="true">\u{1F50D}</span>
         <input type="search" id="jkiSearchIn" placeholder="Search recent contacts or friends..." maxlength="40" autocomplete="off" aria-label="Search recent contacts and friends">
       </div>
 
       <div class="jki-sec-row">
         <span class="jki-sec-title">Recent Contacts &amp; Friends</span>
-        <small class="jki-sec-cnt" id="jkiContactCnt">${contacts.length} available</small>
+        <small class="jki-sec-cnt" id="jkiContactCnt">${u.length} available</small>
       </div>
       <div class="jki-friend-list" id="jkiFriendList"></div>
 
@@ -262,227 +124,22 @@ function openJackarooInviteModal(opts) {
         </div>
       </div>
     </div>
-  `, 'jki-modal');
-
-  const copySharePayload = (label) => {
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(shareText).catch(() => {});
-    }
-    if (typeof playSfx === 'function') playSfx('tap');
-    if (typeof toast === 'function') toast(label);
-  };
-
-  const renderContacts = (queryStr) => {
-    const listEl = $('#jkiFriendList', m);
-    const cntEl = $('#jkiContactCnt', m);
-    if (!listEl) return;
-    const q = String(queryStr || '').trim().toLowerCase();
-    const filtered = q
-      ? contacts.filter(u => u.name.toLowerCase().includes(q) || u.uid.toLowerCase().includes(q))
-      : contacts;
-
-    if (cntEl) cntEl.textContent = `${filtered.length} found`;
-    if (!filtered.length) {
-      listEl.innerHTML = `<div class="jki-empty">No matching contacts. Share Room Code <b>${esc(roomCode)}</b> directly!</div>`;
-      return;
-    }
-
-    listEl.innerHTML = filtered.slice(0, 16).map(u => {
-      const isInv = invitedSet.has(u.uid);
-      return `
+  `,"jki-modal"),Mt=x=>{navigator.clipboard&&navigator.clipboard.writeText&&navigator.clipboard.writeText(H).catch(()=>{}),typeof playSfx=="function"&&playSfx("tap"),typeof toast=="function"&&toast(x)},ot=x=>{const U=$("#jkiFriendList",g),Q=$("#jkiContactCnt",g);if(!U)return;const Tt=String(x||"").trim().toLowerCase(),kt=Tt?u.filter(m=>m.name.toLowerCase().includes(Tt)||m.uid.toLowerCase().includes(Tt)):u;if(Q&&(Q.textContent=`${kt.length} found`),!kt.length){U.innerHTML=`<div class="jki-empty">No matching contacts. Share Room Code <b>${esc(E)}</b> directly!</div>`;return}U.innerHTML=kt.slice(0,16).map(m=>{const A=T.has(m.uid);return`
         <div class="jki-friend-row">
           <div class="jki-f-left">
-            <span class="jki-f-av sg-av-presence-wrap">${jkAvatarHtml(u.avatar)}<span class="sg-online-dot sm"></span></span>
+            <span class="jki-f-av sg-av-presence-wrap">${jkAvatarHtml(m.avatar)}<span class="sg-online-dot sm"></span></span>
             <div class="jki-f-info">
-              <b>${esc(u.name)}${u.isFriend ? ' <span class="jki-fr-tag">Friend</span>' : ''}</b>
-              <small>Lv.${u.level} · ${esc(u.actLabel || 'Online')}</small>
+              <b>${esc(m.name)}${m.isFriend?' <span class="jki-fr-tag">Friend</span>':""}</b>
+              <small>Lv.${m.level} \xB7 ${esc(m.actLabel||"Online")}</small>
             </div>
           </div>
-          <button type="button" class="btn sm ${isInv ? 'ghost' : 'ok'}" data-jki-uid="${esc(u.uid)}" data-jki-name="${esc(u.name)}" data-jki-av="${esc(u.avatar)}" ${isInv ? 'disabled' : ''}>${isInv ? 'Invited ✓' : 'Invite'}</button>
+          <button type="button" class="btn sm ${A?"ghost":"ok"}" data-jki-uid="${esc(m.uid)}" data-jki-name="${esc(m.name)}" data-jki-av="${esc(m.avatar)}" ${A?"disabled":""}>${A?"Invited \u2713":"Invite"}</button>
         </div>
-      `;
-    }).join('');
-
-    listEl.querySelectorAll('[data-jki-uid]').forEach(btn => {
-      btn.onclick = () => {
-        const friend = {
-          uid: btn.dataset.jkiUid,
-          name: btn.dataset.jkiName,
-          avatar: btn.dataset.jkiAv
-        };
-        invitedSet.add(friend.uid);
-        btn.textContent = 'Invited ✓';
-        btn.disabled = true;
-        btn.classList.remove('ok');
-        btn.classList.add('ghost');
-        jkSendDmRoomInvite(friend, roomCode, mode, stake, tierLabel);
-        if (typeof playSfx === 'function') playSfx('turnStart');
-        if (typeof toast === 'function') toast(`Invite sent to ${friend.name} · Seat reserved (no bot fill)`);
-        if (typeof o.onInviteFriend === 'function') o.onInviteFriend(friend);
-      };
-    });
-  };
-  renderContacts('');
-
-  const searchIn = $('#jkiSearchIn', m);
-  if (searchIn) {
-    searchIn.oninput = () => renderContacts(searchIn.value);
-  }
-
-  const copyBtn = $('#jkiCopyBtn', m);
-  if (copyBtn) {
-    copyBtn.onclick = () => copySharePayload(`Copied Room Code ${roomCode}!`);
-  }
-
-  const worldBtn = $('#jkiShareWorldBtn', m);
-  if (worldBtn) {
-    worldBtn.onclick = () => {
-      if (typeof o.onShareWorld === 'function') {
-        o.onShareWorld(roomCode);
-      } else if (typeof persistMpRoom === 'function' && typeof shareRoomToWorldChat === 'function') {
-        const now = Date.now();
-        const myU = typeof uid !== 'undefined' ? uid : 'local';
-        const room = {
-          id: o.roomId || ('room_jk_' + now.toString(36)),
-          code: roomCode,
-          mode: 'jackaroo',
-          subMode: mode,
-          tierLabel,
-          entryCoins: stake,
-          maxPlayers: mode === '1v1' ? 2 : 4,
-          hostUid: myU,
-          hostName: (typeof me !== 'undefined' && me?.name) || 'Player',
-          status: 'waiting',
-          createdAt: now,
-          updatedAt: now,
-          players: {
-            [myU]: {
-              uid: myU,
-              name: (typeof me !== 'undefined' && me?.name) || 'Player',
-              avatar: (typeof me !== 'undefined' && me?.avatar) || '🦊',
-              score: 0,
-              ready: true
-            }
-          },
-          chat: [{ id: 'sys_' + now, type: 'sys', text: `Jackaroo ${tierLabel} invite posted (${roomCode})`, ts: now }]
-        };
-        persistMpRoom(room);
-        shareRoomToWorldChat(room);
-      } else if (typeof toast === 'function') {
-        toast(`Invite for Room ${roomCode} posted to World Chat!`);
-      }
-      if (typeof playSfx === 'function') playSfx('chatSend');
-    };
-  }
-
-  m.querySelectorAll('[data-jkimode]').forEach(btn => {
-    btn.onclick = () => {
-      const nextMode = btn.dataset.jkimode;
-      m.close();
-      if (typeof o.onSwitchMode === 'function') o.onSwitchMode(nextMode);
-    };
-  });
-
-  m.querySelectorAll('[data-jkshare]').forEach(btn => {
-    btn.onclick = async () => {
-      const ch = btn.dataset.jkshare;
-      if (ch === 'more' && navigator.share) {
-        try {
-          await navigator.share({ title: `Jackaroo Royal · ${tierLabel}`, text: shareText, url: shareUrl });
-          if (typeof playSfx === 'function') playSfx('tap');
-          return;
-        } catch {}
-      }
-      const names = {
-        whatsapp: 'WhatsApp',
-        instagram: 'Instagram',
-        facebook: 'Facebook',
-        x: 'X',
-        more: 'Share'
-      };
-      copySharePayload(`${names[ch] || 'Share'} invite link copied! Code: ${roomCode}`);
-    };
-  });
-
-  return m;
-}
-window.openJackarooInviteModal = openJackarooInviteModal;
-
-/* =========================================================================
-   JACKAROO LOBBY SCREEN & PRE-MATCH TABLE LOBBY (Basic | Junior Flow)
-   ========================================================================= */
-const JK_LOBBY_MODES = [
-  {
-    id: 'junior_2v2',
-    title: 'Junior',
-    tableTitle: 'Basic | Junior',
-    mode: '2v2',
-    badge: '2v2 · 4P',
-    freeStake: 0,
-    paidStake: 10,
-    defaultStake: 0,
-    tone: 'emerald',
-    desc: 'Classic 4-player cross board · Free or 10 🪙'
-  },
-  {
-    id: 'medium_2v2',
-    title: 'Medium',
-    tableTitle: 'Basic | Medium',
-    mode: '2v2',
-    badge: '2v2 · Pro',
-    freeStake: 0,
-    paidStake: 50,
-    defaultStake: 50,
-    tone: 'royal',
-    desc: 'Smart 2v2 stake table · Win 90% pot'
-  },
-  {
-    id: 'junior_1v1',
-    title: '1v1 Junior',
-    tableTitle: '1v1 | Junior',
-    mode: '1v1',
-    badge: '1v1 · 2P',
-    freeStake: 0,
-    paidStake: 25,
-    defaultStake: 0,
-    tone: 'amber',
-    desc: 'Fast 52-spot duel + Teleports & K13'
-  },
-  {
-    id: 'senior_1v1',
-    title: '1v1 Senior',
-    tableTitle: '1v1 | Senior',
-    mode: '1v1',
-    badge: '1v1 · High',
-    freeStake: 0,
-    paidStake: 100,
-    defaultStake: 100,
-    tone: 'crimson',
-    desc: 'High-stakes 1v1 showdown · Win 180 🪙'
-  }
-];
-
-function computeJackarooStats() {
-  const st = (typeof me !== 'undefined' && me && me.stats) ? me.stats : {};
-  const totalMatches = Math.max(0, Number(st.jk_matches || st.games_played || 0));
-  const wins = Math.max(0, Math.min(totalMatches, Number(st.jk_wins || Math.round(totalMatches * 0.56))));
-  const winRate = totalMatches > 0 ? Math.round((wins / totalMatches) * 100) : 0;
-  const all = typeof allUsers === 'function' ? allUsers().slice().sort((a, b) => Number(b.exp || 0) - Number(a.exp || 0)) : [];
-  const myU = typeof uid !== 'undefined' ? uid : '';
-  const rankIdx = all.findIndex(u => u && u.uid === myU);
-  const rankPos = rankIdx >= 0 ? rankIdx + 1 : 1;
-  const lv = typeof calcLevel === 'function' && typeof me !== 'undefined' ? calcLevel(me.exp || 0) : 1;
-  const tier = lv >= 20 ? 'Royal Grandmaster' : lv >= 12 ? 'Gold Knight' : lv >= 6 ? 'Silver Ace' : 'Bronze Rookie';
-  return { totalMatches, wins, winRate, rankPos, tier, level: lv };
-}
-
-function openJackarooCoinTopup() {
-  const coinsNow = typeof me !== 'undefined' ? Number(me.coins || 0) : 0;
-  const m = modal('Coins Wallet', `
+      `}).join(""),U.querySelectorAll("[data-jki-uid]").forEach(m=>{m.onclick=()=>{const A={uid:m.dataset.jkiUid,name:m.dataset.jkiName,avatar:m.dataset.jkiAv};T.add(A.uid),m.textContent="Invited \u2713",m.disabled=!0,m.classList.remove("ok"),m.classList.add("ghost"),jkSendDmRoomInvite(A,E,I,O,G),typeof playSfx=="function"&&playSfx("turnStart"),typeof toast=="function"&&toast(`Invite sent to ${A.name} \xB7 Seat reserved (no bot fill)`),typeof h.onInviteFriend=="function"&&h.onInviteFriend(A)}})};ot("");const ut=$("#jkiSearchIn",g);ut&&(ut.oninput=()=>ot(ut.value));const Wt=$("#jkiCopyBtn",g);Wt&&(Wt.onclick=()=>Mt(`Copied Room Code ${E}!`));const ht=$("#jkiShareWorldBtn",g);return ht&&(ht.onclick=()=>{if(typeof h.onShareWorld=="function")h.onShareWorld(E);else if(typeof persistMpRoom=="function"&&typeof shareRoomToWorldChat=="function"){const x=Date.now(),U=typeof uid<"u"?uid:"local",Q={id:h.roomId||"room_jk_"+x.toString(36),code:E,mode:"jackaroo",subMode:I,tierLabel:G,entryCoins:O,maxPlayers:I==="1v1"?2:4,hostUid:U,hostName:typeof me<"u"&&me?.name||"Player",status:"waiting",createdAt:x,updatedAt:x,players:{[U]:{uid:U,name:typeof me<"u"&&me?.name||"Player",avatar:typeof me<"u"&&me?.avatar||"\u{1F98A}",score:0,ready:!0}},chat:[{id:"sys_"+x,type:"sys",text:`Jackaroo ${G} invite posted (${E})`,ts:x}]};persistMpRoom(Q),shareRoomToWorldChat(Q)}else typeof toast=="function"&&toast(`Invite for Room ${E} posted to World Chat!`);typeof playSfx=="function"&&playSfx("chatSend")}),g.querySelectorAll("[data-jkimode]").forEach(x=>{x.onclick=()=>{const U=x.dataset.jkimode;g.close(),typeof h.onSwitchMode=="function"&&h.onSwitchMode(U)}}),g.querySelectorAll("[data-jkshare]").forEach(x=>{x.onclick=async()=>{const U=x.dataset.jkshare;if(U==="more"&&navigator.share)try{await navigator.share({title:`Jackaroo Royal \xB7 ${G}`,text:H,url:_}),typeof playSfx=="function"&&playSfx("tap");return}catch{}Mt(`${{whatsapp:"WhatsApp",instagram:"Instagram",facebook:"Facebook",x:"X",more:"Share"}[U]||"Share"} invite link copied! Code: ${E}`)}}),g}window.openJackarooInviteModal=openJackarooInviteModal;const JK_LOBBY_MODES=[{id:"junior_2v2",title:"Junior",tableTitle:"Basic | Junior",mode:"2v2",badge:"2v2 \xB7 4P",freeStake:0,paidStake:10,defaultStake:0,tone:"emerald",desc:"Classic 4-player cross board \xB7 Free or 10 \u{1FA99}"},{id:"medium_2v2",title:"Medium",tableTitle:"Basic | Medium",mode:"2v2",badge:"2v2 \xB7 Pro",freeStake:0,paidStake:50,defaultStake:50,tone:"royal",desc:"Smart 2v2 stake table \xB7 Win 90% pot"},{id:"junior_1v1",title:"1v1 Junior",tableTitle:"1v1 | Junior",mode:"1v1",badge:"1v1 \xB7 2P",freeStake:0,paidStake:25,defaultStake:0,tone:"amber",desc:"Fast 52-spot duel + Teleports & K13"},{id:"senior_1v1",title:"1v1 Senior",tableTitle:"1v1 | Senior",mode:"1v1",badge:"1v1 \xB7 High",freeStake:0,paidStake:100,defaultStake:100,tone:"crimson",desc:"High-stakes 1v1 showdown \xB7 Win 180 \u{1FA99}"}];function computeJackarooStats(){const D=typeof me<"u"&&me&&me.stats?me.stats:{},h=Math.max(0,Number(D.jk_matches||D.games_played||0)),I=Math.max(0,Math.min(h,Number(D.jk_wins||Math.round(h*.56)))),O=h>0?Math.round(I/h*100):0,G=typeof allUsers=="function"?allUsers().slice().sort((_,H)=>Number(H.exp||0)-Number(_.exp||0)):[],E=typeof uid<"u"?uid:"",d=G.findIndex(_=>_&&_.uid===E),V=d>=0?d+1:1,u=typeof calcLevel=="function"&&typeof me<"u"?calcLevel(me.exp||0):1,T=u>=20?"Royal Grandmaster":u>=12?"Gold Knight":u>=6?"Silver Ace":"Bronze Rookie";return{totalMatches:h,wins:I,winRate:O,rankPos:V,tier:T,level:u}}function openJackarooCoinTopup(){const D=typeof me<"u"?Number(me.coins||0):0,h=modal("Coins Wallet",`
     <div class="jkl-wallet-modal">
       <div class="jkl-wm-bal">
         <small>Current Balance</small>
-        <b>🪙 ${typeof fmtNum === 'function' ? fmtNum(coinsNow) : coinsNow}</b>
+        <b>\u{1FA99} ${typeof fmtNum=="function"?fmtNum(D):D}</b>
       </div>
       <p class="jkl-wm-desc">Earn free coins in Daily Tasks, Free Bot Jackaroo matches, or browse the Store for upgrades.</p>
       <div class="row" style="gap:8px;margin-top:10px">
@@ -490,55 +147,21 @@ function openJackarooCoinTopup() {
         <button type="button" class="btn ok" style="flex:1" id="jklGoTasks">Daily Tasks</button>
       </div>
     </div>
-  `);
-  $('#jklGoStore', m).onclick = () => {
-    m.close();
-    if (typeof closeFullScreenGameView === 'function') closeFullScreenGameView();
-    if (typeof go === 'function') go('store');
-  };
-  $('#jklGoTasks', m).onclick = () => {
-    m.close();
-    if (typeof closeFullScreenGameView === 'function') closeFullScreenGameView();
-    if (typeof go === 'function') go('tasks');
-  };
-}
-
-let activeJackarooTableSync = null;
-window.syncActiveJackarooLobbyFromRooms = function (roomsList) {
-  if (typeof activeJackarooTableSync === 'function') {
-    activeJackarooTableSync(roomsList);
-  }
-};
-
-function openJackarooLobby(opts) {
-  const o = opts || {};
-  const rival = o.rival || null;
-  const stats = computeJackarooStats();
-  const myCoins = typeof me !== 'undefined' ? Number(me.coins || 0) : 0;
-  let entryFilter = 'all'; // 'all' | 'free' | 'paid'
-
-  const view = openFullScreenGameView({
-    gameId: 'jackaroo_lobby',
-    title: 'Jackaroo',
-    subMeta: 'Royal Board Arena',
-    statusText: 'Lobby',
-    statusTone: 'ok',
-    themeClass: 'gfs-theme-jackaroo',
-    html: `
+  `);$("#jklGoStore",h).onclick=()=>{h.close(),typeof closeFullScreenGameView=="function"&&closeFullScreenGameView(),typeof go=="function"&&go("store")},$("#jklGoTasks",h).onclick=()=>{h.close(),typeof closeFullScreenGameView=="function"&&closeFullScreenGameView(),typeof go=="function"&&go("tasks")}}let activeJackarooTableSync=null;window.syncActiveJackarooLobbyFromRooms=function(D){typeof activeJackarooTableSync=="function"&&activeJackarooTableSync(D)};function openJackarooLobby(D){const I=(D||{}).rival||null,O=computeJackarooStats(),G=typeof me<"u"?Number(me.coins||0):0;let E="all";const d=openFullScreenGameView({gameId:"jackaroo_lobby",title:"Jackaroo",subMeta:"Royal Board Arena",statusText:"Lobby",statusTone:"ok",themeClass:"gfs-theme-jackaroo",html:`
       <div class="jkl-shell" data-testid="jackaroo-lobby">
         <header class="jkl-topbar">
           <div class="jkl-tb-left">
-            <button type="button" class="jkl-icon-btn" id="jklBackBtn" aria-label="Back to Arena">‹</button>
+            <button type="button" class="jkl-icon-btn" id="jklBackBtn" aria-label="Back to Arena">\u2039</button>
             <div class="jkl-brand">
               <h1>Jackaroo</h1>
               <span>Royal 1v1 &amp; 2v2 Board</span>
             </div>
           </div>
           <div class="jkl-tb-right">
-            <button type="button" class="jkl-icon-btn" id="jklRulesBtn" aria-label="Jackaroo Rules" title="Rules">📖</button>
+            <button type="button" class="jkl-icon-btn" id="jklRulesBtn" aria-label="Jackaroo Rules" title="Rules">\u{1F4D6}</button>
             <div class="jkl-coin-pill" id="jklCoinPill" aria-label="Coins Balance">
-              <span class="jkl-coin-ico" aria-hidden="true">🪙</span>
-              <b id="jklCoinVal">${typeof fmtNum === 'function' ? fmtNum(myCoins) : myCoins}</b>
+              <span class="jkl-coin-ico" aria-hidden="true">\u{1FA99}</span>
+              <b id="jklCoinVal">${typeof fmtNum=="function"?fmtNum(G):G}</b>
               <button type="button" class="jkl-coin-plus" id="jklCoinPlusBtn" aria-label="Add Coins" title="Add Coins">+</button>
             </div>
           </div>
@@ -548,29 +171,29 @@ function openJackarooLobby(opts) {
           <section class="jkl-stats-card" aria-label="Player Jackaroo Statistics">
             <div class="jkl-st-top">
               <div class="jkl-st-user">
-                <div class="jkl-st-av">${jkAvatarHtml((typeof me !== 'undefined' && me?.avatar) || '🦊')}</div>
+                <div class="jkl-st-av">${jkAvatarHtml(typeof me<"u"&&me?.avatar||"\u{1F98A}")}</div>
                 <div class="jkl-st-meta">
-                  <b>${esc((typeof me !== 'undefined' && me?.name) || 'Player')}</b>
-                  <span class="jkl-tier-badge">👑 ${esc(stats.tier)}</span>
+                  <b>${esc(typeof me<"u"&&me?.name||"Player")}</b>
+                  <span class="jkl-tier-badge">\u{1F451} ${esc(O.tier)}</span>
                 </div>
               </div>
               <div class="jkl-rank-medal" aria-label="Leaderboard Rank">
                 <small>RANK</small>
-                <b>#${stats.rankPos}</b>
+                <b>#${O.rankPos}</b>
               </div>
             </div>
             <div class="jkl-st-grid">
               <div class="jkl-st-box">
                 <small>Total Matches</small>
-                <b>${stats.totalMatches}</b>
+                <b>${O.totalMatches}</b>
               </div>
               <div class="jkl-st-box">
                 <small>Win Rate</small>
-                <b class="ok">${stats.winRate}%</b>
+                <b class="ok">${O.winRate}%</b>
               </div>
               <div class="jkl-st-box">
                 <small>Level</small>
-                <b class="gold">Lv.${stats.level}</b>
+                <b class="gold">Lv.${O.level}</b>
               </div>
             </div>
           </section>
@@ -592,1213 +215,99 @@ function openJackarooLobby(opts) {
           </div>
         </div>
       </div>
-    `
-  });
-
-  const renderModeCards = () => {
-    const grid = $('#jklModeGrid', view);
-    if (!grid) return;
-    grid.innerHTML = JK_LOBBY_MODES.map(m => {
-      const stakeVal = entryFilter === 'free' ? m.freeStake : (entryFilter === 'paid' ? m.paidStake : m.defaultStake);
-      const isPaid = stakeVal > 0;
-      const prizeTxt = isPaid ? `Win ${Math.floor(stakeVal * 2 * 0.9)} 🪙` : 'Free Rewards';
-      return `
-        <button type="button" class="jkl-mode-card tone-${m.tone}" data-jklmode="${m.id}" data-jklstake="${stakeVal}">
+    `}),V=()=>{const u=$("#jklModeGrid",d);u&&(u.innerHTML=JK_LOBBY_MODES.map(T=>{const _=E==="free"?T.freeStake:E==="paid"?T.paidStake:T.defaultStake,H=_>0,g=H?`Win ${Math.floor(_*2*.9)} \u{1FA99}`:"Free Rewards";return`
+        <button type="button" class="jkl-mode-card tone-${T.tone}" data-jklmode="${T.id}" data-jklstake="${_}">
           <div class="jkl-mc-top">
-            <span class="jkl-mc-badge">${esc(m.badge)}</span>
-            <span class="jkl-mc-entry ${isPaid ? 'paid' : 'free'}">${isPaid ? `${stakeVal} 🪙` : 'FREE'}</span>
+            <span class="jkl-mc-badge">${esc(T.badge)}</span>
+            <span class="jkl-mc-entry ${H?"paid":"free"}">${H?`${_} \u{1FA99}`:"FREE"}</span>
           </div>
-          <div class="jkl-mc-title">${esc(m.title)}</div>
-          <div class="jkl-mc-desc">${esc(m.desc)}</div>
+          <div class="jkl-mc-title">${esc(T.title)}</div>
+          <div class="jkl-mc-desc">${esc(T.desc)}</div>
           <div class="jkl-mc-foot">
-            <span class="jkl-mc-prize">${prizeTxt}</span>
-            <span class="jkl-mc-go">Enter Table ›</span>
+            <span class="jkl-mc-prize">${g}</span>
+            <span class="jkl-mc-go">Enter Table \u203A</span>
           </div>
         </button>
-      `;
-    }).join('');
-
-    grid.querySelectorAll('[data-jklmode]').forEach(btn => {
-      btn.onclick = () => {
-        const meta = JK_LOBBY_MODES.find(x => x.id === btn.dataset.jklmode) || JK_LOBBY_MODES[0];
-        const stakeVal = Number(btn.dataset.jklstake || 0);
-        if (stakeVal > 0 && typeof me !== 'undefined' && me.coins < stakeVal) {
-          if (typeof toast === 'function') toast(`Need ${stakeVal} coins for ${meta.title}`);
-          return;
-        }
-        if (typeof playSfx === 'function') playSfx('tap');
-        openJackarooTableLobby({
-          mode: meta.mode,
-          tier: meta.tableTitle,
-          stake: stakeVal,
-          rival
-        });
-      };
-    });
-  };
-  renderModeCards();
-
-  $('#jklBackBtn', view).onclick = () => {
-    if (typeof playSfx === 'function') playSfx('tap');
-    view.close();
-  };
-  $('#jklRulesBtn', view).onclick = () => {
-    if (typeof playSfx === 'function') playSfx('tap');
-    openJackarooRulesModal(0);
-  };
-  $('#jklCoinPlusBtn', view).onclick = () => {
-    if (typeof playSfx === 'function') playSfx('tap');
-    openJackarooCoinTopup();
-  };
-  view.querySelectorAll('[data-jklf]').forEach(btn => {
-    btn.onclick = () => {
-      entryFilter = btn.dataset.jklf || 'all';
-      view.querySelectorAll('[data-jklf]').forEach(b => b.classList.toggle('on', b.dataset.jklf === entryFilter));
-      if (typeof playSfx === 'function') playSfx('tap');
-      renderModeCards();
-    };
-  });
-
-  $('#jklJoinCodeBtn', view).onclick = () => {
-    const code = String($('#jklCodeInput', view)?.value || '').trim().toUpperCase();
-    if (!code || code.length < 3) {
-      if (typeof toast === 'function') toast('Enter a valid Room Code');
-      return;
-    }
-    const existing = (typeof mpRooms !== 'undefined' && Array.isArray(mpRooms))
-      ? mpRooms.find(r => r && String(r.code || '').toUpperCase() === code && r.status === 'waiting')
-      : null;
-    if (typeof playSfx === 'function') playSfx('turnStart');
-    if (existing) {
-      openJackarooTableLobby({
-        mode: existing.subMode === '1v1' ? '1v1' : '2v2',
-        tier: existing.tierLabel || (existing.subMode === '1v1' ? '1v1 | Junior' : 'Basic | Junior'),
-        stake: Number(existing.entryCoins || 0),
-        roomCode: existing.code,
-        roomId: existing.id,
-        joinExistingRoom: existing
-      });
-    } else {
-      openJackarooTableLobby({
-        mode: '2v2',
-        tier: 'Basic | Junior',
-        stake: 0,
-        roomCode: code
-      });
-    }
-  };
-
-  return view;
-}
-window.openJackarooLobby = openJackarooLobby;
-
-function openJackarooTableLobby(opts) {
-  const Rules = window.JackarooRules;
-  if (!Rules) return;
-  const o = opts || {};
-  const mode = o.mode === '1v1' ? '1v1' : '2v2';
-  const stake = Math.max(0, Number(o.stake || 0));
-  const tier = String(o.tier || (mode === '1v1' ? '1v1 | Junior' : 'Basic | Junior'));
-  const roomCode = String(o.roomCode || ('JK' + Math.random().toString(36).slice(2, 6))).toUpperCase();
-  const myUid = typeof uid !== 'undefined' ? uid : 'local';
-  const myName = (typeof me !== 'undefined' && me?.name) || 'You';
-  const myAv = (typeof me !== 'undefined' && me?.avatar) || '🦊';
-  const now = Date.now();
-  const roomId = o.roomId || ('room_jk_' + now.toString(36) + Math.random().toString(36).slice(2, 4));
-
-  const lobby = Rules.createTableLobbyState({
-    mode,
-    tier,
-    stake,
-    roomCode,
-    roomId,
-    host: { uid: myUid, name: myName, avatar: myAv }
-  });
-
-  let isHost = true;
-  if (o.joinExistingRoom && o.joinExistingRoom.hostUid && o.joinExistingRoom.hostUid !== myUid) {
-    isHost = false;
-    // Adopt host + existing seats, and seat myself as joined (not ready until I tap Ready!)
-    const ex = o.joinExistingRoom;
-    lobby.seats[0] = {
-      ...lobby.seats[0],
-      kind: 'host',
-      uid: ex.hostUid,
-      name: ex.hostName || 'Host',
-      avatar: (ex.players && ex.players[ex.hostUid]?.avatar) || '👑',
-      ready: Boolean(ex.players && ex.players[ex.hostUid]?.ready !== false)
-    };
-    if (Array.isArray(ex.jkSeats)) {
-      ex.jkSeats.forEach((s, idx) => {
-        if (lobby.seats[idx] && s && s.kind && s.kind !== 'empty') {
-          lobby.seats[idx] = { ...lobby.seats[idx], ...s };
-        }
-      });
-    }
-    Rules.seatFriendJoined(lobby, { uid: myUid, name: myName, avatar: myAv, ready: false });
-  } else if (o.rival && o.rival.uid) {
-    // Direct friend challenge: invite friend into seat WITHOUT putting any bot there!
-    Rules.inviteFriendToSeat(lobby, o.rival);
-  }
-
-  let tableSpeakerMuted = typeof SFX !== 'undefined' && typeof SFX.isMuted === 'function' ? SFX.isMuted() : false;
-  let tableMicLive = false;
-  const palette = JK_SEAT_PALETTES[mode];
-
-  const syncRoomToCloud = (statusOverride) => {
-    if (typeof persistMpRoom !== 'function') return;
-    const playersMap = {};
-    lobby.seats.forEach(s => {
-      if ((s.kind === 'host' || s.kind === 'joined') && s.uid) {
-        playersMap[s.uid] = {
-          uid: s.uid,
-          name: s.name,
-          avatar: s.avatar,
-          seat: s.seat,
-          ready: Boolean(s.ready),
-          score: 0
-        };
-      }
-    });
-    const hostSeat = lobby.seats[0];
-    const roomDoc = {
-      id: roomId,
-      code: roomCode,
-      mode: 'jackaroo',
-      subMode: mode,
-      tierLabel: tier,
-      entryCoins: stake,
-      maxPlayers: mode === '1v1' ? 2 : 4,
-      hostUid: hostSeat.uid || myUid,
-      hostName: hostSeat.name || myName,
-      status: statusOverride || 'waiting',
-      jkSeats: lobby.seats.map(s => ({ ...s })),
-      players: playersMap,
-      createdAt: now,
-      updatedAt: Date.now()
-    };
-    persistMpRoom(roomDoc);
-  };
-  syncRoomToCloud('waiting');
-
-  const view = openFullScreenGameView({
-    gameId: 'jackaroo_table_lobby',
-    title: tier,
-    subMeta: `ID ${roomCode}`,
-    statusText: 'Waiting',
-    statusTone: 'gold',
-    themeClass: 'gfs-theme-jackaroo',
-    html: `
-      <div class="jkt-shell" data-testid="jackaroo-table-lobby" data-mode="${mode}">
+      `}).join(""),u.querySelectorAll("[data-jklmode]").forEach(T=>{T.onclick=()=>{const _=JK_LOBBY_MODES.find(g=>g.id===T.dataset.jklmode)||JK_LOBBY_MODES[0],H=Number(T.dataset.jklstake||0);if(H>0&&typeof me<"u"&&me.coins<H){typeof toast=="function"&&toast(`Need ${H} coins for ${_.title}`);return}typeof playSfx=="function"&&playSfx("tap"),openJackarooTableLobby({mode:_.mode,tier:_.tableTitle,stake:H,rival:I})}}))};return V(),$("#jklBackBtn",d).onclick=()=>{typeof playSfx=="function"&&playSfx("tap"),d.close()},$("#jklRulesBtn",d).onclick=()=>{typeof playSfx=="function"&&playSfx("tap"),openJackarooRulesModal(0)},$("#jklCoinPlusBtn",d).onclick=()=>{typeof playSfx=="function"&&playSfx("tap"),openJackarooCoinTopup()},d.querySelectorAll("[data-jklf]").forEach(u=>{u.onclick=()=>{E=u.dataset.jklf||"all",d.querySelectorAll("[data-jklf]").forEach(T=>T.classList.toggle("on",T.dataset.jklf===E)),typeof playSfx=="function"&&playSfx("tap"),V()}}),$("#jklJoinCodeBtn",d).onclick=()=>{const u=String($("#jklCodeInput",d)?.value||"").trim().toUpperCase();if(!u||u.length<3){typeof toast=="function"&&toast("Enter a valid Room Code");return}const T=typeof mpRooms<"u"&&Array.isArray(mpRooms)?mpRooms.find(_=>_&&String(_.code||"").toUpperCase()===u&&_.status==="waiting"):null;typeof playSfx=="function"&&playSfx("turnStart"),openJackarooTableLobby(T?{mode:T.subMode==="1v1"?"1v1":"2v2",tier:T.tierLabel||(T.subMode==="1v1"?"1v1 | Junior":"Basic | Junior"),stake:Number(T.entryCoins||0),roomCode:T.code,roomId:T.id,joinExistingRoom:T}:{mode:"2v2",tier:"Basic | Junior",stake:0,roomCode:u})},d}window.openJackarooLobby=openJackarooLobby;function openJackarooTableLobby(D){const h=window.JackarooRules;if(!h)return;const I=D||{},O=I.mode==="1v1"?"1v1":"2v2",G=Math.max(0,Number(I.stake||0)),E=String(I.tier||(O==="1v1"?"1v1 | Junior":"Basic | Junior")),d=String(I.roomCode||"JK"+Math.random().toString(36).slice(2,6)).toUpperCase(),V=typeof uid<"u"?uid:"local",u=typeof me<"u"&&me?.name||"You",T=typeof me<"u"&&me?.avatar||"\u{1F98A}",_=Date.now(),H=I.roomId||"room_jk_"+_.toString(36)+Math.random().toString(36).slice(2,4),g=h.createTableLobbyState({mode:O,tier:E,stake:G,roomCode:d,roomId:H,host:{uid:V,name:u,avatar:T}});let Mt=!0;if(I.joinExistingRoom&&I.joinExistingRoom.hostUid&&I.joinExistingRoom.hostUid!==V){Mt=!1;const m=I.joinExistingRoom;g.seats[0]={...g.seats[0],kind:"host",uid:m.hostUid,name:m.hostName||"Host",avatar:m.players&&m.players[m.hostUid]?.avatar||"\u{1F451}",ready:!!(m.players&&m.players[m.hostUid]?.ready!==!1)},Array.isArray(m.jkSeats)&&m.jkSeats.forEach((A,M)=>{g.seats[M]&&A&&A.kind&&A.kind!=="empty"&&(g.seats[M]={...g.seats[M],...A})}),h.seatFriendJoined(g,{uid:V,name:u,avatar:T,ready:!1})}else I.rival&&I.rival.uid&&h.inviteFriendToSeat(g,I.rival);let ot=typeof SFX<"u"&&typeof SFX.isMuted=="function"?SFX.isMuted():!1,ut=!1;const Wt=JK_SEAT_PALETTES[O],ht=m=>{if(typeof persistMpRoom!="function")return;const A={};g.seats.forEach(z=>{(z.kind==="host"||z.kind==="joined")&&z.uid&&(A[z.uid]={uid:z.uid,name:z.name,avatar:z.avatar,seat:z.seat,ready:!!z.ready,score:0})});const M=g.seats[0],W={id:H,code:d,mode:"jackaroo",subMode:O,tierLabel:E,entryCoins:G,maxPlayers:O==="1v1"?2:4,hostUid:M.uid||V,hostName:M.name||u,status:m||"waiting",jkSeats:g.seats.map(z=>({...z})),players:A,createdAt:_,updatedAt:Date.now()};persistMpRoom(W)};ht("waiting");const x=openFullScreenGameView({gameId:"jackaroo_table_lobby",title:E,subMeta:`ID ${d}`,statusText:"Waiting",statusTone:"gold",themeClass:"gfs-theme-jackaroo",html:`
+      <div class="jkt-shell" data-testid="jackaroo-table-lobby" data-mode="${O}">
         <header class="jkt-topbar">
           <div class="jkt-tb-left">
-            <button type="button" class="jkl-icon-btn" id="jktBackBtn" aria-label="Back to Jackaroo Lobby">‹</button>
+            <button type="button" class="jkl-icon-btn" id="jktBackBtn" aria-label="Back to Jackaroo Lobby">\u2039</button>
             <div class="jkt-title-wrap">
-              <b>${esc(tier)}</b>
+              <b>${esc(E)}</b>
               <div class="jkt-sub-row">
-                <button type="button" class="jkt-code-chip" id="jktCopyCodeBtn" title="Copy Room Code">ID ${esc(roomCode)} ⧉</button>
-                <span class="jkt-stake-chip ${stake > 0 ? 'paid' : 'free'}">${stake > 0 ? `${stake} 🪙 Entry` : 'Free Table'}</span>
+                <button type="button" class="jkt-code-chip" id="jktCopyCodeBtn" title="Copy Room Code">ID ${esc(d)} \u29C9</button>
+                <span class="jkt-stake-chip ${G>0?"paid":"free"}">${G>0?`${G} \u{1FA99} Entry`:"Free Table"}</span>
               </div>
             </div>
           </div>
           <div class="jkt-tb-right">
-            <button type="button" class="jkl-icon-btn" id="jktRulesBtn" aria-label="Jackaroo Rules" title="Rules">📖</button>
+            <button type="button" class="jkl-icon-btn" id="jktRulesBtn" aria-label="Jackaroo Rules" title="Rules">\u{1F4D6}</button>
           </div>
         </header>
 
         <div class="jkt-status-banner" id="jktStatusBanner" role="status"></div>
 
         <div class="jkt-arena-stage">
-          <div class="jkt-table-felt ${mode === '1v1' ? 'is-1v1' : 'is-2v2'}">
+          <div class="jkt-table-felt ${O==="1v1"?"is-1v1":"is-2v2"}">
             <div class="jkt-center-emblem">
               <div class="jkt-emblem-ring">
-                <span>${mode === '1v1' ? '1v1' : '2v2'}</span>
-                <small>${esc(tier)}</small>
+                <span>${O==="1v1"?"1v1":"2v2"}</span>
+                <small>${esc(E)}</small>
               </div>
               <button type="button" class="jkt-fill-bots-btn" id="jktFillBotsBtn">+ Fill Empty with Bots</button>
             </div>
-            <div class="jkt-seats-grid ${mode === '1v1' ? 'cols-2' : 'cols-4'}" id="jktSeatsGrid"></div>
+            <div class="jkt-seats-grid ${O==="1v1"?"cols-2":"cols-4"}" id="jktSeatsGrid"></div>
           </div>
         </div>
 
         <div class="jkt-bottom-dock">
-          <button type="button" class="jkt-audio-btn ${tableSpeakerMuted ? 'off' : ''}" id="jktSpkBtn" aria-label="Toggle Speaker">${tableSpeakerMuted ? '🔇' : '🔊'}</button>
-          <button type="button" class="jkt-audio-btn ${tableMicLive ? 'live' : 'off'}" id="jktMicBtn" aria-label="Toggle Microphone">${tableMicLive ? '🎙️' : '🔇'}</button>
-          <button type="button" class="btn ok jkt-invite-btn" id="jktInviteBtn">👥 Invite</button>
+          <button type="button" class="jkt-audio-btn ${ot?"off":""}" id="jktSpkBtn" aria-label="Toggle Speaker">${ot?"\u{1F507}":"\u{1F50A}"}</button>
+          <button type="button" class="jkt-audio-btn ${ut?"live":"off"}" id="jktMicBtn" aria-label="Toggle Microphone">${ut?"\u{1F399}\uFE0F":"\u{1F507}"}</button>
+          <button type="button" class="btn ok jkt-invite-btn" id="jktInviteBtn">\u{1F465} Invite</button>
           <button type="button" class="btn ghost jkt-ready-btn" id="jktReadyBtn">Ready</button>
-          ${isHost ? `<button type="button" class="btn gold jkt-start-btn" id="jktStartBtn">Start</button>` : ''}
+          ${Mt?'<button type="button" class="btn gold jkt-start-btn" id="jktStartBtn">Start</button>':""}
         </div>
       </div>
-    `
-  });
-
-  const openInviteForSeat = (preferredSeatId) => {
-    const takenUids = lobby.seats.map(s => s.uid).filter(Boolean);
-    openJackarooInviteModal({
-      mode,
-      stake,
-      tierLabel: tier,
-      roomCode,
-      roomId,
-      alreadyInRoomUids: takenUids,
-      onShareWorld: () => {
-        syncRoomToCloud('waiting');
-        if (typeof shareRoomToWorldChat === 'function') {
-          shareRoomToWorldChat({
-            id: roomId,
-            code: roomCode,
-            mode: 'jackaroo',
-            entryCoins: stake
-          });
-        }
-      },
-      onInviteFriend: (friend) => {
-        const res = Rules.inviteFriendToSeat(lobby, friend, preferredSeatId);
-        if (!res.ok) {
-          if (typeof toast === 'function') {
-            toast(res.reason === 'room_full' ? 'All table seats are currently filled!' : `${friend.name} is already at this table.`);
-          }
-          return;
-        }
-        syncRoomToCloud('waiting');
-        renderTable();
-      }
-    });
-  };
-
-  const renderTable = () => {
-    const seatsEl = $('#jktSeatsGrid', view);
-    const statusEl = $('#jktStatusBanner', view);
-    const readyBtn = $('#jktReadyBtn', view);
-    const startBtn = $('#jktStartBtn', view);
-    const fillBtn = $('#jktFillBotsBtn', view);
-    if (!seatsEl) return;
-
-    const mySeatObj = lobby.seats.find(s => s.uid === myUid) || lobby.seats[0];
-    const strictGate = Rules.canStartLobbyMatch(lobby, { allowBotFillForEmpty: false });
-    const soloFillGate = Rules.canStartLobbyMatch(lobby, { allowBotFillForEmpty: true });
-
-    seatsEl.innerHTML = lobby.seats.map(s => {
-      const col = palette[s.seat] || { hex: '#f59e0b', badge: 'A', name: 'Seat' };
-      const teamLabel = mode === '1v1' ? (s.team === 0 ? 'Side A' : 'Side B') : (s.team === 0 ? 'Team A' : 'Team B');
-
-      if (s.kind === 'empty') {
-        return `
-          <div class="jkt-seat-card is-empty" style="--sc:${col.hex}" data-seat-id="${s.seat}">
-            <span class="jkt-team-tag">${teamLabel}</span>
-            <button type="button" class="jkt-empty-slot" data-jkt-invite-seat="${s.seat}" aria-label="Invite friend to seat ${s.seat}">
+    `}),U=m=>{const A=g.seats.map(M=>M.uid).filter(Boolean);openJackarooInviteModal({mode:O,stake:G,tierLabel:E,roomCode:d,roomId:H,alreadyInRoomUids:A,onShareWorld:()=>{ht("waiting"),typeof shareRoomToWorldChat=="function"&&shareRoomToWorldChat({id:H,code:d,mode:"jackaroo",entryCoins:G})},onInviteFriend:M=>{const W=h.inviteFriendToSeat(g,M,m);if(!W.ok){typeof toast=="function"&&toast(W.reason==="room_full"?"All table seats are currently filled!":`${M.name} is already at this table.`);return}ht("waiting"),Q()}})},Q=()=>{const m=$("#jktSeatsGrid",x),A=$("#jktStatusBanner",x),M=$("#jktReadyBtn",x),W=$("#jktStartBtn",x),z=$("#jktFillBotsBtn",x);if(!m)return;const zt=g.seats.find(l=>l.uid===V)||g.seats[0],st=h.canStartLobbyMatch(g,{allowBotFillForEmpty:!1}),Ot=h.canStartLobbyMatch(g,{allowBotFillForEmpty:!0});if(m.innerHTML=g.seats.map(l=>{const tt=Wt[l.seat]||{hex:"#f59e0b",badge:"A",name:"Seat"},it=O==="1v1"?l.team===0?"Side A":"Side B":l.team===0?"Team A":"Team B";if(l.kind==="empty")return`
+          <div class="jkt-seat-card is-empty" style="--sc:${tt.hex}" data-seat-id="${l.seat}">
+            <span class="jkt-team-tag">${it}</span>
+            <button type="button" class="jkt-empty-slot" data-jkt-invite-seat="${l.seat}" aria-label="Invite friend to seat ${l.seat}">
               <span class="jkt-plus">+</span>
               <b>Empty</b>
               <small>Tap to Invite</small>
             </button>
           </div>
-        `;
-      }
-
-      const isMe = s.uid === myUid;
-      const roleChip = s.kind === 'host'
-        ? '<span class="jkt-role host">HOST</span>'
-        : s.kind === 'bot'
-          ? '<span class="jkt-role bot">BOT</span>'
-          : s.kind === 'invited'
-            ? '<span class="jkt-role inv">INVITED</span>'
-            : '<span class="jkt-role fr">FRIEND</span>';
-
-      const statusBadge = s.kind === 'invited'
-        ? '<span class="jkt-ready-pill waiting">Waiting…</span>'
-        : s.ready
-          ? '<span class="jkt-ready-pill ok">Ready ✓</span>'
-          : '<span class="jkt-ready-pill pending">Not Ready</span>';
-
-      return `
-        <div class="jkt-seat-card is-${s.kind} ${s.ready ? 'is-ready' : ''}" style="--sc:${col.hex}" data-seat-id="${s.seat}">
-          <span class="jkt-team-tag">${teamLabel}</span>
-          ${isHost && s.kind !== 'host' ? `<button type="button" class="jkt-kick-x" data-jkt-clear="${s.seat}" aria-label="Remove from seat" title="Clear Seat">✕</button>` : ''}
-          <div class="jkt-av-ring">${jkAvatarHtml(s.avatar || '🎮')}</div>
-          <div class="jkt-seat-name">${esc(isMe ? 'You' : s.name)}</div>
+        `;const xe=l.uid===V,bt=l.kind==="host"?'<span class="jkt-role host">HOST</span>':l.kind==="bot"?'<span class="jkt-role bot">BOT</span>':l.kind==="invited"?'<span class="jkt-role inv">INVITED</span>':'<span class="jkt-role fr">FRIEND</span>',pe=l.kind==="invited"?'<span class="jkt-ready-pill waiting">Waiting\u2026</span>':l.ready?'<span class="jkt-ready-pill ok">Ready \u2713</span>':'<span class="jkt-ready-pill pending">Not Ready</span>';return`
+        <div class="jkt-seat-card is-${l.kind} ${l.ready?"is-ready":""}" style="--sc:${tt.hex}" data-seat-id="${l.seat}">
+          <span class="jkt-team-tag">${it}</span>
+          ${Mt&&l.kind!=="host"?`<button type="button" class="jkt-kick-x" data-jkt-clear="${l.seat}" aria-label="Remove from seat" title="Clear Seat">\u2715</button>`:""}
+          <div class="jkt-av-ring">${jkAvatarHtml(l.avatar||"\u{1F3AE}")}</div>
+          <div class="jkt-seat-name">${esc(xe?"You":l.name)}</div>
           <div class="jkt-seat-chips">
-            ${roleChip}
-            ${statusBadge}
+            ${bt}
+            ${pe}
           </div>
         </div>
-      `;
-    }).join('');
-
-    if (statusEl) {
-      if (strictGate.reason === 'pending_invites') {
-        statusEl.className = 'jkt-status-banner warn';
-        statusEl.innerHTML = `⏳ Waiting for <b>${esc(strictGate.pendingInvites.join(', '))}</b> to join &amp; tap Ready (invited slots will never be replaced by bots).`;
-      } else if (strictGate.reason === 'not_ready') {
-        statusEl.className = 'jkt-status-banner warn';
-        statusEl.innerHTML = `✋ Waiting for <b>${esc(strictGate.unreadyNames.join(', '))}</b> to tap <b>Ready</b> before starting.`;
-      } else if (strictGate.reason === 'empty_seats') {
-        statusEl.className = 'jkt-status-banner info';
-        statusEl.innerHTML = `👥 <b>${strictGate.emptyCount}</b> empty ${strictGate.emptyCount === 1 ? 'seat' : 'seats'} open — Invite friends or tap <b>+ Fill Empty with Bots</b>.`;
-      } else {
-        statusEl.className = 'jkt-status-banner ok';
-        statusEl.innerHTML = `✅ All seated players are <b>Ready</b> — Host can tap <b>Start</b>!`;
-      }
-    }
-
-    if (readyBtn && mySeatObj) {
-      readyBtn.textContent = mySeatObj.ready ? 'Ready ✓' : 'Ready';
-      readyBtn.classList.toggle('ok', Boolean(mySeatObj.ready));
-      readyBtn.classList.toggle('ghost', !mySeatObj.ready);
-    }
-
-    if (fillBtn) {
-      const hasEmpty = lobby.seats.some(s => s.kind === 'empty');
-      fillBtn.hidden = !isHost || !hasEmpty;
-    }
-
-    if (startBtn) {
-      const blockedByHuman = !soloFillGate.ok;
-      startBtn.disabled = false; // Keep clickable to show exact actionable toast if blocked
-      startBtn.classList.toggle('is-locked', blockedByHuman);
-      startBtn.textContent = strictGate.ok
-        ? 'Start Match'
-        : (soloFillGate.ok ? 'Start' : 'Waiting…');
-    }
-
-    // Bind seat buttons
-    seatsEl.querySelectorAll('[data-jkt-invite-seat]').forEach(btn => {
-      btn.onclick = () => {
-        if (typeof playSfx === 'function') playSfx('tap');
-        openInviteForSeat(Number(btn.dataset.jktInviteSeat));
-      };
-    });
-    seatsEl.querySelectorAll('[data-jkt-clear]').forEach(btn => {
-      btn.onclick = (ev) => {
-        ev.stopPropagation();
-        const sid = Number(btn.dataset.jktClear);
-        Rules.removeSeatOccupant(lobby, sid);
-        if (typeof playSfx === 'function') playSfx('tap');
-        syncRoomToCloud('waiting');
-        renderTable();
-      };
-    });
-  };
-  renderTable();
-
-  // Live Firestore room updates (when a real friend joins or taps Ready on another device!)
-  activeJackarooTableSync = (roomsList) => {
-    const live = (Array.isArray(roomsList) ? roomsList : []).find(r => r && r.id === roomId);
-    if (!live) return;
-    if (Array.isArray(live.jkSeats) && live.jkSeats.length === lobby.seats.length) {
-      live.jkSeats.forEach((remoteSeat, idx) => {
-        if (!remoteSeat) return;
-        // Preserve my own local Ready state if I am that seat
-        if (remoteSeat.uid === myUid) return;
-        lobby.seats[idx] = { ...lobby.seats[idx], ...remoteSeat };
-      });
-    }
-    if (live.players && typeof live.players === 'object') {
-      Object.values(live.players).forEach(p => {
-        if (!p || !p.uid || p.uid === myUid) return;
-        const seated = lobby.seats.find(s => s.uid === p.uid);
-        if (!seated) {
-          Rules.seatFriendJoined(lobby, { uid: p.uid, name: p.name, avatar: p.avatar, ready: Boolean(p.ready) });
-        } else if (seated.kind === 'invited') {
-          Rules.seatFriendJoined(lobby, { uid: p.uid, name: p.name, avatar: p.avatar, ready: Boolean(p.ready) });
-        } else if (seated.kind === 'joined') {
-          seated.ready = Boolean(p.ready);
-        }
-      });
-    }
-    if (live.status === 'playing' && !isHost) {
-      const roster = Rules.resolveMatchRoster(lobby);
-      activeJackarooTableSync = null;
-      launchJackaroo(stake, null, mode, stake > 0 ? 'pro' : 'standard', roomCode, {
-        seatRoster: roster,
-        tierLabel: tier,
-        roomId
-      });
-      return;
-    }
-    renderTable();
-  };
-
-  const prevClose = view.close;
-  view.close = () => {
-    activeJackarooTableSync = null;
-    prevClose();
-  };
-
-  $('#jktBackBtn', view).onclick = () => {
-    activeJackarooTableSync = null;
-    if (typeof playSfx === 'function') playSfx('tap');
-    openJackarooLobby({ rival: o.rival });
-  };
-  $('#jktRulesBtn', view).onclick = () => {
-    if (typeof playSfx === 'function') playSfx('tap');
-    openJackarooRulesModal(0);
-  };
-  $('#jktCopyCodeBtn', view).onclick = () => {
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(roomCode).catch(() => {});
-    }
-    if (typeof playSfx === 'function') playSfx('tap');
-    if (typeof toast === 'function') toast(`Copied Room Code ${roomCode}`);
-  };
-  $('#jktSpkBtn', view).onclick = () => {
-    tableSpeakerMuted = !tableSpeakerMuted;
-    if (typeof SFX !== 'undefined' && typeof SFX.setMuted === 'function') SFX.setMuted(tableSpeakerMuted);
-    const b = $('#jktSpkBtn', view);
-    if (b) { b.classList.toggle('off', tableSpeakerMuted); b.textContent = tableSpeakerMuted ? '🔇' : '🔊'; }
-  };
-  $('#jktMicBtn', view).onclick = () => {
-    tableMicLive = !tableMicLive;
-    const b = $('#jktMicBtn', view);
-    if (b) { b.classList.toggle('live', tableMicLive); b.classList.toggle('off', !tableMicLive); b.textContent = tableMicLive ? '🎙️' : '🔇'; }
-    if (typeof toast === 'function') toast(tableMicLive ? 'Lobby Mic Live' : 'Lobby Mic Muted');
-  };
-  $('#jktInviteBtn', view).onclick = () => {
-    if (typeof playSfx === 'function') playSfx('tap');
-    openInviteForSeat(null);
-  };
-  $('#jktFillBotsBtn', view).onclick = () => {
-    const filled = Rules.fillEmptySeatsWithBots(lobby);
-    if (typeof playSfx === 'function') playSfx('tap');
-    if (filled > 0) {
-      syncRoomToCloud('waiting');
-      renderTable();
-      if (typeof toast === 'function') toast(`Filled ${filled} empty ${filled === 1 ? 'seat' : 'seats'} with Bots (invited friends untouched)`);
-    }
-  };
-  $('#jktReadyBtn', view).onclick = () => {
-    const mySeatObj = lobby.seats.find(s => s.uid === myUid);
-    if (!mySeatObj) return;
-    Rules.toggleSeatReady(lobby, mySeatObj.seat);
-    if (typeof playSfx === 'function') playSfx('tap');
-    syncRoomToCloud('waiting');
-    renderTable();
-  };
-
-  const startBtn = $('#jktStartBtn', view);
-  if (startBtn) {
-    startBtn.onclick = () => {
-      const gate = Rules.canStartLobbyMatch(lobby, { allowBotFillForEmpty: true });
-      if (!gate.ok) {
-        if (gate.reason === 'pending_invites') {
-          if (typeof toast === 'function') toast(`Waiting for ${gate.pendingInvites.join(', ')} to join! Cancel invite (✕) if you want an empty seat.`);
-        } else if (gate.reason === 'not_ready') {
-          if (typeof toast === 'function') toast(`All joined players must tap Ready first (${gate.unreadyNames.join(', ')})`);
-        }
-        if (typeof playSfx === 'function') playSfx('duelWrong');
-        return;
-      }
-      if (stake > 0) {
-        if (typeof me !== 'undefined' && me.coins < stake) {
-          if (typeof toast === 'function') toast(`Need ${stake} coins to start this table`);
-          return;
-        }
-        if (typeof addReward === 'function') {
-          addReward(-stake, 0, null, true, { silentSfx: true, skipLevelUp: true });
-        }
-        if (typeof playSfx === 'function') playSfx('stakeLock');
-      } else if (typeof playSfx === 'function') {
-        playSfx('turnStart');
-      }
-      // Strictly preserves all joined real friends & fills ONLY un-invited empty seats
-      const finalRoster = Rules.resolveMatchRoster(lobby);
-      syncRoomToCloud('playing');
-      activeJackarooTableSync = null;
-      launchJackaroo(stake, o.rival || null, mode, stake > 0 ? 'pro' : 'standard', roomCode, {
-        seatRoster: finalRoster,
-        tierLabel: tier,
-        roomId
-      });
-    };
-  }
-
-  return view;
-}
-window.openJackarooTableLobby = openJackarooTableLobby;
-
-function launchJackaroo(stake, rival, modeRaw, botTierRaw, roomCodeRaw, launchOpts) {
-  const Rules = window.JackarooRules;
-  if (!Rules) {
-    if (typeof toast === 'function') toast('Jackaroo rules module failed to load.');
-    return;
-  }
-
-  const lOpts = launchOpts || {};
-  const mode = modeRaw === '1v1' ? '1v1' : '2v2';
-  const botTier = botTierRaw || (Number(stake || 0) > 0 ? 'pro' : 'standard');
-  const roomCode = String(roomCodeRaw || ('JK' + Math.random().toString(36).slice(2, 6))).trim().toUpperCase();
-  const cfg = Rules.getBoardConfig(mode);
-  const TRACK_LEN = cfg.trackLen;
-  const HOME_LEN = cfg.homeLen;
-  const palette = JK_SEAT_PALETTES[mode];
-  const pay = calcArenaStakePayout(stake);
-
-  const shuffle = (arr) => {
-    const a = arr.slice();
-    for (let i = a.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [a[i], a[j]] = [a[j], a[i]];
-    }
-    return a;
-  };
-
-  let deckSeq = 0;
-  const makeDeck = () => {
-    const raw = typeof Rules.buildDeckForMode === 'function'
-      ? Rules.buildDeckForMode(mode)
-      : [];
-    const d = raw.map(c => ({ ...c, id: `jk_${c.rank}_${c.suit}_${deckSeq++}` }));
-    return shuffle(d);
-  };
-
-  let deck = makeDeck();
-  let discard = [];
-
-  const drawCards = (count) => {
-    const out = [];
-    for (let i = 0; i < count; i++) {
-      if (!deck.length) {
-        deck = discard.length ? shuffle(discard) : makeDeck();
-        discard = [];
-      }
-      if (deck.length) out.push(deck.pop());
-    }
-    return out;
-  };
-
-  const myUid = (typeof uid !== 'undefined' && uid) ? String(uid) : 'local_me';
-  const myProfile = {
-    uid: myUid,
-    name: (typeof me !== 'undefined' && me?.name) || 'You',
-    avatar: (typeof me !== 'undefined' && me?.avatar) || '🦊'
-  };
-  const oppName = rival?.name || (mode === '1v1' ? (botTier === 'pro' ? 'Rivara Pro' : 'Rivara') : 'Linda');
-  const defaultBotPool = mode === '1v1'
-    ? [{ uid: 'jk_bot_2', name: oppName, avatar: '🌟', gender: '♀' }]
-    : [
-        { uid: 'jk_bot_1', name: 'Linda', avatar: '👩', gender: '♀' },
-        { uid: 'jk_bot_2', name: 'Alison', avatar: '🧑‍🎓', gender: '♀' },
-        { uid: 'jk_bot_3', name: 'Mery', avatar: '👑', gender: '♀' }
-      ];
-
-  const jkRoster = window.PvpSyncRules
-    ? window.PvpSyncRules.resolveMultiSeatRoster(lOpts, cfg.activeSeats, myUid, myProfile, defaultBotPool)
-    : null;
-  const isLiveOnline = Boolean(jkRoster && jkRoster.isLiveOnline);
-  const roomId = String(lOpts.roomId || (jkRoster && jkRoster.roomId) || '').trim();
-  const isSpectating = Boolean(lOpts.spectate);
-  const spectateHost = lOpts.spectateHost || rival || null;
-  if (!isSpectating && typeof setMyLiveActivity === 'function') {
-    setMyLiveActivity({ type: 'playing', gameId: 'jackaroo', gameName: 'Jackaroo Royal', roomCode, mode });
-  }
-
-  const players = (jkRoster && jkRoster.seats.length ? jkRoster.seats : cfg.activeSeats.map((seat, idx) => ({
-    seat,
-    uid: seat === 0 ? myUid : `jk_bot_${seat}`,
-    name: seat === 0 ? myProfile.name : (defaultBotPool[(idx - 1) % defaultBotPool.length]?.name || `Bot ${seat}`),
-    avatar: seat === 0 ? myProfile.avatar : (defaultBotPool[(idx - 1) % defaultBotPool.length]?.avatar || '🌟'),
-    gender: seat === 0 ? '♂' : '♀',
-    kind: seat === 0 ? 'host' : 'bot',
-    isBot: seat !== 0,
-    isRealHuman: seat === 0
-  }))).map((rs) => {
-    const seat = rs.seat;
-    const useSpectateHost = isSpectating && seat === 0 && spectateHost;
-    return {
-      seat,
-      team: mode === '1v1' ? (seat === 0 ? 0 : 1) : (seat % 2),
-      uid: useSpectateHost ? (spectateHost.uid || 'host_0') : rs.uid,
-      name: useSpectateHost ? (spectateHost.name || 'Player') : rs.name,
-      avatar: useSpectateHost ? (spectateHost.avatar || 'av_b1') : rs.avatar,
-      gender: rs.gender || '♂',
-      kind: isSpectating ? 'bot' : rs.kind,
-      isBot: isSpectating ? true : Boolean(rs.isBot),
-      isRealHuman: isSpectating ? false : Boolean(rs.isRealHuman),
-      isInvitedFriend: Boolean(rs.isRealHuman && rs.uid !== myUid),
-      startPos: cfg.startPositions[seat],
-      hand: drawCards(4),
-      color: palette[seat],
-      micOn: Boolean(rs.isRealHuman && rs.uid !== myUid) || (Boolean(rs.isBot) && Math.random() < 0.35)
-    };
-  });
-
-  const myIdx = Math.max(0, players.findIndex(p => p.uid === myUid));
-  const mySeat = players[myIdx] ? players[myIdx].seat : 0;
-  const myTeam = players[myIdx] ? players[myIdx].team : 0;
-  const isLocalTurnNow = () => {
-    if (isSpectating || over) return false;
-    const curP = players[turnIdx];
-    if (!curP) return false;
-    if (jkRoster) return jkRoster.canLocalActForSeat(curP);
-    return !curP.isBot && turnIdx === myIdx;
-  };
-  const shouldRunBotFor = (p) => {
-    if (!p || over) return false;
-    if (isSpectating) return true;
-    if (jkRoster) return jkRoster.shouldRunBotForSeat(p);
-    return Boolean(p.isBot);
-  };
-  let liveSync = null;
-
-  // Guarantee opening hand has a valid exit-base card (A, 2, or K in 1v1; A or 2 in 2v2)
-  if (players[0] && !players[0].hand.some(c => Rules.getCardRole(c, mode).canExitBase)) {
-    const exitIdx = deck.findIndex(c => Rules.getCardRole(c, mode).canExitBase);
-    if (exitIdx >= 0) {
-      const swapped = deck.splice(exitIdx, 1)[0];
-      deck.push(players[0].hand[0]);
-      players[0].hand[0] = swapped;
-    }
-  }
-
-  const marbles = [];
-  players.forEach(p => {
-    for (let i = 0; i < 4; i++) {
-      marbles.push({
-        id: `jm_${p.seat}_${i}`,
-        owner: p.seat,
-        idx: i,
-        zone: 'base',
-        pos: -1,
-        homeIdx: -1,
-        stepsFromStart: 0
-      });
-    }
-  });
-
-  // Match state
-  let turnIdx = 0;
-  let over = false;
-  let isAnimating = false;
-  let activeRaf = 0;
-  let selectedCardId = null;
-  let actionSubMode = null;
-  let chosenSteps = null;
-  let chosenSweep = false;
-  let chosenAnyMarble = false;
-  let jackMyMarbleId = null;
-  let splitStepA = 3;
-  let splitMarbleA = null;
-  let lastActionText = 'Tap a glowing card to play';
-  let burstCoord = null;
-  let comboBanner = null;
-  let comboTimer = 0;
-  let botTimer = 0;
-  let turnTickTimer = 0;
-  let turnAutoTimer = 0;
-  let turnDeadline = 0;
-  let playerAfk = false;
-  const TURN_SEC = (Rules.TURN_CONFIG && Rules.TURN_CONFIG.TURN_SECONDS) || 15;
-  const TURN_MS = TURN_SEC * 1000;
-  const RING_CIRC = 176; // 2 * PI * 28
-  let rematchTimer = 0;
-  let showVsIntro = true;
-  let vsTimer = 0;
-  let invitedGuests = [];
-  let justDroppedCard = false;
-  let pendingHiddenDiscard = null;
-  let hiddenPickTimer = 0;
-
-  // Mic & Voice Options state
-  const micState = {
-    live: false,
-    mode: 'open', // 'open' | 'ptt'
-    channel: 'all', // 'all' | 'team'
-    noiseGate: true,
-    speakerMuted: typeof SFX !== 'undefined' && typeof SFX.isMuted === 'function' ? SFX.isMuted() : false,
-    stream: null,
-    pttHolding: false
-  };
-  let chatChannel = 'all'; // 'all' | 'team'
-  let openPopover = null; // null | 'mic' | 'emoji'
-
-  const getStateObj = () => ({ mode, cfg, players, marbles });
-  const findPlayer = seat => players.find(p => p.seat === seat);
-
-  // =========================================================================
-  // BOARD GEOMETRY — Authentic 52-Spot WePlay 1v1 Oval & 52-Spot 2v2 Cross
-  // =========================================================================
-  function build1v1TrackCoords() {
-    // 52 spots clockwise matching WePlay 2-Player Reference (viewBox 380x460, center 190,230):
-    // 0: Orange Start (bottom-left of 5-dot bottom bar)
-    // 1..4: Left lower vertical leg going UP
-    // 5: Bottom-left neck white-ring target (from swirl 43)
-    // 6..16: 11-dot smooth left curved belly around center cards
-    // 17: Top-left neck golden swirl (teleports RIGHT -> 31)
-    // 18..21: Left upper vertical leg going UP
-    // 22..26: Top 5-dot horizontal bar (24 = Green Home Entry, 26 = Green Start)
-    // 27..30: Right upper vertical leg going DOWN
-    // 31: Top-right neck white-ring target (from swirl 17)
-    // 32..42: 11-dot smooth right curved belly around center cards
-    // 43: Bottom-right neck golden swirl (teleports LEFT -> 5)
-    // 44..47: Right lower vertical leg going DOWN
-    // 48..51: Bottom horizontal bar going LEFT (50 = Orange Home Entry)
-    const pts = [];
-    // 0: Orange Start
-    pts.push({ x: 148, y: 418 });
-    // 1..4: Left lower leg going UP
-    pts.push({ x: 148, y: 398 });
-    pts.push({ x: 148, y: 378 });
-    pts.push({ x: 148, y: 358 });
-    pts.push({ x: 148, y: 338 });
-    // 5: Bottom-left neck teleport landing ring
-    pts.push({ x: 152, y: 318 });
-    // 6..16: 11-dot left curved belly (120° -> 240° step 12°)
-    for (let i = 0; i < 11; i++) {
-      const deg = 120 + i * 12;
-      const rad = (deg * Math.PI) / 180;
-      pts.push({
-        x: Number((190 + 110 * Math.cos(rad)).toFixed(1)),
-        y: Number((230 + 88 * Math.sin(rad)).toFixed(1))
-      });
-    }
-    // 17: Top-left neck golden swirl (teleports -> 31)
-    pts.push({ x: 152, y: 142 });
-    // 18..21: Left upper leg going UP
-    pts.push({ x: 148, y: 122 });
-    pts.push({ x: 148, y: 102 });
-    pts.push({ x: 148, y: 82 });
-    pts.push({ x: 148, y: 62 });
-    // 22..26: Top 5-dot horizontal bar (24 = Green Home Entry, 26 = Green Start)
-    pts.push({ x: 148, y: 42 }); // 22
-    pts.push({ x: 169, y: 42 }); // 23
-    pts.push({ x: 190, y: 42 }); // 24 (Green Home Entry)
-    pts.push({ x: 211, y: 42 }); // 25
-    pts.push({ x: 232, y: 42 }); // 26 (Green Start)
-    // 27..30: Right upper leg going DOWN
-    pts.push({ x: 232, y: 62 });
-    pts.push({ x: 232, y: 82 });
-    pts.push({ x: 232, y: 102 });
-    pts.push({ x: 232, y: 122 });
-    // 31: Top-right neck teleport landing ring (from 17)
-    pts.push({ x: 228, y: 142 });
-    // 32..42: 11-dot right curved belly (-60° -> +60° step 12°)
-    for (let i = 0; i < 11; i++) {
-      const deg = -60 + i * 12;
-      const rad = (deg * Math.PI) / 180;
-      pts.push({
-        x: Number((190 + 110 * Math.cos(rad)).toFixed(1)),
-        y: Number((230 + 88 * Math.sin(rad)).toFixed(1))
-      });
-    }
-    // 43: Bottom-right neck golden swirl (teleports -> 5)
-    pts.push({ x: 228, y: 318 });
-    // 44..47: Right lower leg going DOWN
-    pts.push({ x: 232, y: 338 });
-    pts.push({ x: 232, y: 358 });
-    pts.push({ x: 232, y: 378 });
-    pts.push({ x: 232, y: 398 });
-    // 48..51: Bottom bar going LEFT (50 = Orange Home Entry)
-    pts.push({ x: 232, y: 418 }); // 48
-    pts.push({ x: 211, y: 418 }); // 49
-    pts.push({ x: 190, y: 418 }); // 50 (Orange Home Entry)
-    pts.push({ x: 169, y: 418 }); // 51
-    return pts;
-  }
-
-  function buildSymmetric2v2Coords() {
-    // Authentic WePlay 4-Player (2v2) 72-spot cruciform cross (18 spots/quadrant, NO teleports!)
-    // Starts: 0 (Red Bottom-Left), 18 (Green Left-Top), 36 (Amber Top-Right), 54 (Blue Right-Bottom)
-    // Home entries (70 steps): 70 (Bottom-Mid), 16 (Left-Mid), 34 (Top-Mid), 52 (Right-Mid)
-    const q18 = [
-      { x: 172, y: 362 },   // 0: Seat 0 Start (Red bottom-left of 5-dot bar)
-      { x: 172, y: 346.5 }, // 1: Left side of Red Home
-      { x: 172, y: 331 },   // 2
-      { x: 172, y: 315.5 }, // 3
-      { x: 172, y: 300 },   // 4: Inner arm bend
-      { x: 160, y: 288 },   // 5: 45-deg diagonal along central floral diamond
-      { x: 148, y: 276 },   // 6
-      { x: 136, y: 264 },   // 7
-      { x: 124, y: 252 },   // 8
-      { x: 112, y: 240 },   // 9
-      { x: 100, y: 228 },   // 10: Inner arm bend (Left arm bottom side)
-      { x: 84.5, y: 228 },  // 11
-      { x: 69, y: 228 },    // 12
-      { x: 53.5, y: 228 },  // 13
-      { x: 38, y: 228 },    // 14: Left arm outer bottom-left corner
-      { x: 38, y: 214 },    // 15
-      { x: 38, y: 200 },    // 16: Left-Arm Center (Seat 1 Green Home Entry)
-      { x: 38, y: 186 }     // 17 (Next point 18 = (38, 172) = Seat 1 Green Start!)
-    ];
-    const all = [];
-    for (let q = 0; q < 4; q++) {
-      for (const p of q18) {
-        let dx = p.x - 200;
-        let dy = p.y - 200;
-        for (let r = 0; r < q; r++) {
-          const ndx = -dy;
-          const ndy = dx;
-          dx = ndx;
-          dy = ndy;
-        }
-        all.push({ x: Number((200 + dx).toFixed(1)), y: Number((200 + dy).toFixed(1)) });
-      }
-    }
-    return all;
-  }
-
-  const trackPts = mode === '1v1' ? build1v1TrackCoords() : buildSymmetric2v2Coords();
-
-  const trackXY = (pos) => trackPts[((pos % TRACK_LEN) + TRACK_LEN) % TRACK_LEN];
-
-  const homeXY = (seat, hIdx) => {
-    if (mode === '1v1') {
-      // Centered vertical home columns aligned directly with home-entry spots 50 & 24 (x=190)
-      if (seat === 0) return { x: 190, y: 396 - hIdx * 20 };
-      return { x: 190, y: 64 + hIdx * 20 };
-    }
-    // 2v2: 4 home lanes aligned row-for-row with arm-side holes (15.5px spacing)
-    if (seat === 0) return { x: 200, y: 346.5 - hIdx * 15.5 };
-    if (seat === 1) return { x: 53.5 + hIdx * 15.5, y: 200 };
-    if (seat === 2) return { x: 200, y: 53.5 + hIdx * 15.5 };
-    return { x: 346.5 - hIdx * 15.5, y: 200 };
-  };
-
-  const baseCenters = mode === '1v1'
-    ? {
-        0: { x: 84, y: 366 },
-        2: { x: 296, y: 94 }
-      }
-    : {
-        0: { x: 106, y: 294 },
-        1: { x: 106, y: 106 },
-        2: { x: 294, y: 106 },
-        3: { x: 294, y: 294 }
-      };
-
-  const baseXY = (seat, idx) => {
-    const c = baseCenters[seat];
-    const step = mode === '1v1' ? 14 : 12.2;
-    // 4-petal clover diamond arrangement matching WePlay reference
-    const offs = [[0, -step], [step, 0], [0, step], [-step, 0]][idx];
-    return { x: c.x + offs[0], y: c.y + offs[1] };
-  };
-
-  const nodeXY = (ownerSeat, node) => {
-    if (!node) return { x: 190, y: 230 };
-    if (node.zone === 'home') return homeXY(ownerSeat, node.homeIdx);
-    return trackXY(node.pos);
-  };
-
-  const marbleXY = (mb) => {
-    if (mb.zone === 'base') return baseXY(mb.owner, mb.idx);
-    if (mb.zone === 'home') return homeXY(mb.owner, mb.homeIdx);
-    return trackXY(mb.pos);
-  };
-
-  // =========================================================================
-  // 60FPS STEP-BY-STEP MARBLE HOP & SWAP ANIMATOR
-  // =========================================================================
-  const cancelActiveAnim = () => {
-    if (activeRaf) {
-      cancelAnimationFrame(activeRaf);
-      activeRaf = 0;
-    }
-    isAnimating = false;
-  };
-
-  const spawnBoardRipple = (x, y, color, maxR, durMs) => {
-    const svg = $('#jkSvg', m);
-    const fxLayer = svg ? svg.querySelector('#jkAnimFxLayer') : null;
-    if (!fxLayer) return;
-    const ns = 'http://www.w3.org/2000/svg';
-    const c = document.createElementNS(ns, 'circle');
-    c.setAttribute('cx', x.toFixed(1));
-    c.setAttribute('cy', y.toFixed(1));
-    c.setAttribute('r', '5');
-    c.setAttribute('fill', 'none');
-    c.setAttribute('stroke', color || '#fef08a');
-    c.setAttribute('stroke-width', '2.4');
-    c.setAttribute('opacity', '0.92');
-    fxLayer.appendChild(c);
-    const t0 = performance.now();
-    const d = durMs || 380;
-    const rEnd = maxR || 16;
-    const tick = (now) => {
-      const p = Math.min(1, (now - t0) / d);
-      const r = 5 + (rEnd - 5) * (1 - Math.pow(1 - p, 2));
-      c.setAttribute('r', r.toFixed(1));
-      c.setAttribute('opacity', (0.9 * (1 - p)).toFixed(2));
-      c.setAttribute('stroke-width', (2.4 * (1 - p * 0.55)).toFixed(2));
-      if (p < 1 && c.parentNode) {
-        requestAnimationFrame(tick);
-      } else if (c.parentNode) {
-        c.parentNode.removeChild(c);
-      }
-    };
-    requestAnimationFrame(tick);
-  };
-
-  const animateMarbleWaypoints = (mbId, waypoints, onDone) => {
-    const svg = $('#jkSvg', m);
-    const gEl = svg ? svg.querySelector(`[data-jkm="${mbId}"]`) : null;
-    if (!gEl || !waypoints || waypoints.length < 2) {
-      if (typeof onDone === 'function') onDone();
-      return;
-    }
-    cancelActiveAnim();
-    isAnimating = true;
-    // Raise moving marble to top of SVG stacking order so it hops cleanly over other stones
-    if (gEl.parentNode) gEl.parentNode.appendChild(gEl);
-
-    const mbObj = marbles.find(x => x.id === mbId);
-    const hopColor = mbObj && palette[mbObj.owner] ? palette[mbObj.owner].hi : '#fef08a';
-    const shEl = gEl.querySelector('[data-jksh]');
-    const segCount = waypoints.length - 1;
-    let segIdx = 0;
-    let segStart = performance.now();
-
-    const stepFrame = (now) => {
-      if (over) { cancelActiveAnim(); return; }
-      const fromPt = waypoints[segIdx];
-      const toPt = waypoints[segIdx + 1];
-      const isJump = Boolean(toPt.isTeleport || toPt.isExit);
-      // Enjoyable, unhurried step-by-step pacing so every hop is satisfying to watch
-      const dur = toPt.isTeleport
-        ? 480
-        : toPt.isExit
-          ? 420
-          : (segCount <= 4 ? 235 : segCount <= 8 ? 195 : 165);
-      const rawT = Math.min(1, (now - segStart) / dur);
-      // Smooth ease-in-out per hop with expressive parabolic arc
-      const ease = rawT < 0.5 ? 2 * rawT * rawT : 1 - Math.pow(-2 * rawT + 2, 2) / 2;
-      const x = fromPt.x + (toPt.x - fromPt.x) * ease;
-      const arcSin = Math.sin(rawT * Math.PI);
-      const arcLift = arcSin * (toPt.isTeleport ? 30 : toPt.isExit ? 26 : 14.5);
-      const y = fromPt.y + (toPt.y - fromPt.y) * ease - arcLift;
-      const sc = 1 + arcSin * (isJump ? 0.34 : 0.22);
-      gEl.setAttribute('transform', `translate(${x.toFixed(1)},${y.toFixed(1)}) scale(${sc.toFixed(3)})`);
-      if (shEl) {
-        shEl.setAttribute('cy', (2 + arcLift * 0.65).toFixed(1));
-        shEl.setAttribute('opacity', (0.36 - arcSin * 0.16).toFixed(2));
-      }
-
-      if (rawT < 1) {
-        activeRaf = requestAnimationFrame(stepFrame);
-        return;
-      }
-
-      // Snap cleanly on arrival at each hole + crisp landing ripple & wood-click sound
-      gEl.setAttribute('transform', `translate(${toPt.x.toFixed(1)},${toPt.y.toFixed(1)})`);
-      if (shEl) {
-        shEl.setAttribute('cy', '2');
-        shEl.setAttribute('opacity', '0.35');
-      }
-      spawnBoardRipple(toPt.x, toPt.y, toPt.isTeleport ? '#f59e0b' : hopColor, isJump ? 22 : 14, isJump ? 420 : 300);
-      if (typeof playSfx === 'function') {
-        playSfx('tap');
-      }
-      segIdx++;
-      if (segIdx < segCount) {
-        segStart = now;
-        activeRaf = requestAnimationFrame(stepFrame);
-      } else {
-        activeRaf = 0;
-        isAnimating = false;
-        if (typeof onDone === 'function') onDone();
-      }
-    };
-
-    activeRaf = requestAnimationFrame(stepFrame);
-  };
-
-  const animateDualSwap = (mbAId, ptA, mbBId, ptB, onDone) => {
-    const svg = $('#jkSvg', m);
-    const elA = svg ? svg.querySelector(`[data-jkm="${mbAId}"]`) : null;
-    const elB = svg ? svg.querySelector(`[data-jkm="${mbBId}"]`) : null;
-    if (!elA || !elB) {
-      if (typeof onDone === 'function') onDone();
-      return;
-    }
-    cancelActiveAnim();
-    isAnimating = true;
-    if (elA.parentNode) {
-      elA.parentNode.appendChild(elA);
-      elB.parentNode.appendChild(elB);
-    }
-
-    const mbA = marbles.find(x => x.id === mbAId);
-    const mbB = marbles.find(x => x.id === mbBId);
-    const colA = mbA && palette[mbA.owner] ? palette[mbA.owner].hi : '#fef08a';
-    const colB = mbB && palette[mbB.owner] ? palette[mbB.owner].hi : '#60a5fa';
-
-    const dur = 760;
-    const start = performance.now();
-    const dx = ptB.x - ptA.x;
-    const dy = ptB.y - ptA.y;
-    const dist = Math.hypot(dx, dy) || 1;
-    const nx = -dy / dist;
-    const ny = dx / dist;
-    const bow = Math.min(46, Math.max(24, dist * 0.28));
-
-    // Draw glowing golden orbital swap arcs in the animation FX layer
-    const fxLayer = svg ? svg.querySelector('#jkAnimFxLayer') : null;
-    const ns = 'http://www.w3.org/2000/svg';
-    let trailGroup = null;
-    if (fxLayer) {
-      trailGroup = document.createElementNS(ns, 'g');
-      const midAx = (ptA.x + ptB.x) / 2 + nx * bow * 1.35;
-      const midAy = (ptA.y + ptB.y) / 2 + ny * bow * 1.35 - 12;
-      const midBx = (ptA.x + ptB.x) / 2 - nx * bow * 1.35;
-      const midBy = (ptA.y + ptB.y) / 2 - ny * bow * 1.35 - 12;
-
-      const makeArc = (dStr, strokeCol) => {
-        const p = document.createElementNS(ns, 'path');
-        p.setAttribute('d', dStr);
-        p.setAttribute('fill', 'none');
-        p.setAttribute('stroke', strokeCol);
-        p.setAttribute('stroke-width', '3.2');
-        p.setAttribute('stroke-linecap', 'round');
-        p.setAttribute('stroke-dasharray', '6 5');
-        p.setAttribute('opacity', '0.85');
-        return p;
-      };
-      trailGroup.appendChild(makeArc(`M${ptA.x.toFixed(1)} ${ptA.y.toFixed(1)} Q${midAx.toFixed(1)} ${midAy.toFixed(1)} ${ptB.x.toFixed(1)} ${ptB.y.toFixed(1)}`, colA));
-      trailGroup.appendChild(makeArc(`M${ptB.x.toFixed(1)} ${ptB.y.toFixed(1)} Q${midBx.toFixed(1)} ${midBy.toFixed(1)} ${ptA.x.toFixed(1)} ${ptA.y.toFixed(1)}`, colB));
-      fxLayer.appendChild(trailGroup);
-    }
-
-    // Launch shockwave rings at both starting positions
-    spawnBoardRipple(ptA.x, ptA.y, colA, 22, 460);
-    spawnBoardRipple(ptB.x, ptB.y, colB, 22, 460);
-    if (typeof playSfx === 'function') playSfx('turnStart');
-
-    const frame = (now) => {
-      if (over) {
-        if (trailGroup && trailGroup.parentNode) trailGroup.parentNode.removeChild(trailGroup);
-        cancelActiveAnim();
-        return;
-      }
-      const rawT = Math.min(1, (now - start) / dur);
-      // Cubic ease-in-out for luxurious sweeping crossover
-      const ease = rawT < 0.5
-        ? 4 * rawT * rawT * rawT
-        : 1 - Math.pow(-2 * rawT + 2, 3) / 2;
-      const arch = Math.sin(rawT * Math.PI);
-      const ax = ptA.x + dx * ease + nx * bow * arch;
-      const ay = ptA.y + dy * ease + ny * bow * arch - arch * 18;
-      const bx = ptB.x - dx * ease - nx * bow * arch;
-      const by = ptB.y - dy * ease - ny * bow * arch - arch * 18;
-      const sc = 1 + arch * 0.34;
-      elA.setAttribute('transform', `translate(${ax.toFixed(1)},${ay.toFixed(1)}) scale(${sc.toFixed(3)})`);
-      elB.setAttribute('transform', `translate(${bx.toFixed(1)},${by.toFixed(1)}) scale(${sc.toFixed(3)})`);
-      if (trailGroup) {
-        trailGroup.setAttribute('opacity', (0.9 * Math.sin(Math.min(1, rawT * 1.15) * Math.PI)).toFixed(2));
-      }
-      if (rawT < 1) {
-        activeRaf = requestAnimationFrame(frame);
-      } else {
-        if (trailGroup && trailGroup.parentNode) trailGroup.parentNode.removeChild(trailGroup);
-        elA.setAttribute('transform', `translate(${ptB.x.toFixed(1)},${ptB.y.toFixed(1)})`);
-        elB.setAttribute('transform', `translate(${ptA.x.toFixed(1)},${ptA.y.toFixed(1)})`);
-        spawnBoardRipple(ptB.x, ptB.y, '#fef08a', 24, 420);
-        spawnBoardRipple(ptA.x, ptA.y, '#fef08a', 24, 420);
-        activeRaf = 0;
-        isAnimating = false;
-        if (typeof onDone === 'function') onDone();
-      }
-    };
-    activeRaf = requestAnimationFrame(frame);
-  };
-
-  const triggerComboPopup = (label) => {
-    comboBanner = label;
-    clearTimeout(comboTimer);
-    comboTimer = setTimeout(() => {
-      comboBanner = null;
-      const el = $('#jkComboPop', m);
-      if (el) el.remove();
-    }, 1250);
-  };
-
-  const captureMarbleObj = (vic, moverOwnerSeat) => {
-    if (!vic || vic.zone !== 'track') return false;
-    if (Rules.isSafeStartMarble(vic, players)) return false;
-    if (moverOwnerSeat != null && vic.owner === moverOwnerSeat) return false;
-    const pt = trackXY(vic.pos);
-    burstCoord = { x: pt.x, y: pt.y, color: palette[vic.owner].hex };
-    vic.zone = 'base';
-    vic.pos = -1;
-    vic.homeIdx = -1;
-    vic.stepsFromStart = 0;
-    if (typeof playSfx === 'function') playSfx('duelCorrect');
-    return true;
-  };
-
-  const captureAtPos = (moverSeat, pos) => {
-    const vic = marbles.find(x => x.zone === 'track' && x.pos === pos && x.owner !== moverSeat && !Rules.isSafeStartMarble(x, players));
-    return vic && captureMarbleObj(vic, moverSeat) ? vic : null;
-  };
-
-  const grantComboDraw = (p) => {
-    if (!p || p.hand.length >= 5) return false;
-    const bonus = drawCards(1);
-    if (bonus.length) {
-      p.hand.push(bonus[0]);
-      return true;
-    }
-    return false;
-  };
-
-  const checkWinner = () => {
-    for (const team of [0, 1]) {
-      const teamSeats = players.filter(p => p.team === team).map(p => p.seat);
-      const teamM = marbles.filter(mb => teamSeats.includes(mb.owner));
-      if (teamM.length && teamM.every(mb => mb.zone === 'home')) return team;
-    }
-    return null;
-  };
-
-  const refillHandsIfEmpty = () => {
-    if (players.every(p => p.hand.length === 0)) {
-      players.forEach(p => { p.hand = drawCards(4); });
-      lastActionText = '🃏 New 4-card round dealt!';
-    }
-  };
-
-  const consumeCard = (p, cardId) => {
-    const idx = p.hand.findIndex(c => c.id === cardId);
-    if (idx >= 0) discard.push(p.hand.splice(idx, 1)[0]);
-  };
-
-  const getTeamScore = (team) => {
-    const seats = players.filter(p => p.team === team).map(p => p.seat);
-    return marbles.filter(mb => seats.includes(mb.owner) && mb.zone === 'home').length;
-  };
-
-  const totalTeamMarbles = mode === '1v1' ? 4 : 8;
-
-  // Pictorial Card Face Renderer (Exact WePlay Card Iconography)
-  const renderCardArt = (c) => {
-    const r = c.rank;
-    const isRed = c.red;
-    if (r === 'A' || r === '2') {
-      return `
+      `}).join(""),A&&(st.reason==="pending_invites"?(A.className="jkt-status-banner warn",A.innerHTML=`\u23F3 Waiting for <b>${esc(st.pendingInvites.join(", "))}</b> to join &amp; tap Ready (invited slots will never be replaced by bots).`):st.reason==="not_ready"?(A.className="jkt-status-banner warn",A.innerHTML=`\u270B Waiting for <b>${esc(st.unreadyNames.join(", "))}</b> to tap <b>Ready</b> before starting.`):st.reason==="empty_seats"?(A.className="jkt-status-banner info",A.innerHTML=`\u{1F465} <b>${st.emptyCount}</b> empty ${st.emptyCount===1?"seat":"seats"} open \u2014 Invite friends or tap <b>+ Fill Empty with Bots</b>.`):(A.className="jkt-status-banner ok",A.innerHTML="\u2705 All seated players are <b>Ready</b> \u2014 Host can tap <b>Start</b>!")),M&&zt&&(M.textContent=zt.ready?"Ready \u2713":"Ready",M.classList.toggle("ok",!!zt.ready),M.classList.toggle("ghost",!zt.ready)),z){const l=g.seats.some(tt=>tt.kind==="empty");z.hidden=!Mt||!l}if(W){const l=!Ot.ok;W.disabled=!1,W.classList.toggle("is-locked",l),W.textContent=st.ok?"Start Match":Ot.ok?"Start":"Waiting\u2026"}m.querySelectorAll("[data-jkt-invite-seat]").forEach(l=>{l.onclick=()=>{typeof playSfx=="function"&&playSfx("tap"),U(Number(l.dataset.jktInviteSeat))}}),m.querySelectorAll("[data-jkt-clear]").forEach(l=>{l.onclick=tt=>{tt.stopPropagation();const it=Number(l.dataset.jktClear);h.removeSeatOccupant(g,it),typeof playSfx=="function"&&playSfx("tap"),ht("waiting"),Q()}})};Q(),activeJackarooTableSync=m=>{const A=(Array.isArray(m)?m:[]).find(M=>M&&M.id===H);if(A){if(Array.isArray(A.jkSeats)&&A.jkSeats.length===g.seats.length&&A.jkSeats.forEach((M,W)=>{M&&M.uid!==V&&(g.seats[W]={...g.seats[W],...M})}),A.players&&typeof A.players=="object"&&Object.values(A.players).forEach(M=>{if(!M||!M.uid||M.uid===V)return;const W=g.seats.find(z=>z.uid===M.uid);W?W.kind==="invited"?h.seatFriendJoined(g,{uid:M.uid,name:M.name,avatar:M.avatar,ready:!!M.ready}):W.kind==="joined"&&(W.ready=!!M.ready):h.seatFriendJoined(g,{uid:M.uid,name:M.name,avatar:M.avatar,ready:!!M.ready})}),A.status==="playing"&&!Mt){const M=h.resolveMatchRoster(g);activeJackarooTableSync=null,launchJackaroo(G,null,O,G>0?"pro":"standard",d,{seatRoster:M,tierLabel:E,roomId:H});return}Q()}};const Tt=x.close;x.close=()=>{activeJackarooTableSync=null,Tt()},$("#jktBackBtn",x).onclick=()=>{activeJackarooTableSync=null,typeof playSfx=="function"&&playSfx("tap"),openJackarooLobby({rival:I.rival})},$("#jktRulesBtn",x).onclick=()=>{typeof playSfx=="function"&&playSfx("tap"),openJackarooRulesModal(0)},$("#jktCopyCodeBtn",x).onclick=()=>{navigator.clipboard&&navigator.clipboard.writeText&&navigator.clipboard.writeText(d).catch(()=>{}),typeof playSfx=="function"&&playSfx("tap"),typeof toast=="function"&&toast(`Copied Room Code ${d}`)},$("#jktSpkBtn",x).onclick=()=>{ot=!ot,typeof SFX<"u"&&typeof SFX.setMuted=="function"&&SFX.setMuted(ot);const m=$("#jktSpkBtn",x);m&&(m.classList.toggle("off",ot),m.textContent=ot?"\u{1F507}":"\u{1F50A}")},$("#jktMicBtn",x).onclick=()=>{ut=!ut;const m=$("#jktMicBtn",x);m&&(m.classList.toggle("live",ut),m.classList.toggle("off",!ut),m.textContent=ut?"\u{1F399}\uFE0F":"\u{1F507}"),typeof toast=="function"&&toast(ut?"Lobby Mic Live":"Lobby Mic Muted")},$("#jktInviteBtn",x).onclick=()=>{typeof playSfx=="function"&&playSfx("tap"),U(null)},$("#jktFillBotsBtn",x).onclick=()=>{const m=h.fillEmptySeatsWithBots(g);typeof playSfx=="function"&&playSfx("tap"),m>0&&(ht("waiting"),Q(),typeof toast=="function"&&toast(`Filled ${m} empty ${m===1?"seat":"seats"} with Bots (invited friends untouched)`))},$("#jktReadyBtn",x).onclick=()=>{const m=g.seats.find(A=>A.uid===V);m&&(h.toggleSeatReady(g,m.seat),typeof playSfx=="function"&&playSfx("tap"),ht("waiting"),Q())};const kt=$("#jktStartBtn",x);return kt&&(kt.onclick=()=>{const m=h.canStartLobbyMatch(g,{allowBotFillForEmpty:!0});if(!m.ok){m.reason==="pending_invites"?typeof toast=="function"&&toast(`Waiting for ${m.pendingInvites.join(", ")} to join! Cancel invite (\u2715) if you want an empty seat.`):m.reason==="not_ready"&&typeof toast=="function"&&toast(`All joined players must tap Ready first (${m.unreadyNames.join(", ")})`),typeof playSfx=="function"&&playSfx("duelWrong");return}if(G>0){if(typeof me<"u"&&me.coins<G){typeof toast=="function"&&toast(`Need ${G} coins to start this table`);return}typeof addReward=="function"&&addReward(-G,0,null,!0,{silentSfx:!0,skipLevelUp:!0}),typeof playSfx=="function"&&playSfx("stakeLock")}else typeof playSfx=="function"&&playSfx("turnStart");const A=h.resolveMatchRoster(g);ht("playing"),activeJackarooTableSync=null,launchJackaroo(G,I.rival||null,O,G>0?"pro":"standard",d,{seatRoster:A,tierLabel:E,roomId:H})}),x}window.openJackarooTableLobby=openJackarooTableLobby;function launchJackaroo(D,h,I,O,G,E){const d=window.JackarooRules;if(!d){typeof toast=="function"&&toast("Jackaroo rules module failed to load.");return}const V=E||{},u=I==="1v1"?"1v1":"2v2",T=O||(Number(D||0)>0?"pro":"standard"),_=String(G||"JK"+Math.random().toString(36).slice(2,6)).trim().toUpperCase(),H=d.getBoardConfig(u),g=H.trackLen,Mt=H.homeLen,ot=JK_SEAT_PALETTES[u],ut=calcArenaStakePayout(D),Wt=t=>{const e=t.slice();for(let o=e.length-1;o>0;o--){const a=Math.floor(Math.random()*(o+1));[e[o],e[a]]=[e[a],e[o]]}return e};let ht=0;const x=()=>{const e=(typeof d.buildDeckForMode=="function"?d.buildDeckForMode(u):[]).map(o=>({...o,id:`jk_${o.rank}_${o.suit}_${ht++}`}));return Wt(e)};let U=x(),Q=[];const Tt=t=>{const e=[];for(let o=0;o<t;o++)U.length||(U=Q.length?Wt(Q):x(),Q=[]),U.length&&e.push(U.pop());return e},kt=typeof uid<"u"&&uid?String(uid):"local_me",m={uid:kt,name:typeof me<"u"&&me?.name||"You",avatar:typeof me<"u"&&me?.avatar||"\u{1F98A}"},A=h?.name||(u==="1v1"?T==="pro"?"Rivara Pro":"Rivara":"Linda"),M=u==="1v1"?[{uid:"jk_bot_2",name:A,avatar:"\u{1F31F}",gender:"\u2640"}]:[{uid:"jk_bot_1",name:"Linda",avatar:"\u{1F469}",gender:"\u2640"},{uid:"jk_bot_2",name:"Alison",avatar:"\u{1F9D1}\u200D\u{1F393}",gender:"\u2640"},{uid:"jk_bot_3",name:"Mery",avatar:"\u{1F451}",gender:"\u2640"}],W=window.PvpSyncRules?window.PvpSyncRules.resolveMultiSeatRoster(V,H.activeSeats,kt,m,M):null,z=!!(W&&W.isLiveOnline),zt=String(V.roomId||W&&W.roomId||"").trim(),st=!!V.spectate,Ot=V.spectateHost||h||null;!st&&typeof setMyLiveActivity=="function"&&setMyLiveActivity({type:"playing",gameId:"jackaroo",gameName:"Jackaroo Royal",roomCode:_,mode:u});const l=(W&&W.seats.length?W.seats:H.activeSeats.map((t,e)=>({seat:t,uid:t===0?kt:`jk_bot_${t}`,name:t===0?m.name:M[(e-1)%M.length]?.name||`Bot ${t}`,avatar:t===0?m.avatar:M[(e-1)%M.length]?.avatar||"\u{1F31F}",gender:t===0?"\u2642":"\u2640",kind:t===0?"host":"bot",isBot:t!==0,isRealHuman:t===0}))).map(t=>{const e=t.seat,o=st&&e===0&&Ot;return{seat:e,team:u==="1v1"?e===0?0:1:e%2,uid:o?Ot.uid||"host_0":t.uid,name:o?Ot.name||"Player":t.name,avatar:o?Ot.avatar||"av_b1":t.avatar,gender:t.gender||"\u2642",kind:st?"bot":t.kind,isBot:st?!0:!!t.isBot,isRealHuman:st?!1:!!t.isRealHuman,isInvitedFriend:!!(t.isRealHuman&&t.uid!==kt),startPos:H.startPositions[e],hand:Tt(4),color:ot[e],micOn:!!(t.isRealHuman&&t.uid!==kt)||!!t.isBot&&Math.random()<.35}}),tt=Math.max(0,l.findIndex(t=>t.uid===kt)),it=l[tt]?l[tt].seat:0,xe=l[tt]?l[tt].team:0,bt=()=>{if(st||P)return!1;const t=l[at];return t?W?W.canLocalActForSeat(t):!t.isBot&&at===tt:!1},pe=t=>!t||P?!1:st?!0:W?W.shouldRunBotForSeat(t):!!t.isBot;let $t=null;if(l[0]&&!l[0].hand.some(t=>d.getCardRole(t,u).canExitBase)){const t=U.findIndex(e=>d.getCardRole(e,u).canExitBase);if(t>=0){const e=U.splice(t,1)[0];U.push(l[0].hand[0]),l[0].hand[0]=e}}const B=[];l.forEach(t=>{for(let e=0;e<4;e++)B.push({id:`jm_${t.seat}_${e}`,owner:t.seat,idx:e,zone:"base",pos:-1,homeIdx:-1,stepsFromStart:0})});let at=0,P=!1,dt=!1,Bt=0,_t=null,q=null,nt=null,Zt=!1,Se=!1,Kt=null,Y=3,xt=null,R="Tap a glowing card to play",qt=null,we=null,Oe=0,Ce=0,_e=0,Ht=0,Et=0,yt=!1;const We=d.TURN_CONFIG&&d.TURN_CONFIG.TURN_SECONDS||15,Me=We*1e3,He=176;let Yt=0,te=!0,Te=0,io=[],jt=!1,Gt=null,ee=0;const S={live:!1,mode:"open",channel:"all",noiseGate:!0,speakerMuted:typeof SFX<"u"&&typeof SFX.isMuted=="function"?SFX.isMuted():!1,stream:null,pttHolding:!1};let ue="all",At=null;const Ft=()=>({mode:u,cfg:H,players:l,marbles:B}),mt=t=>l.find(e=>e.seat===t);function ro(){const t=[];t.push({x:148,y:418}),t.push({x:148,y:398}),t.push({x:148,y:378}),t.push({x:148,y:358}),t.push({x:148,y:338}),t.push({x:152,y:318});for(let e=0;e<11;e++){const a=(120+e*12)*Math.PI/180;t.push({x:Number((190+110*Math.cos(a)).toFixed(1)),y:Number((230+88*Math.sin(a)).toFixed(1))})}t.push({x:152,y:142}),t.push({x:148,y:122}),t.push({x:148,y:102}),t.push({x:148,y:82}),t.push({x:148,y:62}),t.push({x:148,y:42}),t.push({x:169,y:42}),t.push({x:190,y:42}),t.push({x:211,y:42}),t.push({x:232,y:42}),t.push({x:232,y:62}),t.push({x:232,y:82}),t.push({x:232,y:102}),t.push({x:232,y:122}),t.push({x:228,y:142});for(let e=0;e<11;e++){const a=(-60+e*12)*Math.PI/180;t.push({x:Number((190+110*Math.cos(a)).toFixed(1)),y:Number((230+88*Math.sin(a)).toFixed(1))})}return t.push({x:228,y:318}),t.push({x:232,y:338}),t.push({x:232,y:358}),t.push({x:232,y:378}),t.push({x:232,y:398}),t.push({x:232,y:418}),t.push({x:211,y:418}),t.push({x:190,y:418}),t.push({x:169,y:418}),t}function lo(){const t=[{x:172,y:362},{x:172,y:346.5},{x:172,y:331},{x:172,y:315.5},{x:172,y:300},{x:160,y:288},{x:148,y:276},{x:136,y:264},{x:124,y:252},{x:112,y:240},{x:100,y:228},{x:84.5,y:228},{x:69,y:228},{x:53.5,y:228},{x:38,y:228},{x:38,y:214},{x:38,y:200},{x:38,y:186}],e=[];for(let o=0;o<4;o++)for(const a of t){let n=a.x-200,s=a.y-200;for(let i=0;i<o;i++){const r=-s,p=n;n=r,s=p}e.push({x:Number((200+n).toFixed(1)),y:Number((200+s).toFixed(1))})}return e}const co=u==="1v1"?ro():lo(),Jt=t=>co[(t%g+g)%g],Ge=(t,e)=>u==="1v1"?t===0?{x:190,y:396-e*20}:{x:190,y:64+e*20}:t===0?{x:200,y:346.5-e*15.5}:t===1?{x:53.5+e*15.5,y:200}:t===2?{x:200,y:53.5+e*15.5}:{x:346.5-e*15.5,y:200},ze=u==="1v1"?{0:{x:84,y:366},2:{x:296,y:94}}:{0:{x:106,y:294},1:{x:106,y:106},2:{x:294,y:106},3:{x:294,y:294}},qe=(t,e)=>{const o=ze[t],a=u==="1v1"?14:12.2,n=[[0,-a],[a,0],[0,a],[-a,0]][e];return{x:o.x+n[0],y:o.y+n[1]}},oe=(t,e)=>e?e.zone==="home"?Ge(t,e.homeIdx):Jt(e.pos):{x:190,y:230},Pt=t=>t.zone==="base"?qe(t.owner,t.idx):t.zone==="home"?Ge(t.owner,t.homeIdx):Jt(t.pos),Vt=()=>{Bt&&(cancelAnimationFrame(Bt),Bt=0),dt=!1},fe=(t,e,o,a,n)=>{const s=$("#jkSvg",j),i=s?s.querySelector("#jkAnimFxLayer"):null;if(!i)return;const p=document.createElementNS("http://www.w3.org/2000/svg","circle");p.setAttribute("cx",t.toFixed(1)),p.setAttribute("cy",e.toFixed(1)),p.setAttribute("r","5"),p.setAttribute("fill","none"),p.setAttribute("stroke",o||"#fef08a"),p.setAttribute("stroke-width","2.4"),p.setAttribute("opacity","0.92"),i.appendChild(p);const f=performance.now(),k=n||380,c=a||16,b=y=>{const v=Math.min(1,(y-f)/k),L=5+(c-5)*(1-Math.pow(1-v,2));p.setAttribute("r",L.toFixed(1)),p.setAttribute("opacity",(.9*(1-v)).toFixed(2)),p.setAttribute("stroke-width",(2.4*(1-v*.55)).toFixed(2)),v<1&&p.parentNode?requestAnimationFrame(b):p.parentNode&&p.parentNode.removeChild(p)};requestAnimationFrame(b)},ae=(t,e,o)=>{const a=$("#jkSvg",j),n=a?a.querySelector(`[data-jkm="${t}"]`):null;if(!n||!e||e.length<2){typeof o=="function"&&o();return}Vt(),dt=!0,n.parentNode&&n.parentNode.appendChild(n);const s=B.find(b=>b.id===t),i=s&&ot[s.owner]?ot[s.owner].hi:"#fef08a",r=n.querySelector("[data-jksh]"),p=e.length-1;let f=0,k=performance.now();const c=b=>{if(P){Vt();return}const y=e[f],v=e[f+1],L=!!(v.isTeleport||v.isExit),w=v.isTeleport?480:v.isExit?420:p<=4?235:p<=8?195:165,N=Math.min(1,(b-k)/w),ft=N<.5?2*N*N:1-Math.pow(-2*N+2,2)/2,rt=y.x+(v.x-y.x)*ft,pt=Math.sin(N*Math.PI),wt=pt*(v.isTeleport?30:v.isExit?26:14.5),Z=y.y+(v.y-y.y)*ft-wt,Rt=1+pt*(L?.34:.22);if(n.setAttribute("transform",`translate(${rt.toFixed(1)},${Z.toFixed(1)}) scale(${Rt.toFixed(3)})`),r&&(r.setAttribute("cy",(2+wt*.65).toFixed(1)),r.setAttribute("opacity",(.36-pt*.16).toFixed(2))),N<1){Bt=requestAnimationFrame(c);return}n.setAttribute("transform",`translate(${v.x.toFixed(1)},${v.y.toFixed(1)})`),r&&(r.setAttribute("cy","2"),r.setAttribute("opacity","0.35")),fe(v.x,v.y,v.isTeleport?"#f59e0b":i,L?22:14,L?420:300),typeof playSfx=="function"&&playSfx("tap"),f++,f<p?(k=b,Bt=requestAnimationFrame(c)):(Bt=0,dt=!1,typeof o=="function"&&o())};Bt=requestAnimationFrame(c)},po=(t,e,o,a,n)=>{const s=$("#jkSvg",j),i=s?s.querySelector(`[data-jkm="${t}"]`):null,r=s?s.querySelector(`[data-jkm="${o}"]`):null;if(!i||!r){typeof n=="function"&&n();return}Vt(),dt=!0,i.parentNode&&(i.parentNode.appendChild(i),r.parentNode.appendChild(r));const p=B.find(It=>It.id===t),f=B.find(It=>It.id===o),k=p&&ot[p.owner]?ot[p.owner].hi:"#fef08a",c=f&&ot[f.owner]?ot[f.owner].hi:"#60a5fa",b=760,y=performance.now(),v=a.x-e.x,L=a.y-e.y,w=Math.hypot(v,L)||1,N=-L/w,ft=v/w,rt=Math.min(46,Math.max(24,w*.28)),pt=s?s.querySelector("#jkAnimFxLayer"):null,wt="http://www.w3.org/2000/svg";let Z=null;if(pt){Z=document.createElementNS(wt,"g");const It=(e.x+a.x)/2+N*rt*1.35,gt=(e.y+a.y)/2+ft*rt*1.35-12,Qt=(e.x+a.x)/2-N*rt*1.35,Ct=(e.y+a.y)/2-ft*rt*1.35-12,Xt=(ge,ce)=>{const ct=document.createElementNS(wt,"path");return ct.setAttribute("d",ge),ct.setAttribute("fill","none"),ct.setAttribute("stroke",ce),ct.setAttribute("stroke-width","3.2"),ct.setAttribute("stroke-linecap","round"),ct.setAttribute("stroke-dasharray","6 5"),ct.setAttribute("opacity","0.85"),ct};Z.appendChild(Xt(`M${e.x.toFixed(1)} ${e.y.toFixed(1)} Q${It.toFixed(1)} ${gt.toFixed(1)} ${a.x.toFixed(1)} ${a.y.toFixed(1)}`,k)),Z.appendChild(Xt(`M${a.x.toFixed(1)} ${a.y.toFixed(1)} Q${Qt.toFixed(1)} ${Ct.toFixed(1)} ${e.x.toFixed(1)} ${e.y.toFixed(1)}`,c)),pt.appendChild(Z)}fe(e.x,e.y,k,22,460),fe(a.x,a.y,c,22,460),typeof playSfx=="function"&&playSfx("turnStart");const Rt=It=>{if(P){Z&&Z.parentNode&&Z.parentNode.removeChild(Z),Vt();return}const gt=Math.min(1,(It-y)/b),Qt=gt<.5?4*gt*gt*gt:1-Math.pow(-2*gt+2,3)/2,Ct=Math.sin(gt*Math.PI),Xt=e.x+v*Qt+N*rt*Ct,ge=e.y+L*Qt+ft*rt*Ct-Ct*18,ce=a.x-v*Qt-N*rt*Ct,ct=a.y-L*Qt-ft*rt*Ct-Ct*18,Ne=1+Ct*.34;i.setAttribute("transform",`translate(${Xt.toFixed(1)},${ge.toFixed(1)}) scale(${Ne.toFixed(3)})`),r.setAttribute("transform",`translate(${ce.toFixed(1)},${ct.toFixed(1)}) scale(${Ne.toFixed(3)})`),Z&&Z.setAttribute("opacity",(.9*Math.sin(Math.min(1,gt*1.15)*Math.PI)).toFixed(2)),gt<1?Bt=requestAnimationFrame(Rt):(Z&&Z.parentNode&&Z.parentNode.removeChild(Z),i.setAttribute("transform",`translate(${a.x.toFixed(1)},${a.y.toFixed(1)})`),r.setAttribute("transform",`translate(${e.x.toFixed(1)},${e.y.toFixed(1)})`),fe(a.x,a.y,"#fef08a",24,420),fe(e.x,e.y,"#fef08a",24,420),Bt=0,dt=!1,typeof n=="function"&&n())};Bt=requestAnimationFrame(Rt)},Dt=t=>{we=t,clearTimeout(Oe),Oe=setTimeout(()=>{we=null;const e=$("#jkComboPop",j);e&&e.remove()},1250)},ne=(t,e)=>{if(!t||t.zone!=="track"||d.isSafeStartMarble(t,l)||e!=null&&t.owner===e)return!1;const o=Jt(t.pos);return qt={x:o.x,y:o.y,color:ot[t.owner].hex},t.zone="base",t.pos=-1,t.homeIdx=-1,t.stepsFromStart=0,typeof playSfx=="function"&&playSfx("duelCorrect"),!0},uo=(t,e)=>{const o=B.find(a=>a.zone==="track"&&a.pos===e&&a.owner!==t&&!d.isSafeStartMarble(a,l));return o&&ne(o,t)?o:null},Be=t=>{if(!t||t.hand.length>=5)return!1;const e=Tt(1);return e.length?(t.hand.push(e[0]),!0):!1},fo=()=>{for(const t of[0,1]){const e=l.filter(a=>a.team===t).map(a=>a.seat),o=B.filter(a=>e.includes(a.owner));if(o.length&&o.every(a=>a.zone==="home"))return t}return null},Ve=()=>{l.every(t=>t.hand.length===0)&&(l.forEach(t=>{t.hand=Tt(4)}),R="\u{1F0CF} New 4-card round dealt!")},Nt=(t,e)=>{const o=t.hand.findIndex(a=>a.id===e);o>=0&&Q.push(t.hand.splice(o,1)[0])},ko=t=>{const e=l.filter(o=>o.team===t).map(o=>o.seat);return B.filter(o=>e.includes(o.owner)&&o.zone==="home").length},mo=u==="1v1"?4:8,Qe=t=>{const e=t.rank,o=t.red;return e==="A"||e==="2"?`
         <div class="jkc-pic">
           <svg viewBox="0 0 38 30" width="34" height="27" aria-hidden="true">
             <path d="M13 3 L25 3 L19 13 Z" fill="currentColor"/>
             <circle cx="19" cy="19" r="4.8" fill="currentColor"/>
             <line x1="5" y1="26" x2="33" y2="26" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
           </svg>
-          <span class="jkc-subnum">${r === 'A' ? '1' : '2'}</span>
+          <span class="jkc-subnum">${e==="A"?"1":"2"}</span>
         </div>
-      `;
-    }
-    if (r === 'K') {
-      return `
+      `:e==="K"?`
         <div class="jkc-pic">
           <svg viewBox="0 0 38 30" width="34" height="26" aria-hidden="true">
             <path d="M13 3 L25 3 L19 13 Z" fill="currentColor"/>
             <circle cx="19" cy="19" r="4.8" fill="currentColor"/>
             <line x1="5" y1="26" x2="33" y2="26" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
           </svg>
-          <span class="jkc-subnum">13▸⊗</span>
+          <span class="jkc-subnum">13\u25B8\u2297</span>
         </div>
-      `;
-    }
-    if (r === '7') {
-      return `<div class="jkc-num">7</div><div class="jkc-subnum">●+●=</div>`;
-    }
-    if (r === '5') {
-      return `
+      `:e==="7"?'<div class="jkc-num">7</div><div class="jkc-subnum">\u25CF+\u25CF=</div>':e==="5"?`
         <div class="jkc-five-wrap">
           <span class="jkc-num">5</span>
           <span class="jkc-dots4-v" aria-hidden="true">
@@ -1806,333 +315,129 @@ function launchJackaroo(stake, rival, modeRaw, botTierRaw, roomCodeRaw, launchOp
             <i style="background:#f59e0b"></i><i style="background:#22c55e"></i>
           </span>
         </div>
-      `;
-    }
-    if (r === '4') {
-      return `<div class="jkc-num">4</div><div class="jkc-subnum">↩ −4</div>`;
-    }
-    if (r === '10') {
-      return `<div class="jkc-num">10</div><div class="jkc-subnum">10 / ▸▭</div>`;
-    }
-    if (r === 'J') {
-      return isRed
-        ? `<div class="jkc-num">11</div>`
-        : `<div class="jkc-swap">⇄</div><div class="jkc-subnum">SWAP</div>`;
-    }
-    if (r === 'Q') {
-      return isRed
-        ? `
+      `:e==="4"?'<div class="jkc-num">4</div><div class="jkc-subnum">\u21A9 \u22124</div>':e==="10"?'<div class="jkc-num">10</div><div class="jkc-subnum">10 / \u25B8\u25AD</div>':e==="J"?o?'<div class="jkc-num">11</div>':'<div class="jkc-swap">\u21C4</div><div class="jkc-subnum">SWAP</div>':e==="Q"?o?`
           <svg viewBox="0 0 42 32" width="38" height="28" aria-hidden="true">
             <polygon points="4,8 16,16 4,24" fill="currentColor"/>
             <path d="M19 7 L36 4 L36 16 L19 19 Z" fill="currentColor"/>
             <path d="M19 22 L36 19 L36 28 L19 29 Z" fill="currentColor" opacity=".88"/>
           </svg>
-        `
-        : `<div class="jkc-num">12</div>`;
-    }
-    return `<div class="jkc-num">${r}</div>`;
-  };
-
-  // Build Full-Screen Native WePlay-Style Shell
-  const openShell = typeof openFullScreenGameView === 'function'
-    ? openFullScreenGameView({
-        gameId: 'jackaroo',
-        title: `Jackaroo Room`,
-        subMeta: `ID ${roomCode}`,
-        statusText: 'Your Turn',
-        statusTone: 'turn',
-        themeClass: 'gfs-theme-jackaroo',
-        html: `
-          <div class="jk-royal-stage ${mode === '2v2' ? 'mode-2v2' : 'mode-1v1'}" id="jkShell" data-testid="jackaroo-stage" data-mode="${mode}">
-            ${mode === '2v2' ? `
+        `:'<div class="jkc-num">12</div>':`<div class="jkc-num">${e}</div>`},j=typeof openFullScreenGameView=="function"?openFullScreenGameView({gameId:"jackaroo",title:"Jackaroo Room",subMeta:`ID ${_}`,statusText:"Your Turn",statusTone:"turn",themeClass:"gfs-theme-jackaroo",html:`
+          <div class="jk-royal-stage ${u==="2v2"?"mode-2v2":"mode-1v1"}" id="jkShell" data-testid="jackaroo-stage" data-mode="${u}">
+            ${u==="2v2"?`
               <div class="jk-room-top">
                 <div class="jk-room-tl">
-                  <button type="button" class="jk-ghost-icon" id="jkExitBtn" aria-label="Leave Jackaroo Room">‹</button>
+                  <button type="button" class="jk-ghost-icon" id="jkExitBtn" aria-label="Leave Jackaroo Room">\u2039</button>
                   <div class="jk-room-idwrap">
                     <b>Jackaroo Room</b>
-                    <small>Game · ID ${esc(roomCode)}</small>
+                    <small>Game \xB7 ID ${esc(_)}</small>
                   </div>
                 </div>
                 <div class="jk-room-tr">
-                  <button type="button" class="jk-mini-pill" id="jkRulesBtn" aria-label="Open Jackaroo Rules" title="Rules">📖</button>
+                  <button type="button" class="jk-mini-pill" id="jkRulesBtn" aria-label="Open Jackaroo Rules" title="Rules">\u{1F4D6}</button>
                   <button type="button" class="jk-invite-pill" id="jkInviteBtn" aria-label="Invite Friends">+ Invite</button>
-                  <span class="jk-viewer-pill" aria-label="Room audience">👁 <b id="jkViewers">14</b></span>
-                  <button type="button" class="jk-ghost-icon sm" id="jkMenuBtn" aria-label="Room Menu">•••</button>
+                  <span class="jk-viewer-pill" aria-label="Room audience">\u{1F441} <b id="jkViewers">14</b></span>
+                  <button type="button" class="jk-ghost-icon sm" id="jkMenuBtn" aria-label="Room Menu">\u2022\u2022\u2022</button>
                 </div>
               </div>
               <div class="jk-seat-strip" id="jkSeatStrip">
-                ${players.map(p => `<span class="jk-mini-seat" style="--sc:${p.color.hex}" title="${esc(p.name)}">${jkAvatarHtml(p.avatar)}</span>`).join('')}
+                ${l.map(t=>`<span class="jk-mini-seat" style="--sc:${t.color.hex}" title="${esc(t.name)}">${jkAvatarHtml(t.avatar)}</span>`).join("")}
                 <button type="button" class="jk-seat-plus" data-jk-invite="1" aria-label="Invite friend to seat">+</button>
                 <button type="button" class="jk-seat-plus" data-jk-invite="1" aria-label="Invite friend to seat">+</button>
                 <button type="button" class="jk-seat-plus" data-jk-invite="1" aria-label="Invite friend to seat">+</button>
                 <button type="button" class="jk-seat-plus" data-jk-invite="1" aria-label="Invite friend to seat">+</button>
               </div>
-            ` : `
+            `:`
               <div class="jk-top-strip">
                 <div class="jk-top-left">
-                  <button type="button" class="jk-round-menu" id="jkMenuBtn" aria-label="Game Menu" title="Menu">☰</button>
-                  <span class="jk-viewer-pill" aria-label="Spectators">👁 <b id="jkViewers">0</b></span>
+                  <button type="button" class="jk-round-menu" id="jkMenuBtn" aria-label="Game Menu" title="Menu">\u2630</button>
+                  <span class="jk-viewer-pill" aria-label="Spectators">\u{1F441} <b id="jkViewers">0</b></span>
                 </div>
                 <div class="jk-top-right">
-                  <button type="button" class="jk-chip-btn" id="jkRulesBtn" aria-label="Open Jackaroo Rules">📖 Rules</button>
+                  <button type="button" class="jk-chip-btn" id="jkRulesBtn" aria-label="Open Jackaroo Rules">\u{1F4D6} Rules</button>
                   <button type="button" class="jk-invite-pill" id="jkInviteBtn" aria-label="Invite Friends">+ Invite</button>
-                  <button type="button" class="jk-round-menu sm" id="jkExitBtn" aria-label="Exit Game" title="Exit">✕</button>
+                  <button type="button" class="jk-round-menu sm" id="jkExitBtn" aria-label="Exit Game" title="Exit">\u2715</button>
                 </div>
               </div>
             `}
 
-            ${stake > 0 ? `<div class="arena-pot-ribbon jk-pot-bar">Pot ${fmtNum(pay.grossPot)} 🪙 · Win +${fmtNum(pay.winnerPayout)} 🪙 (${pay.feePercent}% fee)</div>` : ''}
+            ${D>0?`<div class="arena-pot-ribbon jk-pot-bar">Pot ${fmtNum(ut.grossPot)} \u{1FA99} \xB7 Win +${fmtNum(ut.winnerPayout)} \u{1FA99} (${ut.feePercent}% fee)</div>`:""}
 
             <div class="jk-arena-wrap" id="jkBoardWrap">
               <div class="jk-corners-layer" id="jkCornersLayer"></div>
-              <svg class="jk-board-svg ${mode === '1v1' ? 'is-1v1' : 'is-2v2'}" id="jkSvg" viewBox="${mode === '1v1' ? '0 0 380 460' : '0 0 400 400'}" aria-label="Jackaroo Royal Board"></svg>
+              <svg class="jk-board-svg ${u==="1v1"?"is-1v1":"is-2v2"}" id="jkSvg" viewBox="${u==="1v1"?"0 0 380 460":"0 0 400 400"}" aria-label="Jackaroo Royal Board"></svg>
               <div id="jkPopLayer" class="jk-pop-layer"></div>
             </div>
 
             <div class="jk-action-bar" id="jkActionBar"></div>
             <div class="jk-hand-tray" id="jkHandTray"></div>
 
-            ${mode === '2v2' ? `<div class="jk-sys-notice">🔔 <b>System:</b> Welcome to Jackaroo Voice Room.</div>` : ''}
+            ${u==="2v2"?'<div class="jk-sys-notice">\u{1F514} <b>System:</b> Welcome to Jackaroo Voice Room.</div>':""}
 
             <div id="jkPopoverHost" class="jk-popover-host"></div>
 
             <div class="jk-voice-dock" id="jkVoiceDock">
-              <button type="button" class="jk-dock-btn ${micState.speakerMuted ? 'off' : ''}" id="jkSpkBtn" aria-label="Toggle Speaker Audio" title="Speaker On/Off">
-                ${micState.speakerMuted ? '🔇' : '🔊'}
+              <button type="button" class="jk-dock-btn ${S.speakerMuted?"off":""}" id="jkSpkBtn" aria-label="Toggle Speaker Audio" title="Speaker On/Off">
+                ${S.speakerMuted?"\u{1F507}":"\u{1F50A}"}
               </button>
-              <button type="button" class="jk-dock-btn jk-mic-btn ${micState.live ? 'live' : 'off'}" id="jkMicBtn" aria-pressed="${micState.live ? 'true' : 'false'}" aria-label="Toggle Microphone" title="Toggle Mic">
-                ${micState.live ? '🎙️' : '🔇'}
+              <button type="button" class="jk-dock-btn jk-mic-btn ${S.live?"live":"off"}" id="jkMicBtn" aria-pressed="${S.live?"true":"false"}" aria-label="Toggle Microphone" title="Toggle Mic">
+                ${S.live?"\u{1F399}\uFE0F":"\u{1F507}"}
               </button>
-              <button type="button" class="jk-dock-btn jk-mic-opt-btn" id="jkMicOptBtn" aria-label="Microphone Options" title="Mic Options">⚙️</button>
+              <button type="button" class="jk-dock-btn jk-mic-opt-btn" id="jkMicOptBtn" aria-label="Microphone Options" title="Mic Options">\u2699\uFE0F</button>
               <div class="jk-chat-pill">
                 <button type="button" class="jk-ch-toggle" id="jkChBtn" title="Switch All / Team chat">All</button>
                 <input type="text" id="jkChatInput" placeholder="Please enter.." maxlength="90" autocomplete="off" aria-label="Table chat message">
               </div>
-              <button type="button" class="jk-dock-btn" id="jkEmojiBtn" aria-label="Send Emoji Reaction" title="Emotes">😊</button>
-              <button type="button" class="jk-dock-btn" id="jkQvBtn" aria-label="Open Quick Voice Callouts" title="Quick Voice">💬</button>
+              <button type="button" class="jk-dock-btn" id="jkEmojiBtn" aria-label="Send Emoji Reaction" title="Emotes">\u{1F60A}</button>
+              <button type="button" class="jk-dock-btn" id="jkQvBtn" aria-label="Open Quick Voice Callouts" title="Quick Voice">\u{1F4AC}</button>
             </div>
 
             <div id="jkOverlayHost"></div>
           </div>
-        `
-      })
-    : modal(`Jackaroo Royal · ${mode}`, `<div id="jkShell"></div>`, 'jk-modal');
-
-  const m = openShell;
-
-  // =========================================================================
-  // MICROPHONE HARDWARE + OPTIONS + FLOATING BUBBLES
-  // =========================================================================
-  const stopMicStream = () => {
-    if (micState.stream) {
-      try { micState.stream.getTracks().forEach(t => t.stop()); } catch {}
-      micState.stream = null;
-    }
-  };
-
-  const showAvatarBubble = (seat, text) => {
-    const layer = $('#jkPopLayer', m);
-    if (!layer) return;
-    const p = findPlayer(seat);
-    const b = document.createElement('div');
-    const posClass = mode === '1v1'
-      ? (seat === 0 ? 'bl' : 'tr')
-      : (seat === 0 ? 'bl' : seat === 1 ? 'tl' : seat === 2 ? 'tr' : 'br');
-    b.className = `jk-av-bubble ${posClass}`;
-    b.innerHTML = `<b>${esc(p?.name?.slice(0, 10) || 'Player')}:</b> ${esc(text)}`;
-    layer.appendChild(b);
-    setTimeout(() => b.classList.add('out'), 2200);
-    setTimeout(() => b.remove(), 2650);
-  };
-
-  const setMicLive = async (nextOn) => {
-    micState.live = Boolean(nextOn);
-    players[0].micOn = micState.live;
-    if (micState.live) {
-      try {
-        if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
-          micState.stream = await navigator.mediaDevices.getUserMedia({
-            audio: { noiseSuppression: micState.noiseGate, echoCancellation: true }
-          });
-        }
-      } catch {
-        // Headless or denied permission: graceful live-mic UI state
-      }
-      if (typeof toast === 'function') {
-        toast(`Mic Live (${micState.mode === 'ptt' ? 'Push-to-Talk' : 'Open'} · ${micState.channel === 'team' ? 'Team' : 'All'})`);
-      }
-    } else {
-      stopMicStream();
-      if (typeof toast === 'function') toast('Mic Muted');
-    }
-    if (typeof playSfx === 'function') playSfx('tap');
-    syncDockUi();
-    renderCorners();
-  };
-
-  const syncDockUi = () => {
-    const spk = $('#jkSpkBtn', m);
-    if (spk) {
-      spk.classList.toggle('off', micState.speakerMuted);
-      spk.textContent = micState.speakerMuted ? '🔇' : '🔊';
-    }
-    const micBtn = $('#jkMicBtn', m);
-    if (micBtn) {
-      micBtn.classList.toggle('live', micState.live);
-      micBtn.classList.toggle('off', !micState.live);
-      micBtn.setAttribute('aria-pressed', micState.live ? 'true' : 'false');
-      micBtn.textContent = micState.live ? '🎙️' : '🔇';
-      micBtn.title = micState.mode === 'ptt' ? 'Hold to Talk (PTT)' : 'Toggle Live Mic';
-    }
-    const chBtn = $('#jkChBtn', m);
-    if (chBtn) {
-      chBtn.textContent = chatChannel === 'team' ? 'Team' : 'All';
-      chBtn.classList.toggle('team', chatChannel === 'team');
-    }
-  };
-
-  const closePopover = () => {
-    openPopover = null;
-    const host = $('#jkPopoverHost', m);
-    if (host) host.innerHTML = '';
-  };
-
-  const renderMicOptionsPopover = () => {
-    const host = $('#jkPopoverHost', m);
-    if (!host) return;
-    if (openPopover === 'mic') { closePopover(); return; }
-    openPopover = 'mic';
-    const tone = typeof QuickVoice !== 'undefined' ? QuickVoice.getTone() : 'female';
-    host.innerHTML = `
+        `}):modal(`Jackaroo Royal \xB7 ${u}`,'<div id="jkShell"></div>',"jk-modal"),Xe=()=>{if(S.stream){try{S.stream.getTracks().forEach(t=>t.stop())}catch{}S.stream=null}},se=(t,e)=>{const o=$("#jkPopLayer",j);if(!o)return;const a=mt(t),n=document.createElement("div"),s=u==="1v1"?t===0?"bl":"tr":t===0?"bl":t===1?"tl":t===2?"tr":"br";n.className=`jk-av-bubble ${s}`,n.innerHTML=`<b>${esc(a?.name?.slice(0,10)||"Player")}:</b> ${esc(e)}`,o.appendChild(n),setTimeout(()=>n.classList.add("out"),2200),setTimeout(()=>n.remove(),2650)},ke=async t=>{if(S.live=!!t,l[0].micOn=S.live,S.live){try{navigator.mediaDevices&&navigator.mediaDevices.getUserMedia&&(S.stream=await navigator.mediaDevices.getUserMedia({audio:{noiseSuppression:S.noiseGate,echoCancellation:!0}}))}catch{}typeof toast=="function"&&toast(`Mic Live (${S.mode==="ptt"?"Push-to-Talk":"Open"} \xB7 ${S.channel==="team"?"Team":"All"})`)}else Xe(),typeof toast=="function"&&toast("Mic Muted");typeof playSfx=="function"&&playSfx("tap"),Ae(),eo()},Ae=()=>{const t=$("#jkSpkBtn",j);t&&(t.classList.toggle("off",S.speakerMuted),t.textContent=S.speakerMuted?"\u{1F507}":"\u{1F50A}");const e=$("#jkMicBtn",j);e&&(e.classList.toggle("live",S.live),e.classList.toggle("off",!S.live),e.setAttribute("aria-pressed",S.live?"true":"false"),e.textContent=S.live?"\u{1F399}\uFE0F":"\u{1F507}",e.title=S.mode==="ptt"?"Hold to Talk (PTT)":"Toggle Live Mic");const o=$("#jkChBtn",j);o&&(o.textContent=ue==="team"?"Team":"All",o.classList.toggle("team",ue==="team"))},be=()=>{At=null;const t=$("#jkPopoverHost",j);t&&(t.innerHTML="")},ie=()=>{const t=$("#jkPopoverHost",j);if(!t)return;if(At==="mic"){be();return}At="mic";const e=typeof QuickVoice<"u"?QuickVoice.getTone():"female";t.innerHTML=`
       <div class="jk-pop-card" role="dialog" aria-label="Microphone Options">
         <div class="jk-pop-head">
-          <b>🎙️ Mic &amp; Voice Options</b>
-          <button type="button" class="jk-pop-x" id="jkPopClose" aria-label="Close mic options">✕</button>
+          <b>\u{1F399}\uFE0F Mic &amp; Voice Options</b>
+          <button type="button" class="jk-pop-x" id="jkPopClose" aria-label="Close mic options">\u2715</button>
         </div>
         <div class="jk-opt-row">
           <span>Mic Status</span>
-          <button type="button" class="btn sm ${micState.live ? 'ok' : 'ghost'}" id="jkOptMicToggle">${micState.live ? 'Live On' : 'Muted'}</button>
+          <button type="button" class="btn sm ${S.live?"ok":"ghost"}" id="jkOptMicToggle">${S.live?"Live On":"Muted"}</button>
         </div>
         <div class="jk-opt-row">
           <span>Mic Mode</span>
           <div class="jk-seg">
-            <button type="button" class="${micState.mode === 'open' ? 'on' : ''}" data-micmode="open">Open Mic</button>
-            <button type="button" class="${micState.mode === 'ptt' ? 'on' : ''}" data-micmode="ptt">Push-to-Talk</button>
+            <button type="button" class="${S.mode==="open"?"on":""}" data-micmode="open">Open Mic</button>
+            <button type="button" class="${S.mode==="ptt"?"on":""}" data-micmode="ptt">Push-to-Talk</button>
           </div>
         </div>
         <div class="jk-opt-row">
           <span>Voice Channel</span>
           <div class="jk-seg">
-            <button type="button" class="${micState.channel === 'all' ? 'on' : ''}" data-micch="all">All Table</button>
-            <button type="button" class="${micState.channel === 'team' ? 'on' : ''}" data-micch="team">Team Only</button>
+            <button type="button" class="${S.channel==="all"?"on":""}" data-micch="all">All Table</button>
+            <button type="button" class="${S.channel==="team"?"on":""}" data-micch="team">Team Only</button>
           </div>
         </div>
         <div class="jk-opt-row">
           <span>Noise Gate</span>
-          <button type="button" class="btn sm ${micState.noiseGate ? 'ok' : 'ghost'}" id="jkOptNoise">${micState.noiseGate ? 'On' : 'Off'}</button>
+          <button type="button" class="btn sm ${S.noiseGate?"ok":"ghost"}" id="jkOptNoise">${S.noiseGate?"On":"Off"}</button>
         </div>
         <div class="jk-opt-row">
           <span>AI Voice Tone</span>
-          <button type="button" class="btn sm gold" id="jkOptTone">${tone === 'male' ? '♂ Male' : '♀ Female'}</button>
+          <button type="button" class="btn sm gold" id="jkOptTone">${e==="male"?"\u2642 Male":"\u2640 Female"}</button>
         </div>
       </div>
-    `;
-    $('#jkPopClose', host).onclick = closePopover;
-    $('#jkOptMicToggle', host).onclick = () => { setMicLive(!micState.live); renderMicOptionsPopover(); openPopover = 'mic'; };
-    host.querySelectorAll('[data-micmode]').forEach(b => {
-      b.onclick = () => {
-        micState.mode = b.dataset.micmode;
-        if (micState.mode === 'ptt' && micState.live) setMicLive(false);
-        openPopover = null;
-        renderMicOptionsPopover();
-        if (typeof toast === 'function') toast(micState.mode === 'ptt' ? 'Push-to-Talk enabled (hold Mic button)' : 'Open Mic mode selected');
-      };
-    });
-    host.querySelectorAll('[data-micch]').forEach(b => {
-      b.onclick = () => {
-        micState.channel = b.dataset.micch;
-        openPopover = null;
-        renderMicOptionsPopover();
-        if (typeof toast === 'function') toast(`Voice channel: ${micState.channel === 'team' ? 'Team Only' : 'All Players'}`);
-      };
-    });
-    $('#jkOptNoise', host).onclick = () => {
-      micState.noiseGate = !micState.noiseGate;
-      openPopover = null;
-      renderMicOptionsPopover();
-    };
-    $('#jkOptTone', host).onclick = () => {
-      if (typeof QuickVoice !== 'undefined') QuickVoice.toggleTone();
-      openPopover = null;
-      renderMicOptionsPopover();
-    };
-  };
-
-  const renderEmojiPopover = () => {
-    const host = $('#jkPopoverHost', m);
-    if (!host) return;
-    if (openPopover === 'emoji') { closePopover(); return; }
-    openPopover = 'emoji';
-    const emotes = ['🔥', '😂', '👏', '😎', '😱', '❤️', '👑', '⚡'];
-    host.innerHTML = `
+    `,$("#jkPopClose",t).onclick=be,$("#jkOptMicToggle",t).onclick=()=>{ke(!S.live),ie(),At="mic"},t.querySelectorAll("[data-micmode]").forEach(o=>{o.onclick=()=>{S.mode=o.dataset.micmode,S.mode==="ptt"&&S.live&&ke(!1),At=null,ie(),typeof toast=="function"&&toast(S.mode==="ptt"?"Push-to-Talk enabled (hold Mic button)":"Open Mic mode selected")}}),t.querySelectorAll("[data-micch]").forEach(o=>{o.onclick=()=>{S.channel=o.dataset.micch,At=null,ie(),typeof toast=="function"&&toast(`Voice channel: ${S.channel==="team"?"Team Only":"All Players"}`)}}),$("#jkOptNoise",t).onclick=()=>{S.noiseGate=!S.noiseGate,At=null,ie()},$("#jkOptTone",t).onclick=()=>{typeof QuickVoice<"u"&&QuickVoice.toggleTone(),At=null,ie()}},bo=()=>{const t=$("#jkPopoverHost",j);if(!t)return;if(At==="emoji"){be();return}At="emoji";const e=["\u{1F525}","\u{1F602}","\u{1F44F}","\u{1F60E}","\u{1F631}","\u2764\uFE0F","\u{1F451}","\u26A1"];t.innerHTML=`
       <div class="jk-pop-card jk-emoji-card" role="dialog" aria-label="Emoji reactions">
         <div class="jk-emoji-grid">
-          ${emotes.map(e => `<button type="button" class="jk-em-btn" data-jkem="${e}">${e}</button>`).join('')}
+          ${e.map(o=>`<button type="button" class="jk-em-btn" data-jkem="${o}">${o}</button>`).join("")}
         </div>
       </div>
-    `;
-    host.querySelectorAll('[data-jkem]').forEach(b => {
-      b.onclick = () => {
-        const em = b.dataset.jkem;
-        closePopover();
-        showAvatarBubble(0, em);
-        if (typeof playSfx === 'function') playSfx('reactionPop');
-      };
-    });
-  };
-
-  // Invite Friend handler (reusable across top bar, + seats, and Game Over)
-  const triggerInviteFriend = () => {
-    openJackarooInviteModal({
-      mode,
-      roomCode,
-      stake,
-      onSwitchMode: (nextMode) => {
-        m.close();
-        launchJackaroo(stake, rival, nextMode, botTier, roomCode);
-      },
-      onInviteFriend: (friend) => {
-        // Seat the invited friend into the first bot seat not yet replaced
-        const slot = players.find(p => p.isBot && !p.isInvitedFriend) || players.find(p => p.isBot);
-        if (slot) {
-          slot.name = friend.name;
-          slot.avatar = friend.avatar || '🎮';
-          slot.isInvitedFriend = true;
-          slot.micOn = true;
-          invitedGuests.push(friend);
-          lastActionText = `🤝 ${friend.name} joined your Jackaroo table!`;
-          showAvatarBubble(slot.seat, 'Ready to play! 🔥');
-          render();
-        }
-      }
-    });
-  };
-
-  // =========================================================================
-  // VS INTRO & GOLDEN WINGED GAME OVER SCREEN (Screenshots 1 & 7)
-  // =========================================================================
-  const renderVsIntro = () => {
-    const host = $('#jkOverlayHost', m);
-    if (!host) return;
-    if (!showVsIntro) { host.innerHTML = ''; return; }
-    const leftP = players[0];
-    const rightP = mode === '1v1' ? players[1] : players[1];
-    host.innerHTML = `
+    `,t.querySelectorAll("[data-jkem]").forEach(o=>{o.onclick=()=>{const a=o.dataset.jkem;be(),se(0,a),typeof playSfx=="function"&&playSfx("reactionPop")}})},ye=()=>{openJackarooInviteModal({mode:u,roomCode:_,stake:D,onSwitchMode:t=>{j.close(),launchJackaroo(D,h,t,T,_)},onInviteFriend:t=>{const e=l.find(o=>o.isBot&&!o.isInvitedFriend)||l.find(o=>o.isBot);e&&(e.name=t.name,e.avatar=t.avatar||"\u{1F3AE}",e.isInvitedFriend=!0,e.micOn=!0,io.push(t),R=`\u{1F91D} ${t.name} joined your Jackaroo table!`,se(e.seat,"Ready to play! \u{1F525}"),lt())}})},yo=()=>{const t=$("#jkOverlayHost",j);if(!t)return;if(!te){t.innerHTML="";return}const e=l[0],o=l[1];t.innerHTML=`
       <div class="jk-vs-overlay" id="jkVsOverlay" role="status" aria-label="Match Starting">
         <div class="jk-vs-banner">
-          <div class="jk-vs-ribbon left"><span>${leftP.color.badge}</span></div>
+          <div class="jk-vs-ribbon left"><span>${e.color.badge}</span></div>
           <div class="jk-vs-emblem">VS</div>
-          <div class="jk-vs-ribbon right"><span>${rightP.color.badge}</span></div>
+          <div class="jk-vs-ribbon right"><span>${o.color.badge}</span></div>
         </div>
         <div class="jk-vs-cols">
           <div class="jk-vs-col blue">
@@ -2140,45 +445,23 @@ function launchJackaroo(stake, rival, modeRaw, botTierRaw, roomCodeRaw, launchOp
               <i style="--b:#ef4444"></i><i style="--b:#38bdf8"></i>
               <i style="--b:#f59e0b"></i><i style="--b:#22c55e"></i>
             </div>
-            <div class="jk-rank-c">${leftP.color.badge}</div>
-            <div class="jk-vs-av">${jkAvatarHtml(leftP.avatar)}</div>
-            <b>${esc(leftP.name)}</b>
+            <div class="jk-rank-c">${e.color.badge}</div>
+            <div class="jk-vs-av">${jkAvatarHtml(e.avatar)}</div>
+            <b>${esc(e.name)}</b>
           </div>
           <div class="jk-vs-col gold">
             <div class="jk-4balls">
               <i style="--b:#ef4444"></i><i style="--b:#38bdf8"></i>
               <i style="--b:#f59e0b"></i><i style="--b:#22c55e"></i>
             </div>
-            <div class="jk-rank-c">${rightP.color.badge}</div>
-            <div class="jk-vs-av">${jkAvatarHtml(rightP.avatar)}</div>
-            <b>${esc(rightP.name)}</b>
+            <div class="jk-rank-c">${o.color.badge}</div>
+            <div class="jk-vs-av">${jkAvatarHtml(o.avatar)}</div>
+            <b>${esc(o.name)}</b>
           </div>
         </div>
         <small class="jk-vs-tap">Tap anywhere to start</small>
       </div>
-    `;
-    const ov = $('#jkVsOverlay', host);
-    const dismiss = () => {
-      if (!showVsIntro) return;
-      showVsIntro = false;
-      clearTimeout(vsTimer);
-      host.innerHTML = '';
-      if (!over) startTurnTimer();
-    };
-    if (ov) ov.onclick = dismiss;
-    clearTimeout(vsTimer);
-    vsTimer = setTimeout(dismiss, 1150);
-  };
-
-  const renderGameOverOverlay = (winTeam, res) => {
-    const host = $('#jkOverlayHost', m);
-    if (!host) return;
-    const myWon = winTeam === 0;
-    const meP = players[0];
-    const oppP = players.find(p => p.team === 1) || players[1];
-    let secs = 14;
-
-    host.innerHTML = `
+    `;const a=$("#jkVsOverlay",t),n=()=>{te&&(te=!1,clearTimeout(Te),t.innerHTML="",P||Ie())};a&&(a.onclick=n),clearTimeout(Te),Te=setTimeout(n,1150)},vo=(t,e)=>{const o=$("#jkOverlayHost",j);if(!o)return;const a=t===0,n=l[0],s=l.find(r=>r.team===1)||l[1];let i=14;o.innerHTML=`
       <div class="jk-go-overlay" id="jkGoOverlay" role="dialog" aria-label="Game Over">
         <div class="jk-go-crest">
           <svg viewBox="0 0 320 76" class="jk-wings-svg" aria-hidden="true">
@@ -2198,1166 +481,109 @@ function launchJackaroo(stake, rival, modeRaw, botTierRaw, roomCodeRaw, launchOp
         </div>
 
         <div class="jk-go-cols">
-          <div class="jk-go-col ${myWon ? 'win' : 'lose'}">
-            ${myWon ? '<div class="jk-win-tag">WIN</div>' : '<div class="jk-win-tag spacer">&nbsp;</div>'}
+          <div class="jk-go-col ${a?"win":"lose"}">
+            ${a?'<div class="jk-win-tag">WIN</div>':'<div class="jk-win-tag spacer">&nbsp;</div>'}
             <div class="jk-4balls">
               <i style="--b:#ef4444"></i><i style="--b:#38bdf8"></i>
               <i style="--b:#f59e0b"></i><i style="--b:#22c55e"></i>
             </div>
             <div class="jk-rank-c">C</div>
-            <div class="jk-vs-av">${jkAvatarHtml(meP.avatar)}</div>
-            <b>${esc(meP.name.slice(0, 12))}</b>
-            <span class="jk-pts-pill ${myWon ? 'plus' : 'minus'}">${myWon ? '+18' : '-18'}</span>
+            <div class="jk-vs-av">${jkAvatarHtml(n.avatar)}</div>
+            <b>${esc(n.name.slice(0,12))}</b>
+            <span class="jk-pts-pill ${a?"plus":"minus"}">${a?"+18":"-18"}</span>
           </div>
 
-          <div class="jk-go-col ${!myWon ? 'win' : 'lose'}">
-            ${!myWon ? '<div class="jk-win-tag">WIN</div>' : '<div class="jk-win-tag spacer">&nbsp;</div>'}
+          <div class="jk-go-col ${a?"lose":"win"}">
+            ${a?'<div class="jk-win-tag spacer">&nbsp;</div>':'<div class="jk-win-tag">WIN</div>'}
             <div class="jk-4balls">
               <i style="--b:#ef4444"></i><i style="--b:#38bdf8"></i>
               <i style="--b:#f59e0b"></i><i style="--b:#22c55e"></i>
             </div>
             <div class="jk-rank-c">C</div>
-            <div class="jk-vs-av">${jkAvatarHtml(oppP.avatar)}</div>
-            <b>${esc(oppP.name.slice(0, 12))}</b>
-            <span class="jk-pts-pill ${!myWon ? 'plus' : 'minus'}">${!myWon ? '+18' : '-18'}</span>
-            <button type="button" class="jk-add-f-btn" id="jkGoAddFriend" aria-label="Invite or add friend" title="Invite Friend">👤+</button>
+            <div class="jk-vs-av">${jkAvatarHtml(s.avatar)}</div>
+            <b>${esc(s.name.slice(0,12))}</b>
+            <span class="jk-pts-pill ${a?"minus":"plus"}">${a?"-18":"+18"}</span>
+            <button type="button" class="jk-add-f-btn" id="jkGoAddFriend" aria-label="Invite or add friend" title="Invite Friend">\u{1F464}+</button>
           </div>
         </div>
 
-        <div class="jk-go-reward">${esc(res.headline)} · ${esc(res.detail)}</div>
+        <div class="jk-go-reward">${esc(e.headline)} \xB7 ${esc(e.detail)}</div>
 
         <div class="jk-go-actions">
-          <button type="button" class="jk-go-exit-btn" id="jkGoExit" aria-label="Exit to Lobby">🚪</button>
-          <button type="button" class="jk-go-again-btn" id="jkGoAgain">Play Again (<span id="jkGoSec">${secs}</span>s)</button>
+          <button type="button" class="jk-go-exit-btn" id="jkGoExit" aria-label="Exit to Lobby">\u{1F6AA}</button>
+          <button type="button" class="jk-go-again-btn" id="jkGoAgain">Play Again (<span id="jkGoSec">${i}</span>s)</button>
         </div>
       </div>
-    `;
-
-    $('#jkGoExit', host).onclick = () => { clearInterval(rematchTimer); m.close(); };
-    $('#jkGoAgain', host).onclick = () => {
-      clearInterval(rematchTimer);
-      m.close();
-      launchJackaroo(stake, rival, mode, botTier, roomCode);
-    };
-    $('#jkGoAddFriend', host).onclick = () => triggerInviteFriend();
-
-    clearInterval(rematchTimer);
-    rematchTimer = setInterval(() => {
-      secs--;
-      const secEl = $('#jkGoSec', host);
-      if (secEl) secEl.textContent = String(Math.max(0, secs));
-      if (secs <= 0) clearInterval(rematchTimer);
-    }, 1000);
-  };
-
-  // =========================================================================
-  // GAME ENGINE FLOW (ANIMATED STEP-BY-STEP + SMART 1-TAP PLAY)
-  // =========================================================================
-  const snapshotJackarooState = (winnerTeamOverride) => ({
-    turnIdx,
-    lastActionText,
-    winnerTeam: winnerTeamOverride !== undefined ? winnerTeamOverride : null,
-    deck: deck.map(c => ({ id: c.id, rank: c.rank, suit: c.suit })),
-    discard: discard.map(c => ({ id: c.id, rank: c.rank, suit: c.suit })),
-    handsBySeat: players.reduce((acc, p) => {
-      acc[p.seat] = p.hand.map(c => ({ id: c.id, rank: c.rank, suit: c.suit }));
-      return acc;
-    }, {}),
-    marbles: marbles.map(mb => ({
-      id: mb.id, owner: mb.owner, idx: mb.idx,
-      zone: mb.zone, pos: mb.pos, homeIdx: mb.homeIdx, stepsFromStart: mb.stepsFromStart
-    }))
-  });
-
-  const applyJackarooSnapshot = (snap) => {
-    if (!snap || typeof snap !== 'object') return;
-    if (Array.isArray(snap.deck)) {
-      deck.length = 0;
-      snap.deck.forEach(c => deck.push({ id: c.id, rank: c.rank, suit: c.suit }));
-    }
-    if (Array.isArray(snap.discard)) {
-      discard.length = 0;
-      snap.discard.forEach(c => discard.push({ id: c.id, rank: c.rank, suit: c.suit }));
-    }
-    if (snap.handsBySeat && typeof snap.handsBySeat === 'object') {
-      players.forEach(p => {
-        const h = snap.handsBySeat[p.seat];
-        if (Array.isArray(h)) p.hand = h.map(c => ({ id: c.id, rank: c.rank, suit: c.suit }));
-      });
-    }
-    if (Array.isArray(snap.marbles)) {
-      snap.marbles.forEach(rm => {
-        const loc = marbles.find(x => x.id === rm.id);
-        if (loc) {
-          loc.zone = rm.zone;
-          loc.pos = rm.pos;
-          loc.homeIdx = rm.homeIdx;
-          loc.stepsFromStart = rm.stepsFromStart;
-        }
-      });
-    }
-    if (snap.turnIdx !== undefined) {
-      turnIdx = Math.max(0, Math.min(players.length - 1, Number(snap.turnIdx)));
-    }
-    if (snap.lastActionText) lastActionText = String(snap.lastActionText);
-  };
-
-  const endMatch = (winTeam, fromRemoteSync) => {
-    over = true;
-    cancelActiveAnim();
-    stopTurnTimer();
-    clearTimeout(hiddenPickTimer);
-    pendingHiddenDiscard = null;
-    if (isLiveOnline && liveSync && !fromRemoteSync) {
-      liveSync.pushState(snapshotJackarooState(winTeam));
-    }
-    const outcome = winTeam === myTeam ? 'win' : 'lose';
-    if (typeof me !== 'undefined' && me) {
-      me.stats = me.stats || {};
-      me.stats.jk_matches = Number(me.stats.jk_matches || 0) + 1;
-      if (outcome === 'win') me.stats.jk_wins = Number(me.stats.jk_wins || 0) + 1;
-      if (typeof saveMe === 'function') saveMe();
-    }
-    const res = settleArenaMatchOutcome(outcome, stake, 55, 38, 14);
-    if (outcome === 'win' && typeof spawnArenaSparks === 'function') {
-      spawnArenaSparks(m, '#fde047', 18);
-    }
-    render();
-    renderGameOverOverlay(winTeam, res);
-  };
-
-  const clearSelectionState = () => {
-    selectedCardId = null;
-    actionSubMode = null;
-    chosenSteps = null;
-    chosenSweep = false;
-    chosenAnyMarble = false;
-    jackMyMarbleId = null;
-    splitMarbleA = null;
-  };
-
-  const stopTurnTimer = () => {
-    clearInterval(turnTickTimer);
-    turnTickTimer = 0;
-    clearTimeout(turnAutoTimer);
-    turnAutoTimer = 0;
-    clearTimeout(botTimer);
-    botTimer = 0;
-    clearTimeout(hiddenPickTimer);
-    hiddenPickTimer = 0;
-  };
-
-  const updateTurnRingDom = () => {
-    if (over) return;
-    const remMs = Math.max(0, turnDeadline - Date.now());
-    const remSec = Math.ceil(remMs / 1000);
-    const frac = Math.max(0, Math.min(1, remMs / TURN_MS));
-    const fg = m.querySelector('.jk-corner-player.active .jk-turn-ring-fg');
-    const pill = m.querySelector('.jk-corner-player.active .jk-turn-pill');
-    if (fg) {
-      fg.style.strokeDashoffset = String((RING_CIRC * (1 - frac)).toFixed(1));
-      fg.classList.toggle('warn', remSec <= 7 && remSec > 4);
-      fg.classList.toggle('danger', remSec <= 4);
-    }
-    if (pill) {
-      pill.textContent = `${remSec}s`;
-      pill.classList.toggle('warn', remSec <= 7 && remSec > 4);
-      pill.classList.toggle('danger', remSec <= 4);
-    }
-  };
-
-  const runNoobHumanAutoTurn = () => {
-    if (over || isAnimating || turnIdx !== 0) return;
-    if (pendingHiddenDiscard) {
-      const p = pendingHiddenDiscard;
-      const enemy = findPlayer(p.targetSeat);
-      const pickIdx = enemy && enemy.hand.length ? Math.floor(Math.random() * enemy.hand.length) : 0;
-      p.resolvePick(pickIdx);
-      return;
-    }
-    stopTurnTimer();
-    const meP = players[0];
-    if (!meP || !meP.hand.length) { advanceTurn(false); return; }
-    const st = getStateObj();
-    const act = Rules.pickNoobAction(0, st);
-    if (!act) { advanceTurn(false); return; }
-
-    if (act.type === 'exit_base') {
-      const mb = marbles.find(x => x.id === act.marbleId);
-      if (mb) {
-        runAnimatedBaseExit(meP, mb, act.card, (extra) => advanceTurn(extra));
-        return;
-      }
-    } else if (act.type === 'move') {
-      const mb = marbles.find(x => x.id === act.marbleId);
-      if (mb) {
-        runAnimatedTrackedMove(
-          meP,
-          mb,
-          act.dest,
-          act.card,
-          `🤖 Auto-Bot moved ${act.steps > 0 ? '+' + act.steps : act.steps} (${act.card.rank}${act.card.suit})`,
-          (extra) => advanceTurn(extra)
-        );
-        return;
-      }
-    } else if (act.type === 'discard_enemy') {
-      runDiscardEnemy(meP, act.targetSeat, act.card, (extra) => advanceTurn(extra));
-      return;
-    } else if (act.type === 'swap') {
-      const myM = marbles.find(x => x.id === act.myMarbleId);
-      const oppM = marbles.find(x => x.id === act.oppMarbleId);
-      if (myM && oppM) {
-        runAnimatedSwap(meP, myM, oppM, act.card, () => advanceTurn(false));
-        return;
-      }
-    } else if (act.type === 'split7' && act.split) {
-      const sp = act.split;
-      const mA = marbles.find(x => x.id === sp.marbleAId);
-      const mB = marbles.find(x => x.id === sp.marbleBId);
-      if (mA && mB) {
-        const prevZoneA = mA.zone;
-        const prevZoneB = mB.zone;
-        const wpA = [marbleXY(mA), ...(sp.dA.path || []).map(n => { const p = nodeXY(mA.owner, n); return { x: p.x, y: p.y, isTeleport: Boolean(n.isTeleport) }; })];
-        clearSelectionState();
-        consumeCard(meP, act.card.id);
-        justDroppedCard = true;
-        lastActionText = `🤖 Auto-Bot splitting 7 (+${sp.stepA} & +${sp.stepB})…`;
-        render();
-        animateMarbleWaypoints(mA.id, wpA, () => {
-          if (over) return;
-          let capCount = 0;
-          (sp.dA.passedCaptures || []).forEach(id => { if (captureMarbleObj(marbles.find(x => x.id === id))) capCount++; });
-          mA.zone = sp.dA.zone; mA.pos = sp.dA.pos; mA.homeIdx = sp.dA.homeIdx; mA.stepsFromStart = sp.dA.stepsFromStart;
-          renderBoardSvg();
-          const wpB = [marbleXY(mB), ...(sp.dB.path || []).map(n => { const p = nodeXY(mB.owner, n); return { x: p.x, y: p.y, isTeleport: Boolean(n.isTeleport) }; })];
-          animateMarbleWaypoints(mB.id, wpB, () => {
-            if (over) return;
-            (sp.dB.passedCaptures || []).forEach(id => { if (captureMarbleObj(marbles.find(x => x.id === id))) capCount++; });
-            mB.zone = sp.dB.zone; mB.pos = sp.dB.pos; mB.homeIdx = sp.dB.homeIdx; mB.stepsFromStart = sp.dB.stepsFromStart;
-            const enteredHome = (prevZoneA !== 'home' && sp.dA.zone === 'home') || (prevZoneB !== 'home' && sp.dB.zone === 'home');
-            const extraTurn = Rules.shouldGrantExtraTurn({ capturedCount: capCount, enteredHome, discardedEnemy: false });
-            if (Rules.shouldGrantComboDraw({ capturedCount: capCount, enteredHome })) grantComboDraw(meP);
-            if (extraTurn) triggerComboPopup(enteredHome ? 'WIN BOX · +1 TURN!' : 'CAPTURE · +1 TURN!');
-            advanceTurn(extraTurn);
-          });
-        });
-        return;
-      }
-    }
-
-    // Fallback dead hand discard
-    clearSelectionState();
-    consumeCard(meP, act.card.id);
-    justDroppedCard = true;
-    lastActionText = `🤖 Auto-Bot discarded ${act.card.rank}${act.card.suit}`;
-    advanceTurn(false);
-  };
-
-  const resumeFromAfk = () => {
-    if (!playerAfk || over) return;
-    playerAfk = false;
-    const bar = $('#jkAfkBanner', m);
-    if (bar) bar.remove();
-    const dot = m.querySelector('.jk-afk-dot');
-    if (dot) dot.remove();
-    if (typeof toast === 'function') toast('👋 Manual control resumed!');
-    if (!isLiveOnline && isLocalTurnNow() && !isAnimating && !showVsIntro) {
-      clearTimeout(turnAutoTimer);
-      const remMs = Math.max(1200, turnDeadline - Date.now());
-      turnAutoTimer = setTimeout(() => {
-        if (over || isAnimating || !isLocalTurnNow() || isLiveOnline) return;
-        playerAfk = true;
-        if (typeof toast === 'function') toast('⏱️ 15s time up! Auto-Play Bot took over — tap screen to resume');
-        runNoobHumanAutoTurn();
-      }, remMs);
-    }
-  };
-
-  const startTurnTimer = () => {
-    stopTurnTimer();
-    if (over || showVsIntro) return;
-    const curP = players[turnIdx];
-    if (!curP) return;
-
-    turnDeadline = Date.now() + TURN_MS;
-    updateTurnRingDom();
-    turnTickTimer = setInterval(updateTurnRingDom, 100);
-
-    if (shouldRunBotFor(curP)) {
-      scheduleBotMove();
-    } else if (isLocalTurnNow()) {
-      if (isLiveOnline) {
-        // Live PvP: NEVER hijack human player's turn with AFK bot
-        return;
-      }
-      if (playerAfk) {
-        // 15s timer runs visibly, and after 3s noob bot auto-plays unless user taps screen!
-        const afkMs = Rules.getTurnActionDelayMs(false, true);
-        turnAutoTimer = setTimeout(() => {
-          if (over || isAnimating || !isLocalTurnNow() || !playerAfk || isLiveOnline) return;
-          runNoobHumanAutoTurn();
-        }, afkMs);
-      } else {
-        turnAutoTimer = setTimeout(() => {
-          if (over || isAnimating || !isLocalTurnNow() || isLiveOnline) return;
-          playerAfk = true;
-          if (typeof toast === 'function') toast('⏱️ 15s time up! Auto-Play Bot took over — tap screen to resume');
-          runNoobHumanAutoTurn();
-        }, TURN_MS);
-      }
-    } else {
-      // Remote real human turn in Live PvP — wait strictly for synced move, NEVER run bot!
-    }
-  };
-
-  const advanceTurn = (extraTurn = false, skipSync = false) => {
-    stopTurnTimer();
-    clearSelectionState();
-
-    const w = checkWinner();
-    if (w !== null) { endMatch(w, skipSync); return; }
-
-    if (extraTurn && players[turnIdx]) {
-      const curP = players[turnIdx];
-      refillHandsIfEmpty();
-      if (curP.hand.length === 0) {
-        const extraCard = drawCards(1);
-        if (extraCard.length) curP.hand.push(extraCard[0]);
-      }
-      if (curP.hand.length > 0) {
-        if (isLocalTurnNow()) {
-          const st = getStateObj();
-          const anyPlayable = players[myIdx].hand.some(c => Rules.isCardPlayable(c, mySeat, st));
-          const controlSeat = Rules.getControlSeat(mySeat, st);
-          const mateTag = controlSeat !== mySeat ? ` (Helping ${findPlayer(controlSeat)?.name || 'Partner'})` : '';
-          lastActionText = playerAfk && !isLiveOnline
-            ? '⚡ Bonus Turn! 🤖 Auto-Play ON (3s) — tap screen to resume'
-            : (!anyPlayable
-                ? `⚡ Bonus Turn! No playable card — tap any card to discard`
-                : `⚡ Bonus Turn! Play another glowing card${mateTag}!`);
-        } else {
-          lastActionText = `⚡ ${curP.color.emoji} ${curP.name} earned a Bonus Turn…`;
-        }
-        if (isLiveOnline && liveSync && !skipSync) {
-          liveSync.pushState(snapshotJackarooState(null));
-        }
-        render();
-        if (!over) startTurnTimer();
-        return;
-      }
-    }
-
-    refillHandsIfEmpty();
-    turnIdx = typeof Rules.getNextTurnIndex === 'function'
-      ? Rules.getNextTurnIndex(turnIdx, players, false)
-      : (turnIdx + 1) % players.length;
-
-    if (!over && isLocalTurnNow()) {
-      const st = getStateObj();
-      const anyPlayable = players[myIdx].hand.some(c => Rules.isCardPlayable(c, mySeat, st));
-      const controlSeat = Rules.getControlSeat(mySeat, st);
-      const mateTag = controlSeat !== mySeat ? ` · Playing for ${findPlayer(controlSeat)?.name || 'Partner'}!` : '';
-      if (playerAfk && !isLiveOnline) {
-        lastActionText = '🤖 Auto-Play ON (3s) — tap screen to take control';
-      } else if (!anyPlayable && players[myIdx].hand.length > 0) {
-        lastActionText = 'No playable card — tap any card to discard';
-      } else {
-        lastActionText = `Tap a glowing card to play${mateTag}`;
-      }
-    } else if (!over && players[turnIdx]) {
-      lastActionText = isLiveOnline && !players[turnIdx].isBot
-        ? `${players[turnIdx].color.emoji} Waiting for ${players[turnIdx].name}'s move…`
-        : `${players[turnIdx].color.emoji} ${players[turnIdx].name} is thinking…`;
-    }
-
-    if (isLiveOnline && liveSync && !skipSync) {
-      liveSync.pushState(snapshotJackarooState(null));
-    }
-
-    render();
-    if (!over) {
-      startTurnTimer();
-    }
-  };
-
-  const runAnimatedBaseExit = (moverPlayer, mb, card, onComplete) => {
-    stopTurnTimer();
-    const stoneOwner = findPlayer(mb.owner) || moverPlayer;
-    const startPt = marbleXY(mb);
-    const destPt = trackXY(stoneOwner.startPos);
-    clearSelectionState();
-    consumeCard(moverPlayer, card.id);
-    justDroppedCard = true;
-    lastActionText = `${moverPlayer.color.emoji} ${moverPlayer.seat === 0 ? 'Opening' : moverPlayer.name + ' opening'} stone with ${card.rank}${card.suit}…`;
-    render();
-
-    animateMarbleWaypoints(mb.id, [startPt, { x: destPt.x, y: destPt.y, isExit: true }], () => {
-      if (over) return;
-      const cap = captureAtPos(stoneOwner.seat, stoneOwner.startPos);
-      mb.zone = 'track';
-      mb.pos = stoneOwner.startPos;
-      mb.homeIdx = -1;
-      mb.stepsFromStart = 0;
-      const capturedCount = cap ? 1 : 0;
-      const extraTurn = Rules.shouldGrantExtraTurn({ capturedCount, enteredHome: false, discardedEnemy: false });
-      const comboGot = Rules.shouldGrantComboDraw({ capturedCount, enteredHome: false }) && grantComboDraw(moverPlayer);
-      if (cap) triggerComboPopup('CAPTURE · +1 TURN!');
-      lastActionText = `${moverPlayer.color.emoji} ${moverPlayer.seat === 0 ? 'Stone entered start square' : moverPlayer.name + ' opened a stone'} (${card.rank}${card.suit})${comboGot ? ' · +1 Card & Bonus Turn!' : ''}`;
-      if (typeof playSfx === 'function') playSfx(cap ? 'capture' : 'cardPlay');
-      if (typeof onComplete === 'function') onComplete(extraTurn);
-    });
-  };
-
-  const runAnimatedTrackedMove = (moverPlayer, mb, d, card, labelPrefix, onComplete) => {
-    stopTurnTimer();
-    const prevZone = mb.zone;
-    const startPt = marbleXY(mb);
-    const rawPath = (d.path && d.path.length)
-      ? d.path
-      : [{ zone: d.zone, pos: d.pos, homeIdx: d.homeIdx, isTeleport: d.teleported }];
-    const waypoints = [startPt, ...rawPath.map(node => {
-      const p = nodeXY(mb.owner, node);
-      return { x: p.x, y: p.y, isTeleport: Boolean(node.isTeleport) };
-    })];
-
-    clearSelectionState();
-    consumeCard(moverPlayer, card.id);
-    if (typeof playSfx === 'function') playSfx('cardPlay');
-    justDroppedCard = true;
-    lastActionText = `${labelPrefix}…`;
-    render();
-
-    animateMarbleWaypoints(mb.id, waypoints, () => {
-      if (over) return;
-      const moveControlSeat = Rules.getControlSeat(moverPlayer.seat, getStateObj());
-      const movedOwnStone = mb.owner === moveControlSeat;
-      let capturedCount = 0;
-      if (movedOwnStone && d.passedCaptures && d.passedCaptures.length) {
-        d.passedCaptures.forEach(cid => {
-          const vic = marbles.find(x => x.id === cid);
-          if (vic && captureMarbleObj(vic, mb.owner)) capturedCount++;
-        });
-      }
-      mb.zone = d.zone;
-      mb.pos = d.pos;
-      mb.homeIdx = d.homeIdx;
-      mb.stepsFromStart = d.stepsFromStart;
-
-      const enteredHome = movedOwnStone && prevZone !== 'home' && d.zone === 'home';
-      const extraTurn = Rules.shouldGrantExtraTurn({ capturedCount, enteredHome, discardedEnemy: false });
-      const comboGot = Rules.shouldGrantComboDraw({ capturedCount, enteredHome }) && grantComboDraw(moverPlayer);
-      if (capturedCount > 0 || enteredHome) {
-        triggerComboPopup(capturedCount > 1 ? 'MEGA SWEEP · +1 TURN!' : enteredHome ? 'WIN BOX · +1 TURN!' : 'CAPTURE · +1 TURN!');
-      } else if (d.teleported) {
-        triggerComboPopup('TELEPORT!');
-      }
-
-      lastActionText = `${labelPrefix}${capturedCount > 0 ? ` 💥 Captured ${capturedCount}!` : ''}${d.teleported ? ' 🌀 Teleported!' : ''}${enteredHome ? ' ⭐ Win Box!' : ''}${comboGot ? ' +1 Card & Bonus Turn!' : (extraTurn ? ' + Bonus Turn!' : '')}`;
-      if (typeof playSfx === 'function') playSfx(capturedCount > 0 ? 'capture' : (enteredHome ? 'rowClear' : 'pawnStep'));
-      if (typeof onComplete === 'function') onComplete(extraTurn);
-    });
-  };
-
-  const runAnimatedSwap = (moverPlayer, myM, oppM, card, onComplete) => {
-    stopTurnTimer();
-    const ptA = marbleXY(myM);
-    const ptB = marbleXY(oppM);
-    clearSelectionState();
-    consumeCard(moverPlayer, card.id);
-    justDroppedCard = true;
-    lastActionText = `🔀 Swapping stones with ${card.rank}${card.suit}…`;
-    render();
-
-    animateDualSwap(myM.id, ptA, oppM.id, ptB, () => {
-      if (over) return;
-      const tmp = myM.pos;
-      myM.pos = oppM.pos;
-      oppM.pos = tmp;
-      const myOwner = findPlayer(myM.owner);
-      const oppOwner = findPlayer(oppM.owner);
-      if (myOwner) myM.stepsFromStart = ((myM.pos - myOwner.startPos) % TRACK_LEN + TRACK_LEN) % TRACK_LEN;
-      if (oppOwner) oppM.stepsFromStart = ((oppM.pos - oppOwner.startPos) % TRACK_LEN + TRACK_LEN) % TRACK_LEN;
-      const pt = trackXY(myM.pos);
-      burstCoord = { x: pt.x, y: pt.y, color: moverPlayer.color.hex };
-      triggerComboPopup('SWAPPED!');
-      lastActionText = `🔀 ${moverPlayer.seat === 0 ? 'Swapped stones' : moverPlayer.name + ' swapped stones'} with ${oppOwner?.name || 'Rival'}!`;
-      if (typeof playSfx === 'function') playSfx('duelCorrect');
-      if (typeof onComplete === 'function') onComplete(false);
-    });
-  };
-
-  const runDiscardEnemy = (moverPlayer, targetSeat, card, onComplete, chosenIdx) => {
-    const enemy = targetSeat !== null ? findPlayer(targetSeat) : null;
-    if (!enemy || !enemy.hand.length) {
-      if (typeof toast === 'function') toast('No rival cards left to discard!');
-      return;
-    }
-    stopTurnTimer();
-    clearSelectionState();
-    consumeCard(moverPlayer, card.id);
-    justDroppedCard = true;
-    const idx = typeof chosenIdx === 'number' && chosenIdx >= 0 && chosenIdx < enemy.hand.length
-      ? chosenIdx
-      : Math.floor(Math.random() * enemy.hand.length);
-    const burned = enemy.hand.splice(idx, 1)[0];
-    if (burned) discard.push(burned);
-    const burnedTxt = burned ? ` (${burned.rank}${burned.suit})` : '';
-    const extraTurn = Rules.shouldGrantExtraTurn({ capturedCount: 0, enteredHome: false, discardedEnemy: true });
-    triggerComboPopup('CARD DISCARDED!');
-    lastActionText = `🔥 ${moverPlayer.seat === 0 ? 'Forced' : moverPlayer.name + ' forced'} ${enemy.name} to discard${burnedTxt} · Turn passed`;
-    if (typeof playSfx === 'function') playSfx(moverPlayer.seat === 0 ? 'duelCorrect' : 'duelWrong');
-    if (typeof onComplete === 'function') onComplete(extraTurn);
-  };
-
-  /**
-   * Red Queen (1v1) Power: lets the human player choose ONE of the opponent's
-   * hidden (face-down) cards to reveal & discard, then passes turn to opponent.
-   */
-  const openHiddenDiscardPicker = (moverPlayer, targetSeat, card, onComplete) => {
-    const enemy = targetSeat !== null ? findPlayer(targetSeat) : null;
-    if (!enemy || !enemy.hand.length) {
-      if (typeof toast === 'function') toast('No rival cards left to discard!');
-      return;
-    }
-    const host = $('#jkOverlayHost', m);
-    if (!host) {
-      runDiscardEnemy(moverPlayer, targetSeat, card, onComplete);
-      return;
-    }
-
-    clearSelectionState();
-    let resolved = false;
-
-    const resolvePick = (idx) => {
-      if (resolved || over) return;
-      resolved = true;
-      clearTimeout(hiddenPickTimer);
-      pendingHiddenDiscard = null;
-      stopTurnTimer();
-
-      const safeIdx = Math.max(0, Math.min(enemy.hand.length - 1, idx));
-      const pickedCard = enemy.hand[safeIdx];
-      const btn = host.querySelector(`[data-jkhidx="${safeIdx}"]`);
-      host.querySelectorAll('[data-jkhidx]').forEach(el => { el.disabled = true; });
-      if (btn && pickedCard) {
-        btn.classList.add('revealed', pickedCard.red ? 'red' : 'blk');
-        btn.innerHTML = `
-          <span class="jk-c-corner"><b>${pickedCard.rank}</b><i>${pickedCard.suit}</i></span>
-          <div class="jk-c-art">${renderCardArt(pickedCard)}</div>
-          <span class="jk-hpick-burn">🔥 BURNED</span>
-        `;
-      }
-      const subEl = $('#jkHPickSub', host);
-      if (subEl && pickedCard) {
-        subEl.textContent = `🔥 Discarded ${enemy.name}'s ${pickedCard.rank}${pickedCard.suit}! Turn passing…`;
-      }
-      if (typeof playSfx === 'function') playSfx('duelCorrect');
-
-      hiddenPickTimer = setTimeout(() => {
-        if (over) return;
-        host.innerHTML = '';
-        consumeCard(moverPlayer, card.id);
-        justDroppedCard = true;
-        const removed = enemy.hand.splice(safeIdx, 1)[0];
-        if (removed) discard.push(removed);
-        const extraTurn = Rules.shouldGrantExtraTurn({ capturedCount: 0, enteredHome: false, discardedEnemy: true });
-        triggerComboPopup('CARD BURNED!');
-        lastActionText = `🔥 Sniped ${enemy.name}'s hidden ${removed ? removed.rank + removed.suit : 'card'} · Turn passed`;
-        if (typeof onComplete === 'function') onComplete(extraTurn);
-      }, 680);
-    };
-
-    pendingHiddenDiscard = { targetSeat, resolvePick };
-
-    // Ensure the player always has at least 8 seconds to pick a hidden card if they tapped Red Q near timeout
-    if (!playerAfk && turnDeadline - Date.now() < 8000) {
-      turnDeadline = Date.now() + 8000;
-      clearTimeout(turnAutoTimer);
-      turnAutoTimer = setTimeout(() => {
-        if (over || isAnimating || turnIdx !== 0) return;
-        playerAfk = true;
-        runNoobHumanAutoTurn();
-      }, 8000);
-      updateTurnRingDom();
-    }
-
-    host.innerHTML = `
+    `,$("#jkGoExit",o).onclick=()=>{clearInterval(Yt),j.close()},$("#jkGoAgain",o).onclick=()=>{clearInterval(Yt),j.close(),launchJackaroo(D,h,u,T,_)},$("#jkGoAddFriend",o).onclick=()=>ye(),clearInterval(Yt),Yt=setInterval(()=>{i--;const r=$("#jkGoSec",o);r&&(r.textContent=String(Math.max(0,i))),i<=0&&clearInterval(Yt)},1e3)},Fe=t=>({turnIdx:at,lastActionText:R,winnerTeam:t!==void 0?t:null,deck:U.map(e=>({id:e.id,rank:e.rank,suit:e.suit})),discard:Q.map(e=>({id:e.id,rank:e.rank,suit:e.suit})),handsBySeat:l.reduce((e,o)=>(e[o.seat]=o.hand.map(a=>({id:a.id,rank:a.rank,suit:a.suit})),e),{}),marbles:B.map(e=>({id:e.id,owner:e.owner,idx:e.idx,zone:e.zone,pos:e.pos,homeIdx:e.homeIdx,stepsFromStart:e.stepsFromStart}))}),ho=t=>{!t||typeof t!="object"||(Array.isArray(t.deck)&&(U.length=0,t.deck.forEach(e=>U.push({id:e.id,rank:e.rank,suit:e.suit}))),Array.isArray(t.discard)&&(Q.length=0,t.discard.forEach(e=>Q.push({id:e.id,rank:e.rank,suit:e.suit}))),t.handsBySeat&&typeof t.handsBySeat=="object"&&l.forEach(e=>{const o=t.handsBySeat[e.seat];Array.isArray(o)&&(e.hand=o.map(a=>({id:a.id,rank:a.rank,suit:a.suit})))}),Array.isArray(t.marbles)&&t.marbles.forEach(e=>{const o=B.find(a=>a.id===e.id);o&&(o.zone=e.zone,o.pos=e.pos,o.homeIdx=e.homeIdx,o.stepsFromStart=e.stepsFromStart)}),t.turnIdx!==void 0&&(at=Math.max(0,Math.min(l.length-1,Number(t.turnIdx)))),t.lastActionText&&(R=String(t.lastActionText)))},Ze=(t,e)=>{P=!0,Vt(),vt(),clearTimeout(ee),Gt=null,z&&$t&&!e&&$t.pushState(Fe(t));const o=t===xe?"win":"lose";typeof me<"u"&&me&&(me.stats=me.stats||{},me.stats.jk_matches=Number(me.stats.jk_matches||0)+1,o==="win"&&(me.stats.jk_wins=Number(me.stats.jk_wins||0)+1),typeof saveMe=="function"&&saveMe());const a=settleArenaMatchOutcome(o,D,55,38,14);o==="win"&&typeof spawnArenaSparks=="function"&&spawnArenaSparks(j,"#fde047",18),lt(),vo(t,a)},St=()=>{_t=null,q=null,nt=null,Zt=!1,Se=!1,Kt=null,xt=null},vt=()=>{clearInterval(_e),_e=0,clearTimeout(Ht),Ht=0,clearTimeout(Ce),Ce=0,clearTimeout(ee),ee=0},Je=()=>{if(P)return;const t=Math.max(0,Et-Date.now()),e=Math.ceil(t/1e3),o=Math.max(0,Math.min(1,t/Me)),a=j.querySelector(".jk-corner-player.active .jk-turn-ring-fg"),n=j.querySelector(".jk-corner-player.active .jk-turn-pill");a&&(a.style.strokeDashoffset=String((He*(1-o)).toFixed(1)),a.classList.toggle("warn",e<=7&&e>4),a.classList.toggle("danger",e<=4)),n&&(n.textContent=`${e}s`,n.classList.toggle("warn",e<=7&&e>4),n.classList.toggle("danger",e<=4))},Re=()=>{if(P||dt||at!==0)return;if(Gt){const a=Gt,n=mt(a.targetSeat),s=n&&n.hand.length?Math.floor(Math.random()*n.hand.length):0;a.resolvePick(s);return}vt();const t=l[0];if(!t||!t.hand.length){et(!1);return}const e=Ft(),o=d.pickNoobAction(0,e);if(!o){et(!1);return}if(o.type==="exit_base"){const a=B.find(n=>n.id===o.marbleId);if(a){Le(t,a,o.card,n=>et(n));return}}else if(o.type==="move"){const a=B.find(n=>n.id===o.marbleId);if(a){re(t,a,o.dest,o.card,`\u{1F916} Auto-Bot moved ${o.steps>0?"+"+o.steps:o.steps} (${o.card.rank}${o.card.suit})`,n=>et(n));return}}else if(o.type==="discard_enemy"){he(t,o.targetSeat,o.card,a=>et(a));return}else if(o.type==="swap"){const a=B.find(s=>s.id===o.myMarbleId),n=B.find(s=>s.id===o.oppMarbleId);if(a&&n){ve(t,a,n,o.card,()=>et(!1));return}}else if(o.type==="split7"&&o.split){const a=o.split,n=B.find(i=>i.id===a.marbleAId),s=B.find(i=>i.id===a.marbleBId);if(n&&s){const i=n.zone,r=s.zone,p=[Pt(n),...(a.dA.path||[]).map(f=>{const k=oe(n.owner,f);return{x:k.x,y:k.y,isTeleport:!!f.isTeleport}})];St(),Nt(t,o.card.id),jt=!0,R=`\u{1F916} Auto-Bot splitting 7 (+${a.stepA} & +${a.stepB})\u2026`,lt(),ae(n.id,p,()=>{if(P)return;let f=0;(a.dA.passedCaptures||[]).forEach(c=>{ne(B.find(b=>b.id===c))&&f++}),n.zone=a.dA.zone,n.pos=a.dA.pos,n.homeIdx=a.dA.homeIdx,n.stepsFromStart=a.dA.stepsFromStart,De();const k=[Pt(s),...(a.dB.path||[]).map(c=>{const b=oe(s.owner,c);return{x:b.x,y:b.y,isTeleport:!!c.isTeleport}})];ae(s.id,k,()=>{if(P)return;(a.dB.passedCaptures||[]).forEach(y=>{ne(B.find(v=>v.id===y))&&f++}),s.zone=a.dB.zone,s.pos=a.dB.pos,s.homeIdx=a.dB.homeIdx,s.stepsFromStart=a.dB.stepsFromStart;const c=i!=="home"&&a.dA.zone==="home"||r!=="home"&&a.dB.zone==="home",b=d.shouldGrantExtraTurn({capturedCount:f,enteredHome:c,discardedEnemy:!1});d.shouldGrantComboDraw({capturedCount:f,enteredHome:c})&&Be(t),b&&Dt(c?"WIN BOX \xB7 +1 TURN!":"CAPTURE \xB7 +1 TURN!"),et(b)})});return}}St(),Nt(t,o.card.id),jt=!0,R=`\u{1F916} Auto-Bot discarded ${o.card.rank}${o.card.suit}`,et(!1)},Ke=()=>{if(!yt||P)return;yt=!1;const t=$("#jkAfkBanner",j);t&&t.remove();const e=j.querySelector(".jk-afk-dot");if(e&&e.remove(),typeof toast=="function"&&toast("\u{1F44B} Manual control resumed!"),!z&&bt()&&!dt&&!te){clearTimeout(Ht);const o=Math.max(1200,Et-Date.now());Ht=setTimeout(()=>{P||dt||!bt()||z||(yt=!0,typeof toast=="function"&&toast("\u23F1\uFE0F 15s time up! Auto-Play Bot took over \u2014 tap screen to resume"),Re())},o)}},Ie=()=>{if(vt(),P||te)return;const t=l[at];if(t){if(Et=Date.now()+Me,Je(),_e=setInterval(Je,100),pe(t))$o();else if(bt()){if(z)return;if(yt){const e=d.getTurnActionDelayMs(!1,!0);Ht=setTimeout(()=>{P||dt||!bt()||!yt||z||Re()},e)}else Ht=setTimeout(()=>{P||dt||!bt()||z||(yt=!0,typeof toast=="function"&&toast("\u23F1\uFE0F 15s time up! Auto-Play Bot took over \u2014 tap screen to resume"),Re())},Me)}}},et=(t=!1,e=!1)=>{vt(),St();const o=fo();if(o!==null){Ze(o,e);return}if(t&&l[at]){const a=l[at];if(Ve(),a.hand.length===0){const n=Tt(1);n.length&&a.hand.push(n[0])}if(a.hand.length>0){if(bt()){const n=Ft(),s=l[tt].hand.some(p=>d.isCardPlayable(p,it,n)),i=d.getControlSeat(it,n),r=i!==it?` (Helping ${mt(i)?.name||"Partner"})`:"";R=yt&&!z?"\u26A1 Bonus Turn! \u{1F916} Auto-Play ON (3s) \u2014 tap screen to resume":s?`\u26A1 Bonus Turn! Play another glowing card${r}!`:"\u26A1 Bonus Turn! No playable card \u2014 tap any card to discard"}else R=`\u26A1 ${a.color.emoji} ${a.name} earned a Bonus Turn\u2026`;z&&$t&&!e&&$t.pushState(Fe(null)),lt(),P||Ie();return}}if(Ve(),at=typeof d.getNextTurnIndex=="function"?d.getNextTurnIndex(at,l,!1):(at+1)%l.length,!P&&bt()){const a=Ft(),n=l[tt].hand.some(r=>d.isCardPlayable(r,it,a)),s=d.getControlSeat(it,a),i=s!==it?` \xB7 Playing for ${mt(s)?.name||"Partner"}!`:"";yt&&!z?R="\u{1F916} Auto-Play ON (3s) \u2014 tap screen to take control":!n&&l[tt].hand.length>0?R="No playable card \u2014 tap any card to discard":R=`Tap a glowing card to play${i}`}else!P&&l[at]&&(R=z&&!l[at].isBot?`${l[at].color.emoji} Waiting for ${l[at].name}'s move\u2026`:`${l[at].color.emoji} ${l[at].name} is thinking\u2026`);z&&$t&&!e&&$t.pushState(Fe(null)),lt(),P||Ie()},Le=(t,e,o,a)=>{vt();const n=mt(e.owner)||t,s=Pt(e),i=Jt(n.startPos);St(),Nt(t,o.id),jt=!0,R=`${t.color.emoji} ${t.seat===0?"Opening":t.name+" opening"} stone with ${o.rank}${o.suit}\u2026`,lt(),ae(e.id,[s,{x:i.x,y:i.y,isExit:!0}],()=>{if(P)return;const r=uo(n.seat,n.startPos);e.zone="track",e.pos=n.startPos,e.homeIdx=-1,e.stepsFromStart=0;const p=r?1:0,f=d.shouldGrantExtraTurn({capturedCount:p,enteredHome:!1,discardedEnemy:!1}),k=d.shouldGrantComboDraw({capturedCount:p,enteredHome:!1})&&Be(t);r&&Dt("CAPTURE \xB7 +1 TURN!"),R=`${t.color.emoji} ${t.seat===0?"Stone entered start square":t.name+" opened a stone"} (${o.rank}${o.suit})${k?" \xB7 +1 Card & Bonus Turn!":""}`,typeof playSfx=="function"&&playSfx(r?"capture":"cardPlay"),typeof a=="function"&&a(f)})},re=(t,e,o,a,n,s)=>{vt();const i=e.zone,r=Pt(e),p=o.path&&o.path.length?o.path:[{zone:o.zone,pos:o.pos,homeIdx:o.homeIdx,isTeleport:o.teleported}],f=[r,...p.map(k=>{const c=oe(e.owner,k);return{x:c.x,y:c.y,isTeleport:!!k.isTeleport}})];St(),Nt(t,a.id),typeof playSfx=="function"&&playSfx("cardPlay"),jt=!0,R=`${n}\u2026`,lt(),ae(e.id,f,()=>{if(P)return;const k=d.getControlSeat(t.seat,Ft()),c=e.owner===k;let b=0;c&&o.passedCaptures&&o.passedCaptures.length&&o.passedCaptures.forEach(w=>{const N=B.find(ft=>ft.id===w);N&&ne(N,e.owner)&&b++}),e.zone=o.zone,e.pos=o.pos,e.homeIdx=o.homeIdx,e.stepsFromStart=o.stepsFromStart;const y=c&&i!=="home"&&o.zone==="home",v=d.shouldGrantExtraTurn({capturedCount:b,enteredHome:y,discardedEnemy:!1}),L=d.shouldGrantComboDraw({capturedCount:b,enteredHome:y})&&Be(t);b>0||y?Dt(b>1?"MEGA SWEEP \xB7 +1 TURN!":y?"WIN BOX \xB7 +1 TURN!":"CAPTURE \xB7 +1 TURN!"):o.teleported&&Dt("TELEPORT!"),R=`${n}${b>0?` \u{1F4A5} Captured ${b}!`:""}${o.teleported?" \u{1F300} Teleported!":""}${y?" \u2B50 Win Box!":""}${L?" +1 Card & Bonus Turn!":v?" + Bonus Turn!":""}`,typeof playSfx=="function"&&playSfx(b>0?"capture":y?"rowClear":"pawnStep"),typeof s=="function"&&s(v)})},ve=(t,e,o,a,n)=>{vt();const s=Pt(e),i=Pt(o);St(),Nt(t,a.id),jt=!0,R=`\u{1F500} Swapping stones with ${a.rank}${a.suit}\u2026`,lt(),po(e.id,s,o.id,i,()=>{if(P)return;const r=e.pos;e.pos=o.pos,o.pos=r;const p=mt(e.owner),f=mt(o.owner);p&&(e.stepsFromStart=((e.pos-p.startPos)%g+g)%g),f&&(o.stepsFromStart=((o.pos-f.startPos)%g+g)%g);const k=Jt(e.pos);qt={x:k.x,y:k.y,color:t.color.hex},Dt("SWAPPED!"),R=`\u{1F500} ${t.seat===0?"Swapped stones":t.name+" swapped stones"} with ${f?.name||"Rival"}!`,typeof playSfx=="function"&&playSfx("duelCorrect"),typeof n=="function"&&n(!1)})},he=(t,e,o,a,n)=>{const s=e!==null?mt(e):null;if(!s||!s.hand.length){typeof toast=="function"&&toast("No rival cards left to discard!");return}vt(),St(),Nt(t,o.id),jt=!0;const i=typeof n=="number"&&n>=0&&n<s.hand.length?n:Math.floor(Math.random()*s.hand.length),r=s.hand.splice(i,1)[0];r&&Q.push(r);const p=r?` (${r.rank}${r.suit})`:"",f=d.shouldGrantExtraTurn({capturedCount:0,enteredHome:!1,discardedEnemy:!0});Dt("CARD DISCARDED!"),R=`\u{1F525} ${t.seat===0?"Forced":t.name+" forced"} ${s.name} to discard${p} \xB7 Turn passed`,typeof playSfx=="function"&&playSfx(t.seat===0?"duelCorrect":"duelWrong"),typeof a=="function"&&a(f)},jo=(t,e,o,a)=>{const n=e!==null?mt(e):null;if(!n||!n.hand.length){typeof toast=="function"&&toast("No rival cards left to discard!");return}const s=$("#jkOverlayHost",j);if(!s){he(t,e,o,a);return}St();let i=!1;const r=p=>{if(i||P)return;i=!0,clearTimeout(ee),Gt=null,vt();const f=Math.max(0,Math.min(n.hand.length-1,p)),k=n.hand[f],c=s.querySelector(`[data-jkhidx="${f}"]`);s.querySelectorAll("[data-jkhidx]").forEach(y=>{y.disabled=!0}),c&&k&&(c.classList.add("revealed",k.red?"red":"blk"),c.innerHTML=`
+          <span class="jk-c-corner"><b>${k.rank}</b><i>${k.suit}</i></span>
+          <div class="jk-c-art">${Qe(k)}</div>
+          <span class="jk-hpick-burn">\u{1F525} BURNED</span>
+        `);const b=$("#jkHPickSub",s);b&&k&&(b.textContent=`\u{1F525} Discarded ${n.name}'s ${k.rank}${k.suit}! Turn passing\u2026`),typeof playSfx=="function"&&playSfx("duelCorrect"),ee=setTimeout(()=>{if(P)return;s.innerHTML="",Nt(t,o.id),jt=!0;const y=n.hand.splice(f,1)[0];y&&Q.push(y);const v=d.shouldGrantExtraTurn({capturedCount:0,enteredHome:!1,discardedEnemy:!0});Dt("CARD BURNED!"),R=`\u{1F525} Sniped ${n.name}'s hidden ${y?y.rank+y.suit:"card"} \xB7 Turn passed`,typeof a=="function"&&a(v)},680)};Gt={targetSeat:e,resolvePick:r},!yt&&Et-Date.now()<8e3&&(Et=Date.now()+8e3,clearTimeout(Ht),Ht=setTimeout(()=>{P||dt||at!==0||(yt=!0,Re())},8e3),Je()),s.innerHTML=`
       <div class="jk-hpick-overlay" data-testid="jk-hidden-discard-picker" role="dialog" aria-label="Choose rival hidden card to discard">
         <div class="jk-hpick-card">
           <div class="jk-hpick-head">
-            <span class="jk-hpick-badge">Q♥ POWER</span>
-            <b>Pick ${esc(enemy.name)}'s Hidden Card</b>
+            <span class="jk-hpick-badge">Q\u2665 POWER</span>
+            <b>Pick ${esc(n.name)}'s Hidden Card</b>
             <small id="jkHPickSub">Tap 1 face-down card to destroy it &amp; play again!</small>
           </div>
           <div class="jk-hpick-grid">
-            ${enemy.hand.map((_, i) => `
-              <button type="button" class="jk-hpick-item" data-jkhidx="${i}" aria-label="Pick hidden card ${i + 1}">
-                <span class="jk-hpick-crest">✦</span>
+            ${n.hand.map((p,f)=>`
+              <button type="button" class="jk-hpick-item" data-jkhidx="${f}" aria-label="Pick hidden card ${f+1}">
+                <span class="jk-hpick-crest">\u2726</span>
                 <b>?</b>
-                <small>#${i + 1}</small>
+                <small>#${f+1}</small>
               </button>
-            `).join('')}
+            `).join("")}
           </div>
         </div>
       </div>
-    `;
-
-    host.querySelectorAll('[data-jkhidx]').forEach(btn => {
-      btn.onclick = () => resolvePick(Number(btn.dataset.jkhidx));
-    });
-  };
-
-  const finishBotTurn = (p, extraTurn = false) => {
-    if (over) return;
-    if (Math.random() < 0.24) {
-      const lines = p.team === 0 ? ['Nice move! 🔥', 'Let\'s finish!', 'Good play!'] : ['Watch out! 😎', 'My turn!', 'Good game!'];
-      showAvatarBubble(p.seat, lines[Math.floor(Math.random() * lines.length)]);
-    }
-    advanceTurn(Boolean(extraTurn));
-  };
-
-  const scheduleBotMove = () => {
-    clearTimeout(botTimer);
-    const curCheck = players[turnIdx];
-    if (!curCheck || !shouldRunBotFor(curCheck)) return; // HARD BLOCK: Never run bot AI on human seats!
-    const thinkMs = Rules.getTurnActionDelayMs(true, false);
-    botTimer = setTimeout(() => {
-      if (over || isAnimating) return;
-      const p = players[turnIdx];
-      if (!p || !shouldRunBotFor(p)) return;
-      if (!p.hand.length) { advanceTurn(false); return; }
-
-      const st = getStateObj();
-      const controlSeat = Rules.getControlSeat(p.seat, st);
-      const myMarbles = marbles.filter(x => x.owner === controlSeat);
-      const baseM = myMarbles.filter(x => x.zone === 'base');
-      const activeM = myMarbles.filter(x => x.zone !== 'base');
-      const trackM = myMarbles.filter(x => x.zone === 'track');
-
-      // 1. Prioritize Home entry or Capture (including King sweep in 1v1!)
-      for (const c of p.hand) {
-        const role = Rules.getCardRole(c, mode);
-        if (!role.steps || !role.steps.length) continue;
-        for (const stp of role.steps) {
-          const pool = role.anyMarble
-            ? marbles.filter(x => Rules.canCard5MoveMarble(x, controlSeat, players))
-            : activeM;
-          for (const mb of pool) {
-            if (mb.owner !== controlSeat && !role.anyMarble) continue;
-            const d = Rules.computeMove(mb, stp, st, { sweepCapture: Boolean(role.sweepCapture), moverSeat: controlSeat });
-            if (!d.valid) continue;
-            if ((mb.owner === controlSeat && mb.zone !== 'home' && d.zone === 'home') || (mb.owner === controlSeat && d.passedCaptures && d.passedCaptures.length)) {
-              runAnimatedTrackedMove(p, mb, d, c, `${p.color.emoji} ${p.name} played ${c.rank}${c.suit}`, (extra) => finishBotTurn(p, extra));
-              return;
-            }
-          }
-        }
-      }
-
-      // 2. Exit base with A, 2, or K (if allowed in mode)
-      if (baseM.length && Rules.canExitBase(p.seat, st)) {
-        const exitCard = p.hand.find(c => Rules.getCardRole(c, mode).canExitBase);
-        if (exitCard) {
-          runAnimatedBaseExit(p, baseM[0], exitCard, (extra) => finishBotTurn(p, extra));
-          return;
-        }
-      }
-
-      // 3. Black Jack Swap (never swap stones sitting on their own Safe-Start square!)
-      const mySwappableTrack = trackM.filter(x => !Rules.isSafeStartMarble(x, players));
-      if (mySwappableTrack.length) {
-        const jCard = p.hand.find(c => Rules.getCardRole(c, mode).canSwap);
-        const oppTargets = marbles.filter(x => x.zone === 'track' && findPlayer(x.owner)?.team !== p.team && !Rules.isSafeStartMarble(x, players));
-        if (jCard && oppTargets.length) {
-          oppTargets.sort((a, b) => b.stepsFromStart - a.stepsFromStart);
-          const myBehind = mySwappableTrack.slice().sort((a, b) => a.stepsFromStart - b.stepsFromStart)[0];
-          const target = oppTargets[0];
-          if (target.stepsFromStart > myBehind.stepsFromStart) {
-            runAnimatedSwap(p, myBehind, target, jCard, () => finishBotTurn(p, false));
-            return;
-          }
-        }
-      }
-
-      // 4. Red Queen (1v1) or 10 Discard rival card (+ Bonus Turn!)
-      {
-        const discCard = p.hand.find(c => Rules.getCardRole(c, mode).canDiscardNext);
-        const targetSeat = Rules.getNextOpponentSeat(p.seat, players);
-        if (discCard && targetSeat !== null && (discCard.rank === 'Q' || Math.random() < (botTier === 'pro' ? 0.6 : 0.4))) {
-          runDiscardEnemy(p, targetSeat, discCard, (extra) => finishBotTurn(p, extra));
-          return;
-        }
-      }
-
-      // 5. Normal best forward/backward move (prefer furthest advanced stone, respect Card 5 safe-start immunity!)
-      const rankedActive = activeM.slice().sort((a, b) => b.stepsFromStart - a.stepsFromStart);
-      for (const c of p.hand) {
-        const role = Rules.getCardRole(c, mode);
-        if (!role.steps || !role.steps.length) continue;
-        const pool = role.anyMarble
-          ? marbles.filter(x => Rules.canCard5MoveMarble(x, controlSeat, players))
-          : rankedActive;
-        for (const stp of role.steps) {
-          for (const mb of pool) {
-            const d = Rules.computeMove(mb, stp, st, { sweepCapture: Boolean(role.sweepCapture), moverSeat: controlSeat });
-            if (d.valid) {
-              runAnimatedTrackedMove(
-                p,
-                mb,
-                d,
-                c,
-                `${p.color.emoji} ${p.name} moved ${stp > 0 ? '+' + stp : stp} with ${c.rank}${c.suit}`,
-                (extra) => finishBotTurn(p, extra)
-              );
-              return;
-            }
-          }
-        }
-      }
-
-      // 6. Discard unplayable card
-      stopTurnTimer();
-      if (p.hand.length) {
-        const burned = p.hand.shift();
-        discard.push(burned);
-        justDroppedCard = true;
-        lastActionText = `${p.color.emoji} ${p.name} discarded ${burned.rank}${burned.suit}`;
-      }
-      finishBotTurn(p, false);
-    }, thinkMs);
-  };
-
-  // Returns Map<marbleId, { dest, steps, label }> for highlighting stones AND destination target rings
-  const getSelectableTargets = () => {
-    const map = new Map();
-    if (over || isAnimating || !isLocalTurnNow() || !selectedCardId) return map;
-    const st = getStateObj();
-    const controlSeat = Rules.getControlSeat(mySeat, st);
-    const myM = marbles.filter(x => x.owner === controlSeat);
-
-    if (actionSubMode === 'jack_pick_my') {
-      const meP = players[myIdx];
-      const hasOpp = marbles.some(
-        x => x.owner !== controlSeat && x.zone === 'track' && !Rules.isSafeStartMarble(x, players) && findPlayer(x.owner)?.team !== meP.team
-      );
-      if (hasOpp) {
-        myM
-          .filter(x => x.zone === 'track' && !Rules.isSafeStartMarble(x, players))
-          .forEach(x => map.set(x.id, { dest: null, steps: 0, label: 'Swap' }));
-      }
-    } else if (actionSubMode === 'jack_pick_opp') {
-      const meP = players[myIdx];
-      marbles
-        .filter(x => x.owner !== controlSeat && x.zone === 'track' && !Rules.isSafeStartMarble(x, players) && findPlayer(x.owner)?.team !== meP.team)
-        .forEach(x => map.set(x.id, { dest: null, steps: 0, label: 'Swap' }));
-    } else if (actionSubMode === 'seven_split') {
-      if (!splitMarbleA) {
-        const opts = Rules.getValidSplit7Options(mySeat, st).filter(o => o.stepA === splitStepA);
-        opts.forEach(o => {
-          if (!map.has(o.marbleAId)) map.set(o.marbleAId, { dest: o.dA, steps: splitStepA, label: `+${splitStepA}` });
-        });
-      } else {
-        const rem = 7 - splitStepA;
-        const mA = marbles.find(x => x.id === splitMarbleA);
-        const dA = mA ? Rules.computeMove(mA, splitStepA, st) : null;
-        if (dA && dA.valid) {
-          const cloned = marbles.map(x => {
-            if (x.id === mA.id) return { ...x, zone: dA.zone, pos: dA.pos, homeIdx: dA.homeIdx, stepsFromStart: dA.stepsFromStart };
-            if (dA.passedCaptures && dA.passedCaptures.includes(x.id)) return { ...x, zone: 'base', pos: -1, homeIdx: -1, stepsFromStart: 0 };
-            return x;
-          });
-          const nextSt = { ...st, marbles: cloned };
-          cloned
-            .filter(x => x.owner === controlSeat && x.id !== splitMarbleA && x.zone !== 'base')
-            .forEach(x => {
-              const dB = Rules.computeMove(x, rem, nextSt);
-              if (dB.valid) map.set(x.id, { dest: dB, steps: rem, label: `+${rem}` });
-            });
-        }
-      }
-    } else if (chosenSteps !== null) {
-      const pool = chosenAnyMarble
-        ? marbles.filter(x => Rules.canCard5MoveMarble(x, controlSeat, players))
-        : myM.filter(x => x.zone !== 'base');
-      pool.forEach(x => {
-        const d = Rules.computeMove(x, chosenSteps, st, { sweepCapture: chosenSweep, moverSeat: controlSeat });
-        if (d.valid) {
-          map.set(x.id, { dest: d, steps: chosenSteps, label: chosenSteps > 0 ? `+${chosenSteps}` : String(chosenSteps) });
-        }
-      });
-    }
-    return map;
-  };
-
-  const executeCardAutoAction = (card, autoAction) => {
-    const meP = players[myIdx];
-    if (!autoAction) return false;
-
-    if (autoAction.type === 'exit_base') {
-      const mb = marbles.find(x => x.id === autoAction.marbleId);
-      if (!mb) return false;
-      runAnimatedBaseExit(meP, mb, card, (extra) => advanceTurn(extra));
-      return true;
-    }
-
-    if (autoAction.type === 'move') {
-      const mb = marbles.find(x => x.id === autoAction.marbleId);
-      if (!mb) return false;
-      const whose = mb.owner === mySeat ? 'Moved' : `Moved ${findPlayer(mb.owner)?.name}'s stone`;
-      runAnimatedTrackedMove(
-        meP,
-        mb,
-        autoAction.dest,
-        card,
-        `${meP.color.emoji} ${whose} ${autoAction.steps > 0 ? '+' + autoAction.steps : autoAction.steps} with ${card.rank}${card.suit}`,
-        (extra) => advanceTurn(extra)
-      );
-      return true;
-    }
-
-    if (autoAction.type === 'pick_hidden_enemy') {
-      openHiddenDiscardPicker(meP, autoAction.targetSeat, card, (extra) => advanceTurn(extra));
-      return true;
-    }
-
-    if (autoAction.type === 'discard_enemy') {
-      runDiscardEnemy(meP, autoAction.targetSeat, card, (extra) => advanceTurn(extra));
-      return true;
-    }
-
-    if (autoAction.type === 'swap') {
-      const myM = marbles.find(x => x.id === autoAction.myMarbleId);
-      const oppM = marbles.find(x => x.id === autoAction.oppMarbleId);
-      if (!myM || !oppM) return false;
-      runAnimatedSwap(meP, myM, oppM, card, () => advanceTurn(false));
-      return true;
-    }
-
-    return false;
-  };
-
-  const handleCardSelect = (cardId) => {
-    if (isSpectating || over || isAnimating || !isLocalTurnNow() || pendingHiddenDiscard) return;
-    const meP = players[myIdx];
-    const card = meP.hand.find(c => c.id === cardId);
-    if (!card) return;
-
-    const st = getStateObj();
-    const legal = Rules.getLegalActionsForCard(card, mySeat, st);
-    const anyHandPlayable = meP.hand.some(c => Rules.isCardPlayable(c, mySeat, st));
-
-    // Dead hand (no playable card at all): 1-tap discard cleanly & pass turn to next player
-    if (!anyHandPlayable) {
-      if (typeof playSfx === 'function') playSfx('tap');
-      consumeCard(meP, card.id);
-      justDroppedCard = true;
-      lastActionText = `Discarded ${card.rank}${card.suit} · Turn passed`;
-      advanceTurn(false);
-      return;
-    }
-
-    // Card is faded/unplayable while another card CAN be played: block accidental play!
-    if (!legal.playable) {
-      if (typeof playSfx === 'function') playSfx('duelWrong');
-      if (typeof toast === 'function') toast('Use a glowing playable card!');
-      return;
-    }
-
-    // Zero-friction 1-tap auto-play (e.g. all stones in base -> instant Open, or 1 stone out -> instant +12!)
-    if (legal.autoAction && executeCardAutoAction(card, legal.autoAction)) {
-      return;
-    }
-
-    // Otherwise select card & present only genuinely legal sub-options or stone selection
-    if (typeof playSfx === 'function') playSfx('tap');
-    selectedCardId = cardId;
-    jackMyMarbleId = null;
-    splitMarbleA = null;
-    chosenSteps = null;
-    chosenSweep = false;
-    chosenAnyMarble = false;
-
-    const role = legal.role;
-    const stepKeys = Object.keys(legal.movesByStep).map(Number);
-
-    if (role.kind === 'ace' || role.kind === 'two' || role.kind === 'king') {
-      // If cannot exit base and only 1 step value works, skip the picker straight to stone selection!
-      if (!legal.exitBase && stepKeys.length === 1) {
-        actionSubMode = 'step';
-        chosenSteps = stepKeys[0];
-        chosenSweep = Boolean(role.sweepCapture);
-        lastActionText = `${card.rank}${card.suit}: Tap a glowing stone or target spot to move +${chosenSteps}`;
-      } else {
-        actionSubMode = role.kind === 'ace' ? 'ace_pick' : role.kind === 'two' ? 'two_pick' : 'king_pick';
-        lastActionText = role.kind === 'ace'
-          ? 'Ace: Open Stone, Move +1, or Move +11'
-          : role.kind === 'two'
-            ? 'Card 2: Open Stone or Move +2'
-            : 'King: Open Stone or Move +13 Sweep';
-      }
-    } else if (role.kind === 'jack_black') {
-      const myTrackUnique = Array.from(new Set(legal.swapPairs.map(p => p.myMarbleId)));
-      if (myTrackUnique.length === 1) {
-        // Only 1 of player's stones is on track — skip picking own stone, jump straight to picking rival!
-        jackMyMarbleId = myTrackUnique[0];
-        actionSubMode = 'jack_pick_opp';
-        lastActionText = `Black J (${card.suit}): Tap a glowing rival stone to SWAP!`;
-      } else {
-        actionSubMode = 'jack_pick_my';
-        lastActionText = `Black J (${card.suit}): Tap your stone to SWAP with a rival`;
-      }
-    } else if (role.kind === 'seven') {
-      if (legal.split7Options.length === 0) {
-        actionSubMode = 'step';
-        chosenSteps = 7;
-        lastActionText = 'Card 7: Tap a glowing stone or target spot to move +7';
-      } else if (legal.allMoves.length === 0) {
-        actionSubMode = 'seven_split';
-        splitStepA = legal.split7Options[0].stepA;
-        lastActionText = `Split 7 (${splitStepA}+${7 - splitStepA}): Tap your 1st stone`;
-      } else {
-        actionSubMode = 'seven_pick';
-        lastActionText = 'Card 7: Move +7 on one stone OR Split 7 across two stones';
-      }
-    } else if (role.kind === 'ten') {
-      if (!legal.canDiscardEnemy) {
-        actionSubMode = 'step';
-        chosenSteps = 10;
-        lastActionText = 'Card 10: Tap a glowing stone or target spot to move +10';
-      } else {
-        actionSubMode = 'ten_pick';
-        lastActionText = 'Card 10: Move +10 OR Force rival to discard a card';
-      }
-    } else if (role.kind === 'any5') {
-      actionSubMode = 'step';
-      chosenSteps = 5;
-      chosenAnyMarble = true;
-      lastActionText = 'Card 5: Tap ANY glowing stone on track to move +5';
-    } else if (role.kind === 'back') {
-      actionSubMode = 'step';
-      chosenSteps = -4;
-      lastActionText = 'Card 4: Tap a glowing stone to move −4 steps backward';
-    } else {
-      actionSubMode = 'step';
-      chosenSteps = role.steps[0];
-      lastActionText = `${card.rank}${card.suit}: Tap a glowing stone or target spot to move +${chosenSteps}`;
-    }
-    render();
-  };
-
-  const handleMarbleClick = (marbleId) => {
-    if (over || isAnimating || !isLocalTurnNow() || pendingHiddenDiscard) return;
-    const targets = getSelectableTargets();
-    if (!targets.has(marbleId)) return;
-    const st = getStateObj();
-    const meP = players[myIdx];
-    const card = meP.hand.find(c => c.id === selectedCardId);
-    const mb = marbles.find(x => x.id === marbleId);
-    if (!card || !mb) return;
-
-    if (actionSubMode === 'jack_pick_my') {
-      const oppChoices = marbles.filter(
-        x => x.owner !== mySeat && x.zone === 'track' && !Rules.isSafeStartMarble(x, players) && findPlayer(x.owner)?.team !== meP.team
-      );
-      if (oppChoices.length === 1) {
-        runAnimatedSwap(meP, mb, oppChoices[0], card, () => advanceTurn());
-        return;
-      }
-      jackMyMarbleId = marbleId;
-      actionSubMode = 'jack_pick_opp';
-      lastActionText = 'Jack Swap: Tap any glowing rival stone to swap positions!';
-      if (typeof playSfx === 'function') playSfx('tap');
-      render();
-      return;
-    }
-
-    if (actionSubMode === 'jack_pick_opp') {
-      const myM = marbles.find(x => x.id === jackMyMarbleId);
-      if (!myM) return;
-      runAnimatedSwap(meP, myM, mb, card, () => advanceTurn());
-      return;
-    }
-
-    if (actionSubMode === 'seven_split') {
-      if (!splitMarbleA) {
-        splitMarbleA = marbleId;
-        lastActionText = `Split 7: First stone +${splitStepA} locked. Tap your 2nd stone for +${7 - splitStepA}!`;
-        if (typeof playSfx === 'function') playSfx('tap');
-        render();
-        return;
-      }
-      const mA = marbles.find(x => x.id === splitMarbleA);
-      const mB = mb;
-      const dA = Rules.computeMove(mA, splitStepA, st);
-      if (!dA.valid) return toast('Invalid split target');
-      const cloned = marbles.map(x => {
-        if (x.id === mA.id) return { ...x, zone: dA.zone, pos: dA.pos, homeIdx: dA.homeIdx, stepsFromStart: dA.stepsFromStart };
-        if (dA.passedCaptures && dA.passedCaptures.includes(x.id)) return { ...x, zone: 'base', pos: -1, homeIdx: -1, stepsFromStart: 0 };
-        return x;
-      });
-      const dB = Rules.computeMove(cloned.find(x => x.id === mB.id), 7 - splitStepA, { ...st, marbles: cloned });
-      if (!dB.valid) return toast('Invalid 2nd stone for Split 7');
-
-      // Animate Marble A hopping first, commit A, then animate Marble B hopping!
-      stopTurnTimer();
-      const prevZoneA = mA.zone;
-      const prevZoneB = mB.zone;
-      const wpA = [marbleXY(mA), ...(dA.path || []).map(n => { const p = nodeXY(mA.owner, n); return { x: p.x, y: p.y, isTeleport: Boolean(n.isTeleport) }; })];
-      clearSelectionState();
-      consumeCard(meP, card.id);
-      justDroppedCard = true;
-      lastActionText = `✨ Splitting 7 (+${splitStepA} & +${7 - splitStepA})…`;
-      render();
-
-      animateMarbleWaypoints(mA.id, wpA, () => {
-        if (over) return;
-        let capCount = 0;
-        (dA.passedCaptures || []).forEach(id => { if (captureMarbleObj(marbles.find(x => x.id === id))) capCount++; });
-        mA.zone = dA.zone; mA.pos = dA.pos; mA.homeIdx = dA.homeIdx; mA.stepsFromStart = dA.stepsFromStart;
-        renderBoardSvg();
-
-        const wpB = [marbleXY(mB), ...(dB.path || []).map(n => { const p = nodeXY(mB.owner, n); return { x: p.x, y: p.y, isTeleport: Boolean(n.isTeleport) }; })];
-        animateMarbleWaypoints(mB.id, wpB, () => {
-          if (over) return;
-          (dB.passedCaptures || []).forEach(id => { if (captureMarbleObj(marbles.find(x => x.id === id))) capCount++; });
-          mB.zone = dB.zone; mB.pos = dB.pos; mB.homeIdx = dB.homeIdx; mB.stepsFromStart = dB.stepsFromStart;
-          const enteredHome = (prevZoneA !== 'home' && dA.zone === 'home') || (prevZoneB !== 'home' && dB.zone === 'home');
-          const extraTurn = Rules.shouldGrantExtraTurn({ capturedCount: capCount, enteredHome, discardedEnemy: false });
-          const comboGot = Rules.shouldGrantComboDraw({ capturedCount: capCount, enteredHome }) && grantComboDraw(meP);
-          if (extraTurn) triggerComboPopup(enteredHome ? 'WIN BOX · +1 TURN!' : 'CAPTURE · +1 TURN!');
-          lastActionText = `✨ Split 7 played (+${splitStepA} & +${7 - splitStepA})${comboGot ? ' · +1 Card & Bonus Turn!' : ''}!`;
-          if (typeof playSfx === 'function') playSfx('duelCorrect');
-          advanceTurn(extraTurn);
-        });
-      });
-      return;
-    }
-
-    if (chosenSteps !== null) {
-      const d = Rules.computeMove(mb, chosenSteps, st, { sweepCapture: chosenSweep });
-      if (!d.valid) return;
-      const whose = mb.owner === 0 ? 'Moved' : `Moved ${findPlayer(mb.owner)?.name}'s stone`;
-      runAnimatedTrackedMove(
-        meP,
-        mb,
-        d,
-        card,
-        `${meP.color.emoji} ${whose} ${chosenSteps > 0 ? '+' + chosenSteps : chosenSteps} with ${card.rank}${card.suit}`,
-        (extra) => advanceTurn(extra)
-      );
-    }
-  };
-
-  // =========================================================================
-  // RENDER CORNER PLAYER AVATARS WITH MIC & TEAM BADGES (Screenshots 5, 8, 9)
-  // =========================================================================
-  const renderCorners = () => {
-    const layer = $('#jkCornersLayer', m);
-    if (!layer) return;
-    const curSeat = players[turnIdx]?.seat;
-    const cornerPos = mode === '1v1'
-      ? { 0: 'bl', 2: 'tr' }
-      : { 0: 'bl', 1: 'tl', 2: 'tr', 3: 'br' };
-
-    const remSecNow = turnDeadline > 0 ? Math.max(0, Math.ceil((turnDeadline - Date.now()) / 1000)) : TURN_SEC;
-    const fracNow = turnDeadline > 0 ? Math.max(0, Math.min(1, (turnDeadline - Date.now()) / TURN_MS)) : 1;
-    const dashOffNow = (RING_CIRC * (1 - fracNow)).toFixed(1);
-
-    layer.innerHTML = players.map(p => {
-      const pos = cornerPos[p.seat] || 'bl';
-      const active = !over && curSeat === p.seat;
-      const gColor = p.gender === '♀' ? '#f472b6' : '#38bdf8';
-      const cardFan = mode === '2v2'
-        ? `<div class="jk-mini-hand ${pos === 'tl' || pos === 'bl' ? 'right' : 'left'}" aria-hidden="true">${Array.from({ length: Math.min(4, Math.max(1, p.hand.length)) }).map(() => '<i></i>').join('')}</div>`
-        : '';
-      const timerSvg = active
-        ? `<svg class="jk-turn-ring-svg" viewBox="0 0 64 64" aria-hidden="true">
+    `,s.querySelectorAll("[data-jkhidx]").forEach(p=>{p.onclick=()=>r(Number(p.dataset.jkhidx))})},le=(t,e=!1)=>{if(!P){if(Math.random()<.24){const o=t.team===0?["Nice move! \u{1F525}","Let's finish!","Good play!"]:["Watch out! \u{1F60E}","My turn!","Good game!"];se(t.seat,o[Math.floor(Math.random()*o.length)])}et(!!e)}},$o=()=>{clearTimeout(Ce);const t=l[at];if(!t||!pe(t))return;const e=d.getTurnActionDelayMs(!0,!1);Ce=setTimeout(()=>{if(P||dt)return;const o=l[at];if(!o||!pe(o))return;if(!o.hand.length){et(!1);return}const a=Ft(),n=d.getControlSeat(o.seat,a),s=B.filter(c=>c.owner===n),i=s.filter(c=>c.zone==="base"),r=s.filter(c=>c.zone!=="base"),p=s.filter(c=>c.zone==="track");for(const c of o.hand){const b=d.getCardRole(c,u);if(!(!b.steps||!b.steps.length))for(const y of b.steps){const v=b.anyMarble?B.filter(L=>d.canCard5MoveMarble(L,n,l)):r;for(const L of v){if(L.owner!==n&&!b.anyMarble)continue;const w=d.computeMove(L,y,a,{sweepCapture:!!b.sweepCapture,moverSeat:n});if(w.valid&&(L.owner===n&&L.zone!=="home"&&w.zone==="home"||L.owner===n&&w.passedCaptures&&w.passedCaptures.length)){re(o,L,w,c,`${o.color.emoji} ${o.name} played ${c.rank}${c.suit}`,N=>le(o,N));return}}}}if(i.length&&d.canExitBase(o.seat,a)){const c=o.hand.find(b=>d.getCardRole(b,u).canExitBase);if(c){Le(o,i[0],c,b=>le(o,b));return}}const f=p.filter(c=>!d.isSafeStartMarble(c,l));if(f.length){const c=o.hand.find(y=>d.getCardRole(y,u).canSwap),b=B.filter(y=>y.zone==="track"&&mt(y.owner)?.team!==o.team&&!d.isSafeStartMarble(y,l));if(c&&b.length){b.sort((L,w)=>w.stepsFromStart-L.stepsFromStart);const y=f.slice().sort((L,w)=>L.stepsFromStart-w.stepsFromStart)[0],v=b[0];if(v.stepsFromStart>y.stepsFromStart){ve(o,y,v,c,()=>le(o,!1));return}}}{const c=o.hand.find(y=>d.getCardRole(y,u).canDiscardNext),b=d.getNextOpponentSeat(o.seat,l);if(c&&b!==null&&(c.rank==="Q"||Math.random()<(T==="pro"?.6:.4))){he(o,b,c,y=>le(o,y));return}}const k=r.slice().sort((c,b)=>b.stepsFromStart-c.stepsFromStart);for(const c of o.hand){const b=d.getCardRole(c,u);if(!b.steps||!b.steps.length)continue;const y=b.anyMarble?B.filter(v=>d.canCard5MoveMarble(v,n,l)):k;for(const v of b.steps)for(const L of y){const w=d.computeMove(L,v,a,{sweepCapture:!!b.sweepCapture,moverSeat:n});if(w.valid){re(o,L,w,c,`${o.color.emoji} ${o.name} moved ${v>0?"+"+v:v} with ${c.rank}${c.suit}`,N=>le(o,N));return}}}if(vt(),o.hand.length){const c=o.hand.shift();Q.push(c),jt=!0,R=`${o.color.emoji} ${o.name} discarded ${c.rank}${c.suit}`}le(o,!1)},e)},Ye=()=>{const t=new Map;if(P||dt||!bt()||!_t)return t;const e=Ft(),o=d.getControlSeat(it,e),a=B.filter(n=>n.owner===o);if(q==="jack_pick_my"){const n=l[tt];B.some(i=>i.owner!==o&&i.zone==="track"&&!d.isSafeStartMarble(i,l)&&mt(i.owner)?.team!==n.team)&&a.filter(i=>i.zone==="track"&&!d.isSafeStartMarble(i,l)).forEach(i=>t.set(i.id,{dest:null,steps:0,label:"Swap"}))}else if(q==="jack_pick_opp"){const n=l[tt];B.filter(s=>s.owner!==o&&s.zone==="track"&&!d.isSafeStartMarble(s,l)&&mt(s.owner)?.team!==n.team).forEach(s=>t.set(s.id,{dest:null,steps:0,label:"Swap"}))}else if(q==="seven_split")if(!xt)d.getValidSplit7Options(it,e).filter(s=>s.stepA===Y).forEach(s=>{t.has(s.marbleAId)||t.set(s.marbleAId,{dest:s.dA,steps:Y,label:`+${Y}`})});else{const n=7-Y,s=B.find(r=>r.id===xt),i=s?d.computeMove(s,Y,e):null;if(i&&i.valid){const r=B.map(f=>f.id===s.id?{...f,zone:i.zone,pos:i.pos,homeIdx:i.homeIdx,stepsFromStart:i.stepsFromStart}:i.passedCaptures&&i.passedCaptures.includes(f.id)?{...f,zone:"base",pos:-1,homeIdx:-1,stepsFromStart:0}:f),p={...e,marbles:r};r.filter(f=>f.owner===o&&f.id!==xt&&f.zone!=="base").forEach(f=>{const k=d.computeMove(f,n,p);k.valid&&t.set(f.id,{dest:k,steps:n,label:`+${n}`})})}}else nt!==null&&(Se?B.filter(s=>d.canCard5MoveMarble(s,o,l)):a.filter(s=>s.zone!=="base")).forEach(s=>{const i=d.computeMove(s,nt,e,{sweepCapture:Zt,moverSeat:o});i.valid&&t.set(s.id,{dest:i,steps:nt,label:nt>0?`+${nt}`:String(nt)})});return t},xo=(t,e)=>{const o=l[tt];if(!e)return!1;if(e.type==="exit_base"){const a=B.find(n=>n.id===e.marbleId);return a?(Le(o,a,t,n=>et(n)),!0):!1}if(e.type==="move"){const a=B.find(s=>s.id===e.marbleId);if(!a)return!1;const n=a.owner===it?"Moved":`Moved ${mt(a.owner)?.name}'s stone`;return re(o,a,e.dest,t,`${o.color.emoji} ${n} ${e.steps>0?"+"+e.steps:e.steps} with ${t.rank}${t.suit}`,s=>et(s)),!0}if(e.type==="pick_hidden_enemy")return jo(o,e.targetSeat,t,a=>et(a)),!0;if(e.type==="discard_enemy")return he(o,e.targetSeat,t,a=>et(a)),!0;if(e.type==="swap"){const a=B.find(s=>s.id===e.myMarbleId),n=B.find(s=>s.id===e.oppMarbleId);return!a||!n?!1:(ve(o,a,n,t,()=>et(!1)),!0)}return!1},So=t=>{if(st||P||dt||!bt()||Gt)return;const e=l[tt],o=e.hand.find(p=>p.id===t);if(!o)return;const a=Ft(),n=d.getLegalActionsForCard(o,it,a);if(!e.hand.some(p=>d.isCardPlayable(p,it,a))){typeof playSfx=="function"&&playSfx("tap"),Nt(e,o.id),jt=!0,R=`Discarded ${o.rank}${o.suit} \xB7 Turn passed`,et(!1);return}if(!n.playable){typeof playSfx=="function"&&playSfx("duelWrong"),typeof toast=="function"&&toast("Use a glowing playable card!");return}if(n.autoAction&&xo(o,n.autoAction))return;typeof playSfx=="function"&&playSfx("tap"),_t=t,Kt=null,xt=null,nt=null,Zt=!1,Se=!1;const i=n.role,r=Object.keys(n.movesByStep).map(Number);if(i.kind==="ace"||i.kind==="two"||i.kind==="king")!n.exitBase&&r.length===1?(q="step",nt=r[0],Zt=!!i.sweepCapture,R=`${o.rank}${o.suit}: Tap a glowing stone or target spot to move +${nt}`):(q=i.kind==="ace"?"ace_pick":i.kind==="two"?"two_pick":"king_pick",R=i.kind==="ace"?"Ace: Open Stone, Move +1, or Move +11":i.kind==="two"?"Card 2: Open Stone or Move +2":"King: Open Stone or Move +13 Sweep");else if(i.kind==="jack_black"){const p=Array.from(new Set(n.swapPairs.map(f=>f.myMarbleId)));p.length===1?(Kt=p[0],q="jack_pick_opp",R=`Black J (${o.suit}): Tap a glowing rival stone to SWAP!`):(q="jack_pick_my",R=`Black J (${o.suit}): Tap your stone to SWAP with a rival`)}else i.kind==="seven"?n.split7Options.length===0?(q="step",nt=7,R="Card 7: Tap a glowing stone or target spot to move +7"):n.allMoves.length===0?(q="seven_split",Y=n.split7Options[0].stepA,R=`Split 7 (${Y}+${7-Y}): Tap your 1st stone`):(q="seven_pick",R="Card 7: Move +7 on one stone OR Split 7 across two stones"):i.kind==="ten"?n.canDiscardEnemy?(q="ten_pick",R="Card 10: Move +10 OR Force rival to discard a card"):(q="step",nt=10,R="Card 10: Tap a glowing stone or target spot to move +10"):i.kind==="any5"?(q="step",nt=5,Se=!0,R="Card 5: Tap ANY glowing stone on track to move +5"):i.kind==="back"?(q="step",nt=-4,R="Card 4: Tap a glowing stone to move \u22124 steps backward"):(q="step",nt=i.steps[0],R=`${o.rank}${o.suit}: Tap a glowing stone or target spot to move +${nt}`);lt()},to=t=>{if(P||dt||!bt()||Gt||!Ye().has(t))return;const o=Ft(),a=l[tt],n=a.hand.find(i=>i.id===_t),s=B.find(i=>i.id===t);if(!(!n||!s)){if(q==="jack_pick_my"){const i=B.filter(r=>r.owner!==it&&r.zone==="track"&&!d.isSafeStartMarble(r,l)&&mt(r.owner)?.team!==a.team);if(i.length===1){ve(a,s,i[0],n,()=>et());return}Kt=t,q="jack_pick_opp",R="Jack Swap: Tap any glowing rival stone to swap positions!",typeof playSfx=="function"&&playSfx("tap"),lt();return}if(q==="jack_pick_opp"){const i=B.find(r=>r.id===Kt);if(!i)return;ve(a,i,s,n,()=>et());return}if(q==="seven_split"){if(!xt){xt=t,R=`Split 7: First stone +${Y} locked. Tap your 2nd stone for +${7-Y}!`,typeof playSfx=="function"&&playSfx("tap"),lt();return}const i=B.find(v=>v.id===xt),r=s,p=d.computeMove(i,Y,o);if(!p.valid)return toast("Invalid split target");const f=B.map(v=>v.id===i.id?{...v,zone:p.zone,pos:p.pos,homeIdx:p.homeIdx,stepsFromStart:p.stepsFromStart}:p.passedCaptures&&p.passedCaptures.includes(v.id)?{...v,zone:"base",pos:-1,homeIdx:-1,stepsFromStart:0}:v),k=d.computeMove(f.find(v=>v.id===r.id),7-Y,{...o,marbles:f});if(!k.valid)return toast("Invalid 2nd stone for Split 7");vt();const c=i.zone,b=r.zone,y=[Pt(i),...(p.path||[]).map(v=>{const L=oe(i.owner,v);return{x:L.x,y:L.y,isTeleport:!!v.isTeleport}})];St(),Nt(a,n.id),jt=!0,R=`\u2728 Splitting 7 (+${Y} & +${7-Y})\u2026`,lt(),ae(i.id,y,()=>{if(P)return;let v=0;(p.passedCaptures||[]).forEach(w=>{ne(B.find(N=>N.id===w))&&v++}),i.zone=p.zone,i.pos=p.pos,i.homeIdx=p.homeIdx,i.stepsFromStart=p.stepsFromStart,De();const L=[Pt(r),...(k.path||[]).map(w=>{const N=oe(r.owner,w);return{x:N.x,y:N.y,isTeleport:!!w.isTeleport}})];ae(r.id,L,()=>{if(P)return;(k.passedCaptures||[]).forEach(rt=>{ne(B.find(pt=>pt.id===rt))&&v++}),r.zone=k.zone,r.pos=k.pos,r.homeIdx=k.homeIdx,r.stepsFromStart=k.stepsFromStart;const w=c!=="home"&&p.zone==="home"||b!=="home"&&k.zone==="home",N=d.shouldGrantExtraTurn({capturedCount:v,enteredHome:w,discardedEnemy:!1}),ft=d.shouldGrantComboDraw({capturedCount:v,enteredHome:w})&&Be(a);N&&Dt(w?"WIN BOX \xB7 +1 TURN!":"CAPTURE \xB7 +1 TURN!"),R=`\u2728 Split 7 played (+${Y} & +${7-Y})${ft?" \xB7 +1 Card & Bonus Turn!":""}!`,typeof playSfx=="function"&&playSfx("duelCorrect"),et(N)})});return}if(nt!==null){const i=d.computeMove(s,nt,o,{sweepCapture:Zt});if(!i.valid)return;const r=s.owner===0?"Moved":`Moved ${mt(s.owner)?.name}'s stone`;re(a,s,i,n,`${a.color.emoji} ${r} ${nt>0?"+"+nt:nt} with ${n.rank}${n.suit}`,p=>et(p))}}},eo=()=>{const t=$("#jkCornersLayer",j);if(!t)return;const e=l[at]?.seat,o=u==="1v1"?{0:"bl",2:"tr"}:{0:"bl",1:"tl",2:"tr",3:"br"},a=Et>0?Math.max(0,Math.ceil((Et-Date.now())/1e3)):We,n=Et>0?Math.max(0,Math.min(1,(Et-Date.now())/Me)):1,s=(He*(1-n)).toFixed(1);t.innerHTML=l.map(r=>{const p=o[r.seat]||"bl",f=!P&&e===r.seat,k=r.gender==="\u2640"?"#f472b6":"#38bdf8",c=u==="2v2"?`<div class="jk-mini-hand ${p==="tl"||p==="bl"?"right":"left"}" aria-hidden="true">${Array.from({length:Math.min(4,Math.max(1,r.hand.length))}).map(()=>"<i></i>").join("")}</div>`:"",b=f?`<svg class="jk-turn-ring-svg" viewBox="0 0 64 64" aria-hidden="true">
              <circle class="jk-turn-ring-bg" cx="32" cy="32" r="28"/>
-             <circle class="jk-turn-ring-fg ${remSecNow <= 4 ? 'danger' : remSecNow <= 7 ? 'warn' : ''}" cx="32" cy="32" r="28" stroke-dasharray="${RING_CIRC}" stroke-dashoffset="${dashOffNow}"/>
+             <circle class="jk-turn-ring-fg ${a<=4?"danger":a<=7?"warn":""}" cx="32" cy="32" r="28" stroke-dasharray="${He}" stroke-dashoffset="${s}"/>
            </svg>
-           <span class="jk-turn-pill ${remSecNow <= 4 ? 'danger' : remSecNow <= 7 ? 'warn' : ''}" data-testid="jk-turn-timer">${remSecNow}s</span>`
-        : '';
-      const afkTag = playerAfk && p.seat === 0 ? `<span class="jk-afk-dot" title="Auto-Play Active">🤖</span>` : '';
-      return `
-        <div class="jk-corner-player ${pos} ${active ? 'active' : ''}" style="--pc:${p.color.hex}">
+           <span class="jk-turn-pill ${a<=4?"danger":a<=7?"warn":""}" data-testid="jk-turn-timer">${a}s</span>`:"",y=yt&&r.seat===0?'<span class="jk-afk-dot" title="Auto-Play Active">\u{1F916}</span>':"";return`
+        <div class="jk-corner-player ${p} ${f?"active":""}" style="--pc:${r.color.hex}">
           <div class="jk-cp-row">
-            ${pos === 'tr' || pos === 'br' ? cardFan : ''}
+            ${p==="tr"||p==="br"?c:""}
             <div class="jk-cp-col">
               <div class="jk-cp-av-ring">
-                ${timerSvg}
-                <span class="jk-cp-av">${jkAvatarHtml(p.avatar)}</span>
-                <span class="jk-cp-badge" style="background:${p.color.hex}">${p.color.badge}</span>
-                <span class="jk-cp-mic ${p.micOn ? 'on' : 'off'}" aria-label="${p.micOn ? 'Mic active' : 'Mic muted'}">${p.micOn ? '🎙️' : '🔇'}</span>
-                ${afkTag}
+                ${b}
+                <span class="jk-cp-av">${jkAvatarHtml(r.avatar)}</span>
+                <span class="jk-cp-badge" style="background:${r.color.hex}">${r.color.badge}</span>
+                <span class="jk-cp-mic ${r.micOn?"on":"off"}" aria-label="${r.micOn?"Mic active":"Mic muted"}">${r.micOn?"\u{1F399}\uFE0F":"\u{1F507}"}</span>
+                ${y}
               </div>
-              <div class="jk-cp-name"><span>${esc(p.name.slice(0, 8))}</span><i class="jk-g-dot" style="background:${gColor}">${p.gender || '♂'}</i></div>
+              <div class="jk-cp-name"><span>${esc(r.name.slice(0,8))}</span><i class="jk-g-dot" style="background:${k}">${r.gender||"\u2642"}</i></div>
             </div>
-            ${pos === 'tl' || pos === 'bl' ? cardFan : ''}
+            ${p==="tl"||p==="bl"?c:""}
           </div>
         </div>
-      `;
-    }).join('');
-
-    const seatStrip = $('#jkSeatStrip', m);
-    if (seatStrip && mode === '2v2') {
-      seatStrip.innerHTML = `
-        ${players.map(p => `<span class="jk-mini-seat" style="--sc:${p.color.hex}" title="${esc(p.name)}">${jkAvatarHtml(p.avatar)}</span>`).join('')}
+      `}).join("");const i=$("#jkSeatStrip",j);i&&u==="2v2"&&(i.innerHTML=`
+        ${l.map(r=>`<span class="jk-mini-seat" style="--sc:${r.color.hex}" title="${esc(r.name)}">${jkAvatarHtml(r.avatar)}</span>`).join("")}
         <button type="button" class="jk-seat-plus" data-jk-invite="1" aria-label="Invite friend to seat">+</button>
         <button type="button" class="jk-seat-plus" data-jk-invite="1" aria-label="Invite friend to seat">+</button>
         <button type="button" class="jk-seat-plus" data-jk-invite="1" aria-label="Invite friend to seat">+</button>
         <button type="button" class="jk-seat-plus" data-jk-invite="1" aria-label="Invite friend to seat">+</button>
-      `;
-      seatStrip.querySelectorAll('[data-jk-invite]').forEach(btn => {
-        btn.onclick = triggerInviteFriend;
-      });
-    }
-  };
-
-  // =========================================================================
-  // RENDER ORNATE SCALLOPED CARVED-OAK JACKAROO BOARD SVG (EXACT 52-SPOT)
-  // =========================================================================
-  const renderBoardSvg = () => {
-    const svg = $('#jkSvg', m);
-    if (!svg) return;
-    const selectableTargets = getSelectableTargets();
-    const curTop = discard[discard.length - 1];
-    const cx = mode === '1v1' ? 190 : 200;
-    const cy = mode === '1v1' ? 230 : 200;
-
-    // 1. Baroque Scalloped Honey-Oak Board + Double Gold & Jade Filigree Molding
-    const boardPath1v1 = 'M190 12 C228 12, 256 26, 282 52 C310 68, 352 88, 362 142 C374 196, 374 264, 362 318 C352 372, 310 392, 282 408 C256 434, 228 448, 190 448 C152 448, 124 434, 98 408 C70 392, 28 372, 18 318 C6 264, 6 196, 18 142 C28 88, 70 68, 98 52 C124 26, 152 12, 190 12 Z';
-    const boardInner1v1 = 'M190 21 C225 21, 251 34, 276 59 C303 74, 343 94, 353 145 C364 197, 364 263, 353 315 C343 366, 303 386, 276 401 C251 426, 225 439, 190 439 C155 439, 129 426, 104 401 C77 386, 37 366, 27 315 C16 263, 16 197, 27 145 C37 94, 77 74, 104 59 C129 34, 155 21, 190 21 Z';
-
-    const boardPath2v2 = 'M200 10 C236 10, 256 30, 274 52 C296 58, 342 66, 350 112 C368 134, 390 162, 390 200 C390 238, 368 266, 350 288 C342 334, 296 342, 274 348 C256 370, 236 390, 200 390 C164 390, 144 370, 126 348 C104 342, 58 334, 50 288 C32 266, 10 238, 10 200 C10 162, 32 134, 50 112 C58 66, 104 58, 126 52 C144 30, 164 10, 200 10 Z';
-    const boardInner2v2 = 'M200 19 C233 19, 251 37, 268 58 C288 64, 333 71, 341 115 C358 136, 381 164, 381 200 C381 236, 358 264, 341 285 C333 329, 288 336, 268 342 C251 363, 233 381, 200 381 C167 381, 149 363, 132 342 C112 336, 67 329, 59 285 C42 264, 19 236, 19 200 C19 164, 42 136, 59 115 C67 71, 112 64, 132 58 C149 37, 167 19, 200 19 Z';
-
-    const gemCrest = (x, y, horiz) => horiz
-      ? `<g transform="translate(${x},${y})">
+      `,i.querySelectorAll("[data-jk-invite]").forEach(r=>{r.onclick=ye}))},De=()=>{const t=$("#jkSvg",j);if(!t)return;const e=Ye(),o=Q[Q.length-1],a=u==="1v1"?190:200,n=u==="1v1"?230:200,s="M190 12 C228 12, 256 26, 282 52 C310 68, 352 88, 362 142 C374 196, 374 264, 362 318 C352 372, 310 392, 282 408 C256 434, 228 448, 190 448 C152 448, 124 434, 98 408 C70 392, 28 372, 18 318 C6 264, 6 196, 18 142 C28 88, 70 68, 98 52 C124 26, 152 12, 190 12 Z",i="M190 21 C225 21, 251 34, 276 59 C303 74, 343 94, 353 145 C364 197, 364 263, 353 315 C343 366, 303 386, 276 401 C251 426, 225 439, 190 439 C155 439, 129 426, 104 401 C77 386, 37 366, 27 315 C16 263, 16 197, 27 145 C37 94, 77 74, 104 59 C129 34, 155 21, 190 21 Z",r="M200 10 C236 10, 256 30, 274 52 C296 58, 342 66, 350 112 C368 134, 390 162, 390 200 C390 238, 368 266, 350 288 C342 334, 296 342, 274 348 C256 370, 236 390, 200 390 C164 390, 144 370, 126 348 C104 342, 58 334, 50 288 C32 266, 10 238, 10 200 C10 162, 32 134, 50 112 C58 66, 104 58, 126 52 C144 30, 164 10, 200 10 Z",p="M200 19 C233 19, 251 37, 268 58 C288 64, 333 71, 341 115 C358 136, 381 164, 381 200 C381 236, 358 264, 341 285 C333 329, 288 336, 268 342 C251 363, 233 381, 200 381 C167 381, 149 363, 132 342 C112 336, 67 329, 59 285 C42 264, 19 236, 19 200 C19 164, 42 136, 59 115 C67 71, 112 64, 132 58 C149 37, 167 19, 200 19 Z",f=(C,J,X)=>X?`<g transform="translate(${C},${J})">
            <polygon points="-11,0 0,-8 11,0 0,8" fill="#fef08a" stroke="#b45309" stroke-width="1.2"/>
            <polygon points="-8,0 0,-5.5 8,0 0,5.5" fill="#10b981"/>
            <polygon points="-8,0 0,-5.5 0,0" fill="#6ee7b7" opacity=".75"/>
-         </g>`
-      : `<g transform="translate(${x},${y})">
+         </g>`:`<g transform="translate(${C},${J})">
            <polygon points="0,-13 9,0 0,13 -9,0" fill="#fef08a" stroke="#b45309" stroke-width="1.2"/>
            <polygon points="0,-9.5 6.5,0 0,9.5 -6.5,0" fill="#10b981"/>
            <polygon points="0,-9.5 6.5,0 0,0" fill="#6ee7b7" opacity=".75"/>
-         </g>`;
-
-    const boardShape = mode === '1v1'
-      ? `
-        <path d="${boardPath1v1}" fill="url(#jkOak)" stroke="url(#jkGoldTrim)" stroke-width="10"/>
-        <path d="${boardPath1v1}" fill="none" stroke="#34ad74" stroke-width="4"/>
-        <path d="${boardInner1v1}" fill="none" stroke="#f7e28b" stroke-width="2" stroke-opacity=".85"/>
+         </g>`,k=u==="1v1"?`
+        <path d="${s}" fill="url(#jkOak)" stroke="url(#jkGoldTrim)" stroke-width="10"/>
+        <path d="${s}" fill="none" stroke="#34ad74" stroke-width="4"/>
+        <path d="${i}" fill="none" stroke="#f7e28b" stroke-width="2" stroke-opacity=".85"/>
         <path d="M44 134 Q190 108 336 134 M30 194 Q190 222 350 194 M30 264 Q190 240 350 264 M46 328 Q190 354 334 328" fill="none" stroke="#a67c4b" stroke-opacity=".2" stroke-width="2.2"/>
         <path d="M84 82 Q190 66 296 82 M84 378 Q190 394 296 378" fill="none" stroke="#a67c4b" stroke-opacity=".16" stroke-width="1.8"/>
-        ${gemCrest(190, 14, false)}
-        ${gemCrest(190, 446, false)}
-      `
-      : `
-        <path d="${boardPath2v2}" fill="url(#jkOak)" stroke="url(#jkGoldTrim)" stroke-width="10"/>
-        <path d="${boardPath2v2}" fill="none" stroke="#34ad74" stroke-width="4"/>
-        <path d="${boardInner2v2}" fill="none" stroke="#f7e28b" stroke-width="2" stroke-opacity=".85"/>
+        ${f(190,14,!1)}
+        ${f(190,446,!1)}
+      `:`
+        <path d="${r}" fill="url(#jkOak)" stroke="url(#jkGoldTrim)" stroke-width="10"/>
+        <path d="${r}" fill="none" stroke="#34ad74" stroke-width="4"/>
+        <path d="${p}" fill="none" stroke="#f7e28b" stroke-width="2" stroke-opacity=".85"/>
         <path d="M62 142 Q200 120 338 142 M52 200 Q200 224 348 200 M62 258 Q200 238 338 258" fill="none" stroke="#a67c4b" stroke-opacity=".18" stroke-width="2"/>
         <!-- Carved Ornate Floral Diamond Medallion (matches official WePlay 2v2 reference) -->
         <g opacity=".92">
@@ -3365,166 +591,57 @@ function launchJackaroo(stake, rival, modeRaw, botTierRaw, roomCodeRaw, launchOp
           <polygon points="200,140 260,200 200,260 140,200" fill="none" stroke="#f6e0a8" stroke-width="1.2" stroke-opacity=".85"/>
           <path d="M200 152 Q216 178 248 200 Q216 222 200 248 Q184 222 152 200 Q184 178 200 152 Z" fill="none" stroke="#b68749" stroke-width="1.3" stroke-opacity=".65"/>
         </g>
-        ${gemCrest(200, 12, false)}
-        ${gemCrest(200, 388, false)}
-        ${gemCrest(12, 200, true)}
-        ${gemCrest(388, 200, true)}
-      `;
-
-    // 2. Teleport Dashed Arc Arrows (1v1 only — 2v2 has empty teleportMap!)
-    let tpArcs = '';
-    const tpEntries = Object.entries(cfg.teleportMap || {});
-    tpEntries.forEach(([fromIdx, toIdx]) => {
-      const a = trackXY(Number(fromIdx));
-      const b = trackXY(Number(toIdx));
-      let mx = (a.x + b.x) / 2 + (cx - (a.x + b.x) / 2) * 0.25;
-      let my = (a.y + b.y) / 2 + (cy - (a.y + b.y) / 2) * 0.25;
-      let ax = a.x, ay = a.y, bx = b.x, by = b.y;
-      if (mode === '1v1') {
-        const isTop = Number(fromIdx) === 17;
-        ax = isTop ? a.x + 10 : a.x - 10;
-        bx = isTop ? b.x - 11 : b.x + 11;
-        ay = isTop ? a.y + 4 : a.y - 4;
-        by = isTop ? b.y + 4 : b.y - 4;
-        mx = 190;
-        my = isTop ? 164 : 296;
-      }
-      tpArcs += `<path d="M${ax.toFixed(1)} ${ay.toFixed(1)} Q${mx.toFixed(1)} ${my.toFixed(1)} ${bx.toFixed(1)} ${by.toFixed(1)}" fill="none" stroke="#8c6230" stroke-opacity=".75" stroke-width="2" stroke-dasharray="4.5 4" marker-end="url(#jkTpArrow)"/>`;
-    });
-
-    // 3. Track Carved Holes, Start Squares & Golden Swirl Teleports (1v1 only)
-    let trackDots = '';
-    const tpTargets = new Set(Object.values(cfg.teleportMap || {}));
-    const holeR = mode === '1v1' ? 5.1 : 3.9;
-    const startHalf = mode === '1v1' ? 8 : 5.6;
-    for (let i = 0; i < TRACK_LEN; i++) {
-      const pt = trackXY(i);
-      const startSeat = Object.keys(cfg.startPositions).find(s => cfg.startPositions[s] === i);
-      const isTpStart = cfg.teleportMap && cfg.teleportMap[i] !== undefined;
-      const isTpDest = tpTargets.has(i);
-      if (startSeat !== undefined) {
-        const col = palette[Number(startSeat)].hex;
-        trackDots += `
-          <rect x="${(pt.x - startHalf).toFixed(1)}" y="${(pt.y - startHalf).toFixed(1)}" width="${(startHalf * 2).toFixed(1)}" height="${(startHalf * 2).toFixed(1)}" rx="${mode === '1v1' ? '4.2' : '3.4'}" fill="#684520" stroke="${col}" stroke-width="${mode === '1v1' ? '2.5' : '2.1'}"/>
-        `;
-      } else if (isTpStart) {
-        trackDots += `
-          <g transform="translate(${pt.x.toFixed(1)},${pt.y.toFixed(1)})">
+        ${f(200,12,!1)}
+        ${f(200,388,!1)}
+        ${f(12,200,!0)}
+        ${f(388,200,!0)}
+      `;let c="";Object.entries(H.teleportMap||{}).forEach(([C,J])=>{const X=Jt(Number(C)),K=Jt(Number(J));let Lt=(X.x+K.x)/2+(a-(X.x+K.x)/2)*.25,de=(X.y+K.y)/2+(n-(X.y+K.y)/2)*.25,oo=X.x,ao=X.y,no=K.x,so=K.y;if(u==="1v1"){const $e=Number(C)===17;oo=$e?X.x+10:X.x-10,no=$e?K.x-11:K.x+11,ao=$e?X.y+4:X.y-4,so=$e?K.y+4:K.y-4,Lt=190,de=$e?164:296}c+=`<path d="M${oo.toFixed(1)} ${ao.toFixed(1)} Q${Lt.toFixed(1)} ${de.toFixed(1)} ${no.toFixed(1)} ${so.toFixed(1)}" fill="none" stroke="#8c6230" stroke-opacity=".75" stroke-width="2" stroke-dasharray="4.5 4" marker-end="url(#jkTpArrow)"/>`});let y="";const v=new Set(Object.values(H.teleportMap||{})),L=u==="1v1"?5.1:3.9,w=u==="1v1"?8:5.6;for(let C=0;C<g;C++){const J=Jt(C),X=Object.keys(H.startPositions).find(de=>H.startPositions[de]===C),K=H.teleportMap&&H.teleportMap[C]!==void 0,Lt=v.has(C);if(X!==void 0){const de=ot[Number(X)].hex;y+=`
+          <rect x="${(J.x-w).toFixed(1)}" y="${(J.y-w).toFixed(1)}" width="${(w*2).toFixed(1)}" height="${(w*2).toFixed(1)}" rx="${u==="1v1"?"4.2":"3.4"}" fill="#684520" stroke="${de}" stroke-width="${u==="1v1"?"2.5":"2.1"}"/>
+        `}else K?y+=`
+          <g transform="translate(${J.x.toFixed(1)},${J.y.toFixed(1)})">
             <circle r="7.8" fill="#fffbeb" stroke="#f59e0b" stroke-width="1.8"/>
             <path d="M0 -4.8 C3.8 -4.8 4.8 -1 1.8 1 C0 1.8 -2.8 1 -1.8 -1 C-1 -1.8 1 -1.8 1 0 M0 4.8 C-3.8 4.8 -4.8 1 -1.8 -1" fill="none" stroke="#d97706" stroke-width="1.8" stroke-linecap="round"/>
             <circle r="1.6" fill="#f59e0b"/>
           </g>
-        `;
-      } else if (isTpDest) {
-        trackDots += `<circle cx="${pt.x.toFixed(1)}" cy="${pt.y.toFixed(1)}" r="6.4" fill="#684520" stroke="#fff7ed" stroke-width="2"/>`;
-      } else {
-        trackDots += `<circle cx="${pt.x.toFixed(1)}" cy="${pt.y.toFixed(1)}" r="${holeR}" fill="#6f4d27" stroke="#c39a67" stroke-width=".9"/>`;
-      }
-    }
-
-    // 4. Clover 4-Hole Wooden Bases & Colored Home Columns
-    let homeAndBases = '';
-    const homeR = mode === '1v1' ? 7.1 : 5.3;
-    const petalStep = mode === '1v1' ? 14 : 12.2;
-    const petalR = mode === '1v1' ? 11.8 : 10.2;
-    const baseHoleR = mode === '1v1' ? 7 : 5.9;
-    players.forEach(p => {
-      for (let h = 0; h < HOME_LEN; h++) {
-        const pt = homeXY(p.seat, h);
-        homeAndBases += `<circle cx="${pt.x.toFixed(1)}" cy="${pt.y.toFixed(1)}" r="${homeR}" fill="#66431e" stroke="${p.color.hex}" stroke-width="${mode === '1v1' ? '2.3' : '2'}"/>`;
-      }
-      const bc = baseCenters[p.seat];
-      homeAndBases += `
+        `:Lt?y+=`<circle cx="${J.x.toFixed(1)}" cy="${J.y.toFixed(1)}" r="6.4" fill="#684520" stroke="#fff7ed" stroke-width="2"/>`:y+=`<circle cx="${J.x.toFixed(1)}" cy="${J.y.toFixed(1)}" r="${L}" fill="#6f4d27" stroke="#c39a67" stroke-width=".9"/>`}let N="";const ft=u==="1v1"?7.1:5.3,rt=u==="1v1"?14:12.2,pt=u==="1v1"?11.8:10.2,wt=u==="1v1"?7:5.9;l.forEach(C=>{for(let X=0;X<Mt;X++){const K=Ge(C.seat,X);N+=`<circle cx="${K.x.toFixed(1)}" cy="${K.y.toFixed(1)}" r="${ft}" fill="#66431e" stroke="${C.color.hex}" stroke-width="${u==="1v1"?"2.3":"2"}"/>`}const J=ze[C.seat];N+=`
         <g>
-          <circle cx="${bc.x}" cy="${bc.y - petalStep}" r="${petalR}" fill="#c3955d" stroke="#996d3a" stroke-width="1.3"/>
-          <circle cx="${bc.x + petalStep}" cy="${bc.y}" r="${petalR}" fill="#c3955d" stroke="#996d3a" stroke-width="1.3"/>
-          <circle cx="${bc.x}" cy="${bc.y + petalStep}" r="${petalR}" fill="#c3955d" stroke="#996d3a" stroke-width="1.3"/>
-          <circle cx="${bc.x - petalStep}" cy="${bc.y}" r="${petalR}" fill="#c3955d" stroke="#996d3a" stroke-width="1.3"/>
-          <circle cx="${bc.x}" cy="${bc.y}" r="${petalR}" fill="#c3955d"/>
-          ${[0, 1, 2, 3].map(idx => {
-            const hp = baseXY(p.seat, idx);
-            return `<circle cx="${hp.x}" cy="${hp.y}" r="${baseHoleR}" fill="#6d4820" stroke="${p.color.hex}" stroke-opacity=".88" stroke-width="1.6"/>`;
-          }).join('')}
+          <circle cx="${J.x}" cy="${J.y-rt}" r="${pt}" fill="#c3955d" stroke="#996d3a" stroke-width="1.3"/>
+          <circle cx="${J.x+rt}" cy="${J.y}" r="${pt}" fill="#c3955d" stroke="#996d3a" stroke-width="1.3"/>
+          <circle cx="${J.x}" cy="${J.y+rt}" r="${pt}" fill="#c3955d" stroke="#996d3a" stroke-width="1.3"/>
+          <circle cx="${J.x-rt}" cy="${J.y}" r="${pt}" fill="#c3955d" stroke="#996d3a" stroke-width="1.3"/>
+          <circle cx="${J.x}" cy="${J.y}" r="${pt}" fill="#c3955d"/>
+          ${[0,1,2,3].map(X=>{const K=qe(C.seat,X);return`<circle cx="${K.x}" cy="${K.y}" r="${wt}" fill="#6d4820" stroke="${C.color.hex}" stroke-opacity=".88" stroke-width="1.6"/>`}).join("")}
         </g>
-      `;
-    });
-
-    // 5. Realistic Fanned White Playing Card Stack in Center
-    const shownCard = curTop || { rank: 'A', suit: '♠', red: false };
-    const cardInk = shownCard.red ? '#dc2626' : '#1e293b';
-    const centerExtra = shownCard.rank === '5'
-      ? `<circle cx="15" cy="-6" r="2.6" fill="#2563eb"/><circle cx="15" cy="1" r="2.6" fill="#ef4444"/><circle cx="15" cy="8" r="2.6" fill="#f59e0b"/><circle cx="15" cy="15" r="2.6" fill="#22c55e"/>`
-      : shownCard.rank === 'A'
-        ? `<text x="2" y="16" text-anchor="middle" font-size="24" fill="${cardInk}">${shownCard.suit}</text>`
-        : `<text x="0" y="15" text-anchor="middle" font-size="28" font-weight="900" fill="${cardInk}">${shownCard.rank}</text>`;
-
-    const dropCls = justDroppedCard ? 'jk-card-drop-pop' : '';
-    justDroppedCard = false;
-
-    const cardScale = mode === '1v1' ? 1 : 0.84;
-    const centerCardSvg = `
-      <g transform="translate(${cx},${cy}) scale(${cardScale})">
+      `});const Z=o||{rank:"A",suit:"\u2660",red:!1},Rt=Z.red?"#dc2626":"#1e293b",It=Z.rank==="5"?'<circle cx="15" cy="-6" r="2.6" fill="#2563eb"/><circle cx="15" cy="1" r="2.6" fill="#ef4444"/><circle cx="15" cy="8" r="2.6" fill="#f59e0b"/><circle cx="15" cy="15" r="2.6" fill="#22c55e"/>':Z.rank==="A"?`<text x="2" y="16" text-anchor="middle" font-size="24" fill="${Rt}">${Z.suit}</text>`:`<text x="0" y="15" text-anchor="middle" font-size="28" font-weight="900" fill="${Rt}">${Z.rank}</text>`,gt=jt?"jk-card-drop-pop":"";jt=!1;const Ct=`
+      <g transform="translate(${a},${n}) scale(${u==="1v1"?1:.84})">
         <rect x="-27" y="-36" width="54" height="72" rx="8" fill="#cbd5e1" stroke="#94a3b8" stroke-width=".9" transform="rotate(-24) translate(-2,3)" opacity=".88"/>
         <rect x="-27" y="-36" width="54" height="72" rx="8" fill="#e2e8f0" stroke="#cbd5e1" stroke-width=".9" transform="rotate(14) translate(3,2)" opacity=".92"/>
         <rect x="-27" y="-36" width="54" height="72" rx="8" fill="#f1f5f9" stroke="#cbd5e1" stroke-width=".9" transform="rotate(-7) translate(-1,1)" opacity=".96"/>
-        <g class="${dropCls}">
-          <g transform="rotate(${curTop ? 16 : -10})">
+        <g class="${gt}">
+          <g transform="rotate(${o?16:-10})">
             <rect x="-27" y="-36" width="54" height="72" rx="8" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.3" filter="url(#jkCardSh)"/>
-            <text x="-20" y="-19" font-size="13" font-weight="900" fill="${cardInk}">${shownCard.rank}</text>
-            <text x="-20" y="-7" font-size="11" fill="${cardInk}">${shownCard.suit}</text>
-            ${shownCard.rank === '5'
-              ? `<text x="-1" y="14" text-anchor="middle" font-size="28" font-weight="900" fill="${cardInk}">5</text>${centerExtra}`
-              : centerExtra}
+            <text x="-20" y="-19" font-size="13" font-weight="900" fill="${Rt}">${Z.rank}</text>
+            <text x="-20" y="-7" font-size="11" fill="${Rt}">${Z.suit}</text>
+            ${Z.rank==="5"?`<text x="-1" y="14" text-anchor="middle" font-size="28" font-weight="900" fill="${Rt}">5</text>${It}`:It}
           </g>
         </g>
       </g>
-    `;
-
-    // 6. Clickable Destination Preview Markers (so players see exact landing spots!)
-    let destMarkers = '';
-    const destR = mode === '1v1' ? 11.5 : 9.2;
-    selectableTargets.forEach((info, mbId) => {
-      if (!info.dest) return;
-      const mb = marbles.find(x => x.id === mbId);
-      if (!mb) return;
-      const dPt = nodeXY(mb.owner, info.dest);
-      destMarkers += `
-        <g class="jk-dest-marker" data-jkdest="${mbId}" transform="translate(${dPt.x.toFixed(1)},${dPt.y.toFixed(1)})" role="button" tabindex="0" aria-label="Move stone ${info.label}">
-          <circle r="${destR}" fill="rgba(254,240,138,.28)" stroke="#fef08a" stroke-width="2" stroke-dasharray="3.5 2.5" class="jk-pulse-ring"/>
+    `;let Xt="";const ge=u==="1v1"?11.5:9.2;e.forEach((C,J)=>{if(!C.dest)return;const X=B.find(Lt=>Lt.id===J);if(!X)return;const K=oe(X.owner,C.dest);Xt+=`
+        <g class="jk-dest-marker" data-jkdest="${J}" transform="translate(${K.x.toFixed(1)},${K.y.toFixed(1)})" role="button" tabindex="0" aria-label="Move stone ${C.label}">
+          <circle r="${ge}" fill="rgba(254,240,138,.28)" stroke="#fef08a" stroke-width="2" stroke-dasharray="3.5 2.5" class="jk-pulse-ring"/>
           <circle r="3.6" fill="#fef08a"/>
         </g>
-      `;
-    });
-
-    // 7. Glossy 3D Marbles centered at (0,0) inside transform="translate(x,y)" for 60fps RAF hopping!
-    let marbleNodes = '';
-    const mRad = mode === '1v1' ? 8.1 : 6.4;
-    const mShadowR = mode === '1v1' ? 7.8 : 6.1;
-    const mRingR = mode === '1v1' ? 13 : 10.5;
-    marbles.forEach(mb => {
-      const pt = marbleXY(mb);
-      const col = palette[mb.owner];
-      const isSel = selectableTargets.has(mb.id);
-      const isPicked = mb.id === jackMyMarbleId || mb.id === splitMarbleA;
-      marbleNodes += `
-        <g class="jk-marble-g ${isSel ? 'selectable' : ''} ${isPicked ? 'picked' : ''}" data-jkm="${mb.id}" transform="translate(${pt.x.toFixed(1)},${pt.y.toFixed(1)})" role="button" tabindex="${isSel ? '0' : '-1'}" aria-label="${esc(col.name)} stone">
-          ${isSel ? `<circle cx="0" cy="0" r="${mRingR}" fill="rgba(254,240,138,.22)" stroke="#fef08a" stroke-width="2.4" class="jk-pulse-ring"/>` : ''}
-          <circle data-jksh="1" cx="1.2" cy="2" r="${mShadowR}" fill="rgba(0,0,0,.35)"/>
-          <circle cx="0" cy="0" r="${mRad}" fill="url(#jkGrad_${mb.owner})" stroke="${isPicked ? '#fef08a' : '#ffffff'}" stroke-width="${isPicked ? '2.2' : '1.3'}" stroke-opacity=".92"/>
-          <ellipse cx="${(-mRad * 0.31).toFixed(1)}" cy="${(-mRad * 0.34).toFixed(1)}" rx="${(mRad * 0.37).toFixed(1)}" ry="${(mRad * 0.21).toFixed(1)}" transform="rotate(-25 ${(-mRad * 0.31).toFixed(1)} ${(-mRad * 0.34).toFixed(1)})" fill="#ffffff" opacity=".88"/>
+      `});let ce="";const ct=u==="1v1"?8.1:6.4,Ne=u==="1v1"?7.8:6.1,wo=u==="1v1"?13:10.5;B.forEach(C=>{const J=Pt(C),X=ot[C.owner],K=e.has(C.id),Lt=C.id===Kt||C.id===xt;ce+=`
+        <g class="jk-marble-g ${K?"selectable":""} ${Lt?"picked":""}" data-jkm="${C.id}" transform="translate(${J.x.toFixed(1)},${J.y.toFixed(1)})" role="button" tabindex="${K?"0":"-1"}" aria-label="${esc(X.name)} stone">
+          ${K?`<circle cx="0" cy="0" r="${wo}" fill="rgba(254,240,138,.22)" stroke="#fef08a" stroke-width="2.4" class="jk-pulse-ring"/>`:""}
+          <circle data-jksh="1" cx="1.2" cy="2" r="${Ne}" fill="rgba(0,0,0,.35)"/>
+          <circle cx="0" cy="0" r="${ct}" fill="url(#jkGrad_${C.owner})" stroke="${Lt?"#fef08a":"#ffffff"}" stroke-width="${Lt?"2.2":"1.3"}" stroke-opacity=".92"/>
+          <ellipse cx="${(-ct*.31).toFixed(1)}" cy="${(-ct*.34).toFixed(1)}" rx="${(ct*.37).toFixed(1)}" ry="${(ct*.21).toFixed(1)}" transform="rotate(-25 ${(-ct*.31).toFixed(1)} ${(-ct*.34).toFixed(1)})" fill="#ffffff" opacity=".88"/>
         </g>
-      `;
-    });
-
-    const burstSvg = burstCoord
-      ? `<g class="jk-burst" transform="translate(${burstCoord.x.toFixed(1)},${burstCoord.y.toFixed(1)})">
-          <circle r="19" fill="none" stroke="${burstCoord.color}" stroke-width="3" opacity=".9"/>
+      `});const Co=qt?`<g class="jk-burst" transform="translate(${qt.x.toFixed(1)},${qt.y.toFixed(1)})">
+          <circle r="19" fill="none" stroke="${qt.color}" stroke-width="3" opacity=".9"/>
           <circle r="11" fill="#fef08a" opacity=".65"/>
-        </g>`
-      : '';
-    burstCoord = null;
-
-    svg.innerHTML = `
+        </g>`:"";qt=null,t.innerHTML=`
       <defs>
         <radialGradient id="jkOak" cx="46%" cy="38%" r="68%">
           <stop offset="0%" stop-color="#edd3aa"/>
@@ -3542,448 +659,64 @@ function launchJackaroo(stake, rival, modeRaw, botTierRaw, roomCodeRaw, launchOp
         <marker id="jkTpArrow" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
           <path d="M1 1.5 L8.5 5 L1 8.5 Z" fill="#8c6230"/>
         </marker>
-        ${cfg.activeSeats.map(seat => {
-          const c = palette[seat];
-          return `
-            <radialGradient id="jkGrad_${seat}" cx="34%" cy="28%" r="72%">
-              <stop offset="0%" stop-color="${c.hi}"/>
-              <stop offset="32%" stop-color="${c.hex}"/>
-              <stop offset="100%" stop-color="${c.dark}"/>
+        ${H.activeSeats.map(C=>{const J=ot[C];return`
+            <radialGradient id="jkGrad_${C}" cx="34%" cy="28%" r="72%">
+              <stop offset="0%" stop-color="${J.hi}"/>
+              <stop offset="32%" stop-color="${J.hex}"/>
+              <stop offset="100%" stop-color="${J.dark}"/>
             </radialGradient>
-          `;
-        }).join('')}
+          `}).join("")}
       </defs>
-      ${boardShape}
-      ${tpArcs}
-      ${homeAndBases}
-      ${trackDots}
-      ${centerCardSvg}
-      ${destMarkers}
+      ${k}
+      ${c}
+      ${N}
+      ${y}
+      ${Ct}
+      ${Xt}
       <g id="jkAnimFxLayer" pointer-events="none"></g>
-      ${marbleNodes}
-      ${burstSvg}
-    `;
-
-    svg.querySelectorAll('[data-jkm]').forEach(el => {
-      el.onclick = () => handleMarbleClick(el.dataset.jkm);
-    });
-    svg.querySelectorAll('[data-jkdest]').forEach(el => {
-      el.onclick = () => handleMarbleClick(el.dataset.jkdest);
-    });
-
-    // Combo AWESOME! popup
-    const popLayer = $('#jkPopLayer', m);
-    if (popLayer && comboBanner) {
-      let el = $('#jkComboPop', popLayer);
-      if (!el) {
-        el = document.createElement('div');
-        el.id = 'jkComboPop';
-        el.className = 'jk-awesome-pop';
-        popLayer.appendChild(el);
-      }
-      el.textContent = comboBanner;
-    }
-  };
-
-  // =========================================================================
-  // MAIN RENDER (ONLY PLAYABLE CARDS GLOW · UNPLAYABLE CARDS FADE)
-  // =========================================================================
-  const render = () => {
-    const curP = players[turnIdx];
-    const tMine = getTeamScore(myTeam);
-    const localActive = isLocalTurnNow();
-    if (typeof m.setStatus === 'function') {
-      m.setStatus(
-        over ? 'Finished' : (localActive ? `Your Turn (${tMine}/${totalTeamMarbles})` : `${curP.name}…`),
-        over ? 'neutral' : (localActive ? 'turn' : 'bot')
-      );
-    }
-
-    renderCorners();
-    renderBoardSvg();
-
-    const st = getStateObj();
-    const isMyTurn = !over && !isAnimating && localActive;
-
-    const actBar = $('#jkActionBar', m);
-    if (actBar) {
-      let controls = '';
-      if (isMyTurn && selectedCardId) {
-        const card = players[myIdx].hand.find(c => c.id === selectedCardId);
-        const legal = card ? Rules.getLegalActionsForCard(card, mySeat, st) : null;
-        if (card && legal) {
-          if (actionSubMode === 'ace_pick') {
-            controls = `<div class="jk-sub-row">
-              ${legal.exitBase ? `<button type="button" class="btn sm ok" data-jkopt="instant_open">Open Stone</button>` : ''}
-              ${legal.movesByStep[1] ? `<button type="button" class="btn sm" data-jkopt="step:1">Move +1</button>` : ''}
-              ${legal.movesByStep[11] ? `<button type="button" class="btn sm gold" data-jkopt="step:11">Move +11</button>` : ''}
+      ${ce}
+      ${Co}
+    `,t.querySelectorAll("[data-jkm]").forEach(C=>{C.onclick=()=>to(C.dataset.jkm)}),t.querySelectorAll("[data-jkdest]").forEach(C=>{C.onclick=()=>to(C.dataset.jkdest)});const Ue=$("#jkPopLayer",j);if(Ue&&we){let C=$("#jkComboPop",Ue);C||(C=document.createElement("div"),C.id="jkComboPop",C.className="jk-awesome-pop",Ue.appendChild(C)),C.textContent=we}},lt=()=>{const t=l[at],e=ko(xe),o=bt();typeof j.setStatus=="function"&&j.setStatus(P?"Finished":o?`Your Turn (${e}/${mo})`:`${t.name}\u2026`,P?"neutral":o?"turn":"bot"),eo(),De();const a=Ft(),n=!P&&!dt&&o,s=$("#jkActionBar",j);if(s){let r="";if(n&&_t){const k=l[tt].hand.find(b=>b.id===_t),c=k?d.getLegalActionsForCard(k,it,a):null;k&&c&&(q==="ace_pick"?r=`<div class="jk-sub-row">
+              ${c.exitBase?'<button type="button" class="btn sm ok" data-jkopt="instant_open">Open Stone</button>':""}
+              ${c.movesByStep[1]?'<button type="button" class="btn sm" data-jkopt="step:1">Move +1</button>':""}
+              ${c.movesByStep[11]?'<button type="button" class="btn sm gold" data-jkopt="step:11">Move +11</button>':""}
               <button type="button" class="btn sm ghost" data-jkopt="cancel">Cancel</button>
-            </div>`;
-          } else if (actionSubMode === 'two_pick') {
-            controls = `<div class="jk-sub-row">
-              ${legal.exitBase ? `<button type="button" class="btn sm ok" data-jkopt="instant_open">Open Stone</button>` : ''}
-              ${legal.movesByStep[2] ? `<button type="button" class="btn sm" data-jkopt="step:2">Move +2</button>` : ''}
+            </div>`:q==="two_pick"?r=`<div class="jk-sub-row">
+              ${c.exitBase?'<button type="button" class="btn sm ok" data-jkopt="instant_open">Open Stone</button>':""}
+              ${c.movesByStep[2]?'<button type="button" class="btn sm" data-jkopt="step:2">Move +2</button>':""}
               <button type="button" class="btn sm ghost" data-jkopt="cancel">Cancel</button>
-            </div>`;
-          } else if (actionSubMode === 'king_pick') {
-            controls = `<div class="jk-sub-row">
-              ${legal.exitBase ? `<button type="button" class="btn sm ok" data-jkopt="instant_open">Open Stone</button>` : ''}
-              ${legal.movesByStep[13] ? `<button type="button" class="btn sm gold" data-jkopt="sweep:13">Move +13 Sweep ⊗</button>` : ''}
+            </div>`:q==="king_pick"?r=`<div class="jk-sub-row">
+              ${c.exitBase?'<button type="button" class="btn sm ok" data-jkopt="instant_open">Open Stone</button>':""}
+              ${c.movesByStep[13]?'<button type="button" class="btn sm gold" data-jkopt="sweep:13">Move +13 Sweep \u2297</button>':""}
               <button type="button" class="btn sm ghost" data-jkopt="cancel">Cancel</button>
-            </div>`;
-          } else if (actionSubMode === 'seven_pick') {
-            controls = `<div class="jk-sub-row">
-              ${legal.movesByStep[7] ? `<button type="button" class="btn sm gold" data-jkopt="step:7">Move +7</button>` : ''}
-              ${legal.split7Options.length ? `<button type="button" class="btn sm" data-jkopt="split7">Split 7 (2 Stones)</button>` : ''}
+            </div>`:q==="seven_pick"?r=`<div class="jk-sub-row">
+              ${c.movesByStep[7]?'<button type="button" class="btn sm gold" data-jkopt="step:7">Move +7</button>':""}
+              ${c.split7Options.length?'<button type="button" class="btn sm" data-jkopt="split7">Split 7 (2 Stones)</button>':""}
               <button type="button" class="btn sm ghost" data-jkopt="cancel">Cancel</button>
-            </div>`;
-          } else if (actionSubMode === 'seven_split') {
-            const validA = Array.from(new Set(legal.split7Options.map(o => o.stepA))).sort((a, b) => a - b);
-            controls = `<div class="jk-sub-row">
-              ${validA.map(s => `<button type="button" class="btn sm ${splitStepA === s ? 'gold' : 'ghost'}" data-jksplit="${s}">${s}+${7 - s}</button>`).join('')}
+            </div>`:q==="seven_split"?r=`<div class="jk-sub-row">
+              ${Array.from(new Set(c.split7Options.map(y=>y.stepA))).sort((y,v)=>y-v).map(y=>`<button type="button" class="btn sm ${Y===y?"gold":"ghost"}" data-jksplit="${y}">${y}+${7-y}</button>`).join("")}
               <button type="button" class="btn sm ghost" data-jkopt="cancel">Cancel</button>
-            </div>`;
-          } else if (actionSubMode === 'ten_pick') {
-            controls = `<div class="jk-sub-row">
-              ${legal.movesByStep[10] ? `<button type="button" class="btn sm" data-jkopt="step:10">Move +10</button>` : ''}
-              ${legal.canDiscardEnemy ? `<button type="button" class="btn sm red" data-jkopt="burn_enemy">▸▭ Discard Rival (+1 Turn)</button>` : ''}
+            </div>`:q==="ten_pick"?r=`<div class="jk-sub-row">
+              ${c.movesByStep[10]?'<button type="button" class="btn sm" data-jkopt="step:10">Move +10</button>':""}
+              ${c.canDiscardEnemy?'<button type="button" class="btn sm red" data-jkopt="burn_enemy">\u25B8\u25AD Discard Rival (+1 Turn)</button>':""}
               <button type="button" class="btn sm ghost" data-jkopt="cancel">Cancel</button>
-            </div>`;
-          } else {
-            controls = `<div class="jk-sub-row">
+            </div>`:r=`<div class="jk-sub-row">
               <button type="button" class="btn sm ghost" data-jkopt="cancel">Change Card</button>
-            </div>`;
-          }
-        }
-      }
-      const afkBannerHtml = playerAfk && !isLiveOnline && !over
-        ? `<button type="button" class="turn-afk-banner" id="jkAfkBanner" data-testid="jk-afk-banner">🤖 Auto-Play Active (3s) · Tap anywhere to resume</button>`
-        : '';
-      actBar.innerHTML = `${afkBannerHtml}<div class="jk-status-msg">${esc(lastActionText)}</div>${controls}`;
-      const afkBtn = $('#jkAfkBanner', actBar);
-      if (afkBtn) afkBtn.onclick = () => resumeFromAfk();
-
-      actBar.querySelectorAll('[data-jkopt]').forEach(btn => {
-        btn.onclick = () => {
-          if (over || isAnimating || !isLocalTurnNow()) return;
-          const opt = btn.dataset.jkopt;
-          const meP = players[myIdx];
-          const card = meP.hand.find(c => c.id === selectedCardId);
-          if (opt === 'cancel') {
-            clearSelectionState();
-            lastActionText = 'Tap a glowing card to play';
-            render();
-            return;
-          }
-          if (!card) return;
-          const curSt = getStateObj();
-          const legal = Rules.getLegalActionsForCard(card, mySeat, curSt);
-
-          if (opt === 'instant_open') {
-            const mb = marbles.find(x => x.id === legal.exitMarbleId);
-            if (!mb) return;
-            runAnimatedBaseExit(meP, mb, card, (extra) => advanceTurn(extra));
-          } else if (opt.startsWith('step:') || opt.startsWith('sweep:')) {
-            const isSweep = opt.startsWith('sweep:');
-            const stp = Number(opt.split(':')[1]);
-            const validList = legal.movesByStep[stp] || [];
-            // If only 1 marble can legally make this step, auto-move immediately!
-            if (validList.length === 1) {
-              const mv = validList[0];
-              const mb = marbles.find(x => x.id === mv.marbleId);
-              if (mb) {
-                runAnimatedTrackedMove(
-                  meP,
-                  mb,
-                  mv.dest,
-                  card,
-                  `${meP.color.emoji} Moved +${stp} with ${card.rank}${card.suit}`,
-                  (extra) => advanceTurn(extra)
-                );
-                return;
-              }
-            }
-            actionSubMode = 'step';
-            chosenSteps = stp;
-            chosenSweep = isSweep;
-            lastActionText = isSweep
-              ? 'King +13 Sweep: tap a glowing stone or target spot!'
-              : `Tap a glowing stone or target spot to move +${stp}`;
-            render();
-          } else if (opt === 'split7') {
-            actionSubMode = 'seven_split';
-            splitMarbleA = null;
-            if (legal.split7Options.length && !legal.split7Options.some(o => o.stepA === splitStepA)) {
-              splitStepA = legal.split7Options[0].stepA;
-            }
-            lastActionText = `Split 7 (${splitStepA}+${7 - splitStepA}): tap your 1st glowing stone`;
-            render();
-          } else if (opt === 'burn_enemy') {
-            runDiscardEnemy(meP, legal.oppSeatForDiscard, card, (extra) => advanceTurn(extra));
-          }
-        };
-      });
-
-      actBar.querySelectorAll('[data-jksplit]').forEach(btn => {
-        btn.onclick = () => {
-          splitStepA = Number(btn.dataset.jksplit);
-          splitMarbleA = null;
-          lastActionText = `Split 7 (${splitStepA}+${7 - splitStepA}): tap your 1st glowing stone`;
-          render();
-        };
-      });
-    }
-
-    const handTray = $('#jkHandTray', m);
-    if (handTray) {
-      const myHand = players[myIdx].hand;
-      const playabilityMap = new Map();
-      let anyPlayable = false;
-      if (isMyTurn) {
-        myHand.forEach(c => {
-          const ok = Rules.isCardPlayable(c, mySeat, st);
-          playabilityMap.set(c.id, ok);
-          if (ok) anyPlayable = true;
-        });
-      }
-
-      handTray.style.gridTemplateColumns = myHand.length > 0 && myHand.length < 4
-        ? `repeat(${myHand.length}, minmax(0, 86px))`
-        : `repeat(${Math.max(4, myHand.length)}, minmax(0, 1fr))`;
-      handTray.style.justifyContent = myHand.length > 0 && myHand.length < 4 ? 'center' : '';
-      handTray.innerHTML = myHand.length
-        ? myHand.map(c => {
-            const canUse = isMyTurn ? Boolean(playabilityMap.get(c.id)) : false;
-            const stateCls = !isMyTurn
-              ? 'is-waiting'
-              : (anyPlayable ? (canUse ? 'is-playable' : 'is-unplayable') : 'is-discardable');
-            const isDisabled = !isMyTurn || (anyPlayable && !canUse);
-            return `
-              <button type="button" class="jk-card ${c.red ? 'red' : 'blk'} ${stateCls} ${selectedCardId === c.id ? 'sel' : ''}" data-jkcard="${c.id}" data-playable="${canUse ? '1' : '0'}" ${isDisabled ? 'disabled' : ''}>
-                <span class="jk-c-corner"><b>${c.rank}</b><i>${c.suit}</i></span>
-                <div class="jk-c-art">${renderCardArt(c)}</div>
+            </div>`)}const p=yt&&!z&&!P?'<button type="button" class="turn-afk-banner" id="jkAfkBanner" data-testid="jk-afk-banner">\u{1F916} Auto-Play Active (3s) \xB7 Tap anywhere to resume</button>':"";s.innerHTML=`${p}<div class="jk-status-msg">${esc(R)}</div>${r}`;const f=$("#jkAfkBanner",s);f&&(f.onclick=()=>Ke()),s.querySelectorAll("[data-jkopt]").forEach(k=>{k.onclick=()=>{if(P||dt||!bt())return;const c=k.dataset.jkopt,b=l[tt],y=b.hand.find(w=>w.id===_t);if(c==="cancel"){St(),R="Tap a glowing card to play",lt();return}if(!y)return;const v=Ft(),L=d.getLegalActionsForCard(y,it,v);if(c==="instant_open"){const w=B.find(N=>N.id===L.exitMarbleId);if(!w)return;Le(b,w,y,N=>et(N))}else if(c.startsWith("step:")||c.startsWith("sweep:")){const w=c.startsWith("sweep:"),N=Number(c.split(":")[1]),ft=L.movesByStep[N]||[];if(ft.length===1){const rt=ft[0],pt=B.find(wt=>wt.id===rt.marbleId);if(pt){re(b,pt,rt.dest,y,`${b.color.emoji} Moved +${N} with ${y.rank}${y.suit}`,wt=>et(wt));return}}q="step",nt=N,Zt=w,R=w?"King +13 Sweep: tap a glowing stone or target spot!":`Tap a glowing stone or target spot to move +${N}`,lt()}else c==="split7"?(q="seven_split",xt=null,L.split7Options.length&&!L.split7Options.some(w=>w.stepA===Y)&&(Y=L.split7Options[0].stepA),R=`Split 7 (${Y}+${7-Y}): tap your 1st glowing stone`,lt()):c==="burn_enemy"&&he(b,L.oppSeatForDiscard,y,w=>et(w))}}),s.querySelectorAll("[data-jksplit]").forEach(k=>{k.onclick=()=>{Y=Number(k.dataset.jksplit),xt=null,R=`Split 7 (${Y}+${7-Y}): tap your 1st glowing stone`,lt()}})}const i=$("#jkHandTray",j);if(i){const r=l[tt].hand,p=new Map;let f=!1;n&&r.forEach(k=>{const c=d.isCardPlayable(k,it,a);p.set(k.id,c),c&&(f=!0)}),i.style.gridTemplateColumns=r.length>0&&r.length<4?`repeat(${r.length}, minmax(0, 86px))`:`repeat(${Math.max(4,r.length)}, minmax(0, 1fr))`,i.style.justifyContent=r.length>0&&r.length<4?"center":"",i.innerHTML=r.length?r.map(k=>{const c=n?!!p.get(k.id):!1,b=n?f?c?"is-playable":"is-unplayable":"is-discardable":"is-waiting",y=!n||f&&!c;return`
+              <button type="button" class="jk-card ${k.red?"red":"blk"} ${b} ${_t===k.id?"sel":""}" data-jkcard="${k.id}" data-playable="${c?"1":"0"}" ${y?"disabled":""}>
+                <span class="jk-c-corner"><b>${k.rank}</b><i>${k.suit}</i></span>
+                <div class="jk-c-art">${Qe(k)}</div>
               </button>
-            `;
-          }).join('')
-        : `<div class="mp-sys-line" style="grid-column:1/-1;text-align:center">Dealing next 4-card round…</div>`;
-      handTray.querySelectorAll('[data-jkcard]').forEach(b => {
-        b.onclick = () => handleCardSelect(b.dataset.jkcard);
-      });
-    }
-  };
-
-  // =========================================================================
-  // BIND TOP BAR & BOTTOM VOICE/MIC/CHAT DOCK
-  // =========================================================================
-  if ($('#jkExitBtn', m)) {
-    $('#jkExitBtn', m).onclick = () => {
-      if (typeof playSfx === 'function') playSfx('tap');
-      m.close();
-    };
-  }
-  if ($('#jkMenuBtn', m)) {
-    $('#jkMenuBtn', m).onclick = () => {
-      if (typeof playSfx === 'function') playSfx('tap');
-      const nextMode = mode === '1v1' ? '2v2' : '1v1';
-      const mm = modal('Jackaroo Room Menu', `
+            `}).join(""):'<div class="mp-sys-line" style="grid-column:1/-1;text-align:center">Dealing next 4-card round\u2026</div>',i.querySelectorAll("[data-jkcard]").forEach(k=>{k.onclick=()=>So(k.dataset.jkcard)})}};$("#jkExitBtn",j)&&($("#jkExitBtn",j).onclick=()=>{typeof playSfx=="function"&&playSfx("tap"),j.close()}),$("#jkMenuBtn",j)&&($("#jkMenuBtn",j).onclick=()=>{typeof playSfx=="function"&&playSfx("tap");const t=u==="1v1"?"2v2":"1v1",e=modal("Jackaroo Room Menu",`
         <div style="display:flex;flex-direction:column;gap:8px">
-          <button type="button" class="btn full" id="jkmRules">📖 Rules &amp; Card Roles</button>
-          <button type="button" class="btn ok full" id="jkmInvite">👥 Invite Friend (Room ${esc(roomCode)})</button>
-          <button type="button" class="btn gold full" id="jkmSwitch">🔄 Switch to ${nextMode === '2v2' ? '4 Players (2v2)' : '2 Players (1v1)'}</button>
-          <button type="button" class="btn ghost full" id="jkmLeave">🚪 Leave Table</button>
+          <button type="button" class="btn full" id="jkmRules">\u{1F4D6} Rules &amp; Card Roles</button>
+          <button type="button" class="btn ok full" id="jkmInvite">\u{1F465} Invite Friend (Room ${esc(_)})</button>
+          <button type="button" class="btn gold full" id="jkmSwitch">\u{1F504} Switch to ${t==="2v2"?"4 Players (2v2)":"2 Players (1v1)"}</button>
+          <button type="button" class="btn ghost full" id="jkmLeave">\u{1F6AA} Leave Table</button>
         </div>
-      `);
-      $('#jkmRules', mm).onclick = () => { mm.close(); openJackarooRulesModal(0); };
-      $('#jkmInvite', mm).onclick = () => { mm.close(); triggerInviteFriend(); };
-      $('#jkmSwitch', mm).onclick = () => { mm.close(); m.close(); launchJackaroo(stake, rival, nextMode, botTier, roomCode); };
-      $('#jkmLeave', mm).onclick = () => { mm.close(); m.close(); };
-    };
-  }
-  if ($('#jkRulesBtn', m)) {
-    $('#jkRulesBtn', m).onclick = () => {
-      if (typeof playSfx === 'function') playSfx('tap');
-      openJackarooRulesModal(0);
-    };
-  }
-  if ($('#jkInviteBtn', m)) {
-    $('#jkInviteBtn', m).onclick = () => {
-      if (typeof playSfx === 'function') playSfx('tap');
-      triggerInviteFriend();
-    };
-  }
-  m.querySelectorAll('[data-jk-invite]').forEach(btn => {
-    btn.onclick = () => {
-      if (typeof playSfx === 'function') playSfx('tap');
-      triggerInviteFriend();
-    };
-  });
-
-  if ($('#jkSpkBtn', m)) {
-    $('#jkSpkBtn', m).onclick = () => {
-      if (typeof SFX !== 'undefined' && typeof SFX.toggle === 'function') {
-        micState.speakerMuted = SFX.toggle();
-      } else {
-        micState.speakerMuted = !micState.speakerMuted;
-      }
-      syncDockUi();
-    };
-  }
-
-  const micBtn = $('#jkMicBtn', m);
-  if (micBtn) {
-    micBtn.onclick = () => {
-      if (micState.mode === 'ptt') return; // Handled by pointerdown/up
-      setMicLive(!micState.live);
-    };
-    micBtn.onpointerdown = () => {
-      if (micState.mode === 'ptt' && !micState.live) {
-        micState.pttHolding = true;
-        setMicLive(true);
-      }
-    };
-    const releasePtt = () => {
-      if (micState.mode === 'ptt' && micState.pttHolding) {
-        micState.pttHolding = false;
-        setMicLive(false);
-      }
-    };
-    micBtn.onpointerup = releasePtt;
-    micBtn.onpointerleave = releasePtt;
-  }
-
-  if ($('#jkMicOptBtn', m)) {
-    $('#jkMicOptBtn', m).onclick = (e) => {
-      e.stopPropagation();
-      if (typeof playSfx === 'function') playSfx('tap');
-      renderMicOptionsPopover();
-    };
-  }
-
-  if ($('#jkChBtn', m)) {
-    $('#jkChBtn', m).onclick = () => {
-      chatChannel = chatChannel === 'all' ? 'team' : 'all';
-      syncDockUi();
-      if (typeof playSfx === 'function') playSfx('tap');
-    };
-  }
-
-  const chatInput = $('#jkChatInput', m);
-  if (chatInput) {
-    chatInput.addEventListener('keydown', (ev) => {
-      if (ev.key === 'Enter') {
-        const msg = chatInput.value.trim();
-        if (!msg) return;
-        chatInput.value = '';
-        const prefix = chatChannel === 'team' ? '[Team] ' : '';
-        showAvatarBubble(0, prefix + msg);
-        if (typeof playSfx === 'function') playSfx('chatSend');
-      }
-    });
-  }
-
-  if ($('#jkEmojiBtn', m)) {
-    $('#jkEmojiBtn', m).onclick = (e) => {
-      e.stopPropagation();
-      if (typeof playSfx === 'function') playSfx('tap');
-      renderEmojiPopover();
-    };
-  }
-
-  if ($('#jkQvBtn', m)) {
-    $('#jkQvBtn', m).onclick = (e) => {
-      e.stopPropagation();
-      closePopover();
-      if (typeof QuickVoice !== 'undefined') {
-        QuickVoice.openPanel($('#jkQvBtn', m), 'jackaroo', (text, ico) => {
-          showAvatarBubble(mySeat, `${ico} ${text}`);
-        });
-      }
-    };
-  }
-
-  const shellEl = $('#jkShell', m);
-  if (isLiveOnline && roomId && typeof window.createLiveMatchSync === 'function') {
-    const oppUids = players.filter(p => !p.isBot && p.uid !== myUid).map(p => p.uid);
-    liveSync = window.createLiveMatchSync({
-      roomId,
-      roomCode,
-      gameId: 'jackaroo',
-      myUid,
-      myName: myProfile.name,
-      oppUids,
-      onLeaveRequest: () => m.close(),
-      onState: (snap) => {
-        if (over || !snap) return;
-        cancelActiveAnim();
-        stopTurnTimer();
-        clearSelectionState();
-        applyJackarooSnapshot(snap);
-        if (typeof playSfx === 'function') playSfx('tap');
-        if (snap.winnerTeam !== null && snap.winnerTeam !== undefined) {
-          endMatch(snap.winnerTeam, true);
-          return;
-        }
-        render();
-        if (!showVsIntro) startTurnTimer();
-      }
-    });
-    if (shellEl) liveSync.mountConnectionBanner(shellEl);
-    if (jkRoster && jkRoster.isHost) {
-      liveSync.pushState(snapshotJackarooState(null));
-    }
-  }
-
-  if (isSpectating && shellEl) {
-    shellEl.insertAdjacentHTML('afterbegin', `
+      `);$("#jkmRules",e).onclick=()=>{e.close(),openJackarooRulesModal(0)},$("#jkmInvite",e).onclick=()=>{e.close(),ye()},$("#jkmSwitch",e).onclick=()=>{e.close(),j.close(),launchJackaroo(D,h,t,T,_)},$("#jkmLeave",e).onclick=()=>{e.close(),j.close()}}),$("#jkRulesBtn",j)&&($("#jkRulesBtn",j).onclick=()=>{typeof playSfx=="function"&&playSfx("tap"),openJackarooRulesModal(0)}),$("#jkInviteBtn",j)&&($("#jkInviteBtn",j).onclick=()=>{typeof playSfx=="function"&&playSfx("tap"),ye()}),j.querySelectorAll("[data-jk-invite]").forEach(t=>{t.onclick=()=>{typeof playSfx=="function"&&playSfx("tap"),ye()}}),$("#jkSpkBtn",j)&&($("#jkSpkBtn",j).onclick=()=>{typeof SFX<"u"&&typeof SFX.toggle=="function"?S.speakerMuted=SFX.toggle():S.speakerMuted=!S.speakerMuted,Ae()});const je=$("#jkMicBtn",j);if(je){je.onclick=()=>{S.mode!=="ptt"&&ke(!S.live)},je.onpointerdown=()=>{S.mode==="ptt"&&!S.live&&(S.pttHolding=!0,ke(!0))};const t=()=>{S.mode==="ptt"&&S.pttHolding&&(S.pttHolding=!1,ke(!1))};je.onpointerup=t,je.onpointerleave=t}$("#jkMicOptBtn",j)&&($("#jkMicOptBtn",j).onclick=t=>{t.stopPropagation(),typeof playSfx=="function"&&playSfx("tap"),ie()}),$("#jkChBtn",j)&&($("#jkChBtn",j).onclick=()=>{ue=ue==="all"?"team":"all",Ae(),typeof playSfx=="function"&&playSfx("tap")});const Ee=$("#jkChatInput",j);Ee&&Ee.addEventListener("keydown",t=>{if(t.key==="Enter"){const e=Ee.value.trim();if(!e)return;Ee.value="",se(0,(ue==="team"?"[Team] ":"")+e),typeof playSfx=="function"&&playSfx("chatSend")}}),$("#jkEmojiBtn",j)&&($("#jkEmojiBtn",j).onclick=t=>{t.stopPropagation(),typeof playSfx=="function"&&playSfx("tap"),bo()}),$("#jkQvBtn",j)&&($("#jkQvBtn",j).onclick=t=>{t.stopPropagation(),be(),typeof QuickVoice<"u"&&QuickVoice.openPanel($("#jkQvBtn",j),"jackaroo",(e,o)=>{se(it,`${o} ${e}`)})});const Ut=$("#jkShell",j);if(z&&zt&&typeof window.createLiveMatchSync=="function"){const t=l.filter(e=>!e.isBot&&e.uid!==kt).map(e=>e.uid);$t=window.createLiveMatchSync({roomId:zt,roomCode:_,gameId:"jackaroo",myUid:kt,myName:m.name,oppUids:t,onLeaveRequest:()=>j.close(),onState:e=>{if(!(P||!e)){if(Vt(),vt(),St(),ho(e),typeof playSfx=="function"&&playSfx("tap"),e.winnerTeam!==null&&e.winnerTeam!==void 0){Ze(e.winnerTeam,!0);return}lt(),te||Ie()}}}),Ut&&$t.mountConnectionBanner(Ut),W&&W.isHost&&$t.pushState(Fe(null))}if(st&&Ut){Ut.insertAdjacentHTML("afterbegin",`
       <div class="sg-spectate-banner" data-testid="jk-spectate-banner">
-        <span>👁️ Spectating <b>${esc(spectateHost?.name || players[0].name)}</b> · Room ${esc(roomCode)}</span>
+        <span>\u{1F441}\uFE0F Spectating <b>${esc(Ot?.name||l[0].name)}</b> \xB7 Room ${esc(_)}</span>
         <button type="button" class="btn sm ghost" id="jkSpecLeaveBtn">Exit View</button>
       </div>
-    `);
-    const specExit = $('#jkSpecLeaveBtn', m);
-    if (specExit) specExit.onclick = () => m.close();
-  }
-
-  let jkChatWidget = null;
-  if (isSpectating && shellEl && typeof createInGameChatWidget === 'function') {
-    const chatHost = document.createElement('div');
-    chatHost.className = 'jk-live-chat-host';
-    shellEl.appendChild(chatHost);
-    jkChatWidget = createInGameChatWidget({
-      roomCode,
-      gameId: 'jackaroo',
-      spectate: true,
-      quickLines: ['Nice move! 🔥', 'Swap now! 🔀', 'Block them! 🛡️', 'GG! 👏', 'Watch out! 😎'],
-      onMessage: (item) => {
-        if (!item.system) showAvatarBubble(0, item.text);
-      }
-    });
-    jkChatWidget.mount(chatHost);
-  }
-
-  if (shellEl) {
-    shellEl.addEventListener('pointerdown', () => {
-      if (!isSpectating && !isLiveOnline && playerAfk && !over) resumeFromAfk();
-    }, true);
-  }
-
-  m.onclose = () => {
-    over = true;
-    cancelActiveAnim();
-    stopTurnTimer();
-    clearTimeout(hiddenPickTimer);
-    pendingHiddenDiscard = null;
-    clearTimeout(vsTimer);
-    clearTimeout(comboTimer);
-    clearInterval(rematchTimer);
-    stopMicStream();
-    if (liveSync) liveSync.destroy();
-    if (jkChatWidget) jkChatWidget.destroy();
-    if (!isSpectating && typeof setMyLiveActivity === 'function') setMyLiveActivity({ type: 'online' });
-    if (typeof QuickVoice !== 'undefined') QuickVoice.closePanel();
-  };
-
-  syncDockUi();
-  render();
-  renderVsIntro();
-}
+    `);const t=$("#jkSpecLeaveBtn",j);t&&(t.onclick=()=>j.close())}let Pe=null;if(st&&Ut&&typeof createInGameChatWidget=="function"){const t=document.createElement("div");t.className="jk-live-chat-host",Ut.appendChild(t),Pe=createInGameChatWidget({roomCode:_,gameId:"jackaroo",spectate:!0,quickLines:["Nice move! \u{1F525}","Swap now! \u{1F500}","Block them! \u{1F6E1}\uFE0F","GG! \u{1F44F}","Watch out! \u{1F60E}"],onMessage:e=>{e.system||se(0,e.text)}}),Pe.mount(t)}Ut&&Ut.addEventListener("pointerdown",()=>{!st&&!z&&yt&&!P&&Ke()},!0),j.onclose=()=>{P=!0,Vt(),vt(),clearTimeout(ee),Gt=null,clearTimeout(Te),clearTimeout(Oe),clearInterval(Yt),Xe(),$t&&$t.destroy(),Pe&&Pe.destroy(),!st&&typeof setMyLiveActivity=="function"&&setMyLiveActivity({type:"online"}),typeof QuickVoice<"u"&&QuickVoice.closePanel()},Ae(),lt(),yo()}

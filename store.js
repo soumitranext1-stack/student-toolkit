@@ -1,792 +1,154 @@
-"use strict";
-/* ===== Luxury Store: VIP Passes, Entry Effects, Frames, Banners, Chests & Spins, Glow Tags (Zero Cluttered Avatars) ===== */
-
-const DURATIONS = {
-  '1d': { label: '1 Day', ms: 86400000, mult: 1 },
-  '2d': { label: '2 Days', ms: 172800000, mult: 1.8 },
-  '1w': { label: '1 Week', ms: 604800000, mult: 4.5 }
-};
-
-const VIP_PASS_ITEMS = [
-  { id: 'vip_silver_7d', kind: 'vip', value: 'silver', days: 7, name: 'Silver VIP Pass (7D)', basePrice: 800, tier: 'VIP Silver', desc: 'Silver VIP badge, glowing entrance banner in Party Rooms & Chat, +10% bonus daily streak.' },
-  { id: 'vip_gold_7d', kind: 'vip', value: 'gold', days: 7, name: 'Gold VIP Pass (7D)', basePrice: 2000, tier: 'VIP Gold', desc: 'Gold VIP crest, priority Party Room seat aura, Golden Entrance Banner + SFX.' },
-  { id: 'vip_royal_7d', kind: 'vip', value: 'royal', days: 7, name: 'Royal VIP Sovereign (7D)', basePrice: 5000, tier: 'VIP Royal', desc: 'Royal Crown VIP badge, Dragon Flame entrance show, priority seat halo & 2 free Spin Tickets.' }
-];
-
-const ENTRY_FX_ROWS = [
-  ['entry-gold', 'Golden Carpet Entry', 120, 'Royal golden spotlight & chime on entering Party Rooms & World Chat', 'Royal Entry'],
-  ['entry-cyber', 'Cyber Beam Arrival', 140, 'Electric cyan holographic portal arrival banner', 'Cyber Entry'],
-  ['entry-dragon', 'Dragon Flame Entrance', 200, 'Blazing crimson-gold dragon crest banner + roar chime', 'Mythic Entry'],
-  ['entry-petals', 'Rose Petals Showcase', 160, 'Luxury floating rose petals arrival for VIP lounges', 'Romantic Entry']
-];
-
-const CHEST_SPIN_ITEMS = [
-  { id: 'bundle_spin1', kind: 'bundle', value: 'spin_1', name: 'Lucky Spin Ticket ×1', basePrice: 150, tier: 'Spin', desc: 'Use on the Lucky Spin Wheel to win Coins, 3D/7D Frames, VIP trials & Mystery Gifts.' },
-  { id: 'bundle_spin5', kind: 'bundle', value: 'spin_5', name: 'Lucky Spin Pack ×5', basePrice: 650, tier: 'Best Value', desc: '5 Lucky Spin Tickets at a discount — instant spin ready!' },
-  { id: 'bundle_mystery', kind: 'bundle', value: 'mystery_box', name: 'Royal Mystery Box', basePrice: 400, tier: 'Mystery Box', desc: 'Instant surprise loot: 150–1,500 Gold Coins, 3D Luxury Frame, or Silver VIP trial!' }
-];
-
-const STORE_GLOW_TAGS = [
-  ['Neon Scholar', 'Neon Scholar', 35, 'Radiant Neon · Electric cyan glow tag', 'Radiant Neon'],
-  ['Cyber Genius', 'Cyber Genius', 38, 'Radiant Neon · Pulse circuit lighting tag', 'Radiant Neon'],
-  ['Blaze Ace', 'Blaze Ace', 45, 'Solar Flame · Blazing amber lighting tag', 'Solar Flame'],
-  ['Solar Legend', 'Solar Legend', 50, 'Solar Flame · Sunburst golden fire glow', 'Solar Flame'],
-  ['Aurora Prodigy', 'Aurora Prodigy', 58, 'Celestial Prism · Flowing northern-lights tag', 'Celestial Prism'],
-  ['Galaxy Ace', 'Galaxy Ace', 56, 'Celestial Prism · Animated cosmic gradient', 'Celestial Prism'],
-  ['Grand Champion', 'Grand Champion', 60, 'Royal Elite · Molten gold spotlight tag', 'Royal Elite'],
-  ['Royal Mentor', 'Royal Mentor', 50, 'Royal Elite · Sovereign gold rim glow', 'Royal Elite'],
-  ['Emerald Brain', 'Emerald Brain', 44, 'Royal Elite · Radiant emerald gem glow', 'Royal Elite'],
-  ['Diamond Ranker', 'Diamond Ranker', 52, 'Royal Elite · Crystalline ice-blue halo', 'Royal Elite'],
-  ['Crimson Striker', 'Crimson Striker', 46, 'Royal Elite · Ruby lighting edge tag', 'Royal Elite']
-];
-
-const DEFAULT_ITEMS = [];
-(function () {
-  VIP_PASS_ITEMS.forEach(v => DEFAULT_ITEMS.push(v));
-  CHEST_SPIN_ITEMS.forEach(c => DEFAULT_ITEMS.push(c));
-  const add = (kind, rows) => rows.forEach(r => {
-    const key = `${kind}:${r[0]}`;
-    if (typeof isRankExclusiveKey === 'function' && isRankExclusiveKey(key)) return;
-    DEFAULT_ITEMS.push({ id: kind + '_' + r[0], name: r[1], kind, value: r[0], basePrice: r[2], desc: r[3], tier: r[4] || '' });
-  });
-  add('entry', ENTRY_FX_ROWS);
-  if (typeof FX_STORE_ROWS !== 'undefined') {
-    add('frame', FX_STORE_ROWS.frame || []);
-    add('banner', FX_STORE_ROWS.banner || []);
-    add('text', FX_STORE_ROWS.text || []);
-    add('msg', FX_STORE_ROWS.msg || []);
-  }
-  add('bio', [
-    ['bio-gold', 'Gold Bio Glow', 42, 'Glowing gold bio text'],
-    ['bio-cyan', 'Cyan Bio Glow', 42, 'Glowing cyan bio text'],
-    ['bio-pink', 'Pink Bio Glow', 44, 'Glowing pink bio text'],
-    ['bio-rainbow', 'Rainbow Bio Glow', 52, 'Animated rainbow bio']
-  ]);
-  add('tag', STORE_GLOW_TAGS);
-})();
-
-let customItems = ls.get('sg_store_custom', []).filter(c => c && c.kind !== 'avatar' && !(typeof isRankExclusiveKey === 'function' && isRankExclusiveKey(`${c.kind}:${c.value}`)));
-let storeItems = [...DEFAULT_ITEMS, ...customItems];
-
-const CATS = [
-  ['all', 'All'],
-  ['rings', '💍 Wedding Rings'],
-  ['luxgifts', '💎 3D Gifts & Rings'],
-  ['vip', '👑 VIP Pass'],
-  ['frame', 'Frames'],
-  ['banner', 'Banners'],
-  ['entry', 'Entry FX'],
-  ['bundle', 'Chests & Spins'],
-  ['tag', 'Glow Tags'],
-  ['text', 'Name Glow'],
-  ['msg', 'Msg Border']
-];
-let storeCat = 'rings';
-let ringFilter = 'all';
-let ringQuery = '';
-let selectedRingId = 'g_wring_diamond';
-const itemKey = it => `${it.kind}:${it.value || it.id}`;
-
-function itemPreview(it) {
-  if (it.kind === 'vip') {
-    const cls = it.value === 'royal' ? 'vip-royal' : (it.value === 'gold' ? 'vip-gold' : 'vip-silver');
-    return `<div class="store-vip-stage"><span class="vip-pill ${cls}" style="font-size:14px;padding:6px 16px">👑 ${esc(it.tier)}</span><small style="margin-top:6px;color:var(--mu)">${it.days} Days Active</small></div>`;
-  }
-  if (it.kind === 'bundle') {
-    const ico = it.value === 'mystery_box' ? '🎁' : '🎡';
-    return `<div class="store-vip-stage"><div style="font-size:34px;line-height:1">${ico}</div><small style="margin-top:4px;color:var(--gold);font-weight:700">${esc(it.tier)}</small></div>`;
-  }
-  if (it.kind === 'entry') {
-    return `<div class="entry-preview-bar ${esc(it.value)}">✨ ${esc(me.name || 'Player')} entered the Arena!</div>`;
-  }
-  if (it.kind === 'frame') return av({ avatar: me.avatar || 'av_b1', frame: it.value }, 58);
-  if (it.kind === 'banner') return `<div class="bn-box ${esc(it.value)}" style="padding:10px 16px;font-size:12px;width:100%"><b>${esc(it.name)}</b></div>`;
-  if (it.kind === 'msg') return `<div class="bub ${esc(it.value)}" style="background:var(--s1);font-size:12px">Luxury glow chat bubble</div>`;
-  if (it.kind === 'bio') return `<span class="${esc(it.value)}" style="font-size:13px">Your glowing bio ✨</span>`;
-  if (it.kind === 'tag') return `<span class="p-tag ${tagClassFor(it.value)}" style="font-size:13px;padding:6px 15px">${esc(it.value)}</span>`;
-  return `<span class="${esc(it.value)}" style="font-size:18px;font-weight:800">${esc(it.name)}</span>`;
-}
-
-function renderStoreLuxGiftsShowcase(onlyFeatured) {
-  if (typeof ensureWeddingRingsSynced === 'function') ensureWeddingRingsSynced();
-  if (typeof GIFT_CATALOG === 'undefined' || typeof giftSvg !== 'function') return '';
-  const luxList = GIFT_CATALOG.filter(g => (typeof isLuxuryAnimatedGift === 'function' && isLuxuryAnimatedGift(g)) || g.cat === 'ring')
-    .sort((a, b) => b.price - a.price);
-  const shown = onlyFeatured ? luxList.slice(0, 6) : luxList;
-  const totalRings = typeof RingRules !== 'undefined' ? RingRules.getAllWeddingRings().length : 32;
-  const ownedRingCount = getMyOwnedRingIds().length;
-  return `
+"use strict";const DURATIONS={"1d":{label:"1 Day",ms:864e5,mult:1},"2d":{label:"2 Days",ms:1728e5,mult:1.8},"1w":{label:"1 Week",ms:6048e5,mult:4.5}},VIP_PASS_ITEMS=[{id:"vip_silver_7d",kind:"vip",value:"silver",days:7,name:"Silver VIP Pass (7D)",basePrice:800,tier:"VIP Silver",desc:"Silver VIP badge, glowing entrance banner in Party Rooms & Chat, +10% bonus daily streak."},{id:"vip_gold_7d",kind:"vip",value:"gold",days:7,name:"Gold VIP Pass (7D)",basePrice:2e3,tier:"VIP Gold",desc:"Gold VIP crest, priority Party Room seat aura, Golden Entrance Banner + SFX."},{id:"vip_royal_7d",kind:"vip",value:"royal",days:7,name:"Royal VIP Sovereign (7D)",basePrice:5e3,tier:"VIP Royal",desc:"Royal Crown VIP badge, Dragon Flame entrance show, priority seat halo & 2 free Spin Tickets."}],ENTRY_FX_ROWS=[["entry-gold","Golden Carpet Entry",120,"Royal golden spotlight & chime on entering Party Rooms & World Chat","Royal Entry"],["entry-cyber","Cyber Beam Arrival",140,"Electric cyan holographic portal arrival banner","Cyber Entry"],["entry-dragon","Dragon Flame Entrance",200,"Blazing crimson-gold dragon crest banner + roar chime","Mythic Entry"],["entry-petals","Rose Petals Showcase",160,"Luxury floating rose petals arrival for VIP lounges","Romantic Entry"]],CHEST_SPIN_ITEMS=[{id:"bundle_spin1",kind:"bundle",value:"spin_1",name:"Lucky Spin Ticket \xD71",basePrice:150,tier:"Spin",desc:"Use on the Lucky Spin Wheel to win Coins, 3D/7D Frames, VIP trials & Mystery Gifts."},{id:"bundle_spin5",kind:"bundle",value:"spin_5",name:"Lucky Spin Pack \xD75",basePrice:650,tier:"Best Value",desc:"5 Lucky Spin Tickets at a discount \u2014 instant spin ready!"},{id:"bundle_mystery",kind:"bundle",value:"mystery_box",name:"Royal Mystery Box",basePrice:400,tier:"Mystery Box",desc:"Instant surprise loot: 150\u20131,500 Gold Coins, 3D Luxury Frame, or Silver VIP trial!"}],STORE_GLOW_TAGS=[["Neon Scholar","Neon Scholar",35,"Radiant Neon \xB7 Electric cyan glow tag","Radiant Neon"],["Cyber Genius","Cyber Genius",38,"Radiant Neon \xB7 Pulse circuit lighting tag","Radiant Neon"],["Blaze Ace","Blaze Ace",45,"Solar Flame \xB7 Blazing amber lighting tag","Solar Flame"],["Solar Legend","Solar Legend",50,"Solar Flame \xB7 Sunburst golden fire glow","Solar Flame"],["Aurora Prodigy","Aurora Prodigy",58,"Celestial Prism \xB7 Flowing northern-lights tag","Celestial Prism"],["Galaxy Ace","Galaxy Ace",56,"Celestial Prism \xB7 Animated cosmic gradient","Celestial Prism"],["Grand Champion","Grand Champion",60,"Royal Elite \xB7 Molten gold spotlight tag","Royal Elite"],["Royal Mentor","Royal Mentor",50,"Royal Elite \xB7 Sovereign gold rim glow","Royal Elite"],["Emerald Brain","Emerald Brain",44,"Royal Elite \xB7 Radiant emerald gem glow","Royal Elite"],["Diamond Ranker","Diamond Ranker",52,"Royal Elite \xB7 Crystalline ice-blue halo","Royal Elite"],["Crimson Striker","Crimson Striker",46,"Royal Elite \xB7 Ruby lighting edge tag","Royal Elite"]],DEFAULT_ITEMS=[];(function(){VIP_PASS_ITEMS.forEach(i=>DEFAULT_ITEMS.push(i)),CHEST_SPIN_ITEMS.forEach(i=>DEFAULT_ITEMS.push(i));const e=(i,s)=>s.forEach(o=>{const a=`${i}:${o[0]}`;typeof isRankExclusiveKey=="function"&&isRankExclusiveKey(a)||DEFAULT_ITEMS.push({id:i+"_"+o[0],name:o[1],kind:i,value:o[0],basePrice:o[2],desc:o[3],tier:o[4]||""})});e("entry",ENTRY_FX_ROWS),typeof FX_STORE_ROWS<"u"&&(e("frame",FX_STORE_ROWS.frame||[]),e("banner",FX_STORE_ROWS.banner||[]),e("text",FX_STORE_ROWS.text||[]),e("msg",FX_STORE_ROWS.msg||[])),e("bio",[["bio-gold","Gold Bio Glow",42,"Glowing gold bio text"],["bio-cyan","Cyan Bio Glow",42,"Glowing cyan bio text"],["bio-pink","Pink Bio Glow",44,"Glowing pink bio text"],["bio-rainbow","Rainbow Bio Glow",52,"Animated rainbow bio"]]),e("tag",STORE_GLOW_TAGS)})();let customItems=ls.get("sg_store_custom",[]).filter(e=>e&&e.kind!=="avatar"&&!(typeof isRankExclusiveKey=="function"&&isRankExclusiveKey(`${e.kind}:${e.value}`))),storeItems=[...DEFAULT_ITEMS,...customItems];const CATS=[["all","All"],["rings","\u{1F48D} Wedding Rings"],["luxgifts","\u{1F48E} 3D Gifts & Rings"],["vip","\u{1F451} VIP Pass"],["frame","Frames"],["banner","Banners"],["entry","Entry FX"],["bundle","Chests & Spins"],["tag","Glow Tags"],["text","Name Glow"],["msg","Msg Border"]];let storeCat="rings",ringFilter="all",ringQuery="",selectedRingId="g_wring_diamond";const itemKey=e=>`${e.kind}:${e.value||e.id}`;function itemPreview(e){return e.kind==="vip"?`<div class="store-vip-stage"><span class="vip-pill ${e.value==="royal"?"vip-royal":e.value==="gold"?"vip-gold":"vip-silver"}" style="font-size:14px;padding:6px 16px">\u{1F451} ${esc(e.tier)}</span><small style="margin-top:6px;color:var(--mu)">${e.days} Days Active</small></div>`:e.kind==="bundle"?`<div class="store-vip-stage"><div style="font-size:34px;line-height:1">${e.value==="mystery_box"?"\u{1F381}":"\u{1F3A1}"}</div><small style="margin-top:4px;color:var(--gold);font-weight:700">${esc(e.tier)}</small></div>`:e.kind==="entry"?`<div class="entry-preview-bar ${esc(e.value)}">\u2728 ${esc(me.name||"Player")} entered the Arena!</div>`:e.kind==="frame"?av({avatar:me.avatar||"av_b1",frame:e.value},58):e.kind==="banner"?`<div class="bn-box ${esc(e.value)}" style="padding:10px 16px;font-size:12px;width:100%"><b>${esc(e.name)}</b></div>`:e.kind==="msg"?`<div class="bub ${esc(e.value)}" style="background:var(--s1);font-size:12px">Luxury glow chat bubble</div>`:e.kind==="bio"?`<span class="${esc(e.value)}" style="font-size:13px">Your glowing bio \u2728</span>`:e.kind==="tag"?`<span class="p-tag ${tagClassFor(e.value)}" style="font-size:13px;padding:6px 15px">${esc(e.value)}</span>`:`<span class="${esc(e.value)}" style="font-size:18px;font-weight:800">${esc(e.name)}</span>`}function renderStoreLuxGiftsShowcase(e){if(typeof ensureWeddingRingsSynced=="function"&&ensureWeddingRingsSynced(),typeof GIFT_CATALOG>"u"||typeof giftSvg!="function")return"";const i=GIFT_CATALOG.filter(n=>typeof isLuxuryAnimatedGift=="function"&&isLuxuryAnimatedGift(n)||n.cat==="ring").sort((n,l)=>l.price-n.price),s=e?i.slice(0,6):i,o=typeof RingRules<"u"?RingRules.getAllWeddingRings().length:32,a=getMyOwnedRingIds().length;return`
     <div class="store-lux-showcase" style="grid-column:1/-1" data-testid="store-lux-showcase">
       <div class="store-lux-head">
         <div>
-          <b>✨ 3D Luxury 10,000+ Gifts &amp; Exclusive Rings</b>
-          <small>Photorealistic 3D metallic art · All ${totalRings} upgraded Wedding &amp; Couple Rings synced live</small>
+          <b>\u2728 3D Luxury 10,000+ Gifts &amp; Exclusive Rings</b>
+          <small>Photorealistic 3D metallic art \xB7 All ${o} upgraded Wedding &amp; Couple Rings synced live</small>
         </div>
         <div class="row wrap" style="gap:6px">
-          <button type="button" class="btn gold sm" data-open-wring-tab>💍 Wedding Rings (${totalRings})</button>
-          <button type="button" class="wr-bag-btn" data-wr-openbag>🎒 Ring Bag (${ownedRingCount})</button>
-          ${onlyFeatured ? `<button type="button" class="btn ghost sm" id="stViewAllLux">View All (${luxList.length})</button>` : ''}
+          <button type="button" class="btn gold sm" data-open-wring-tab>\u{1F48D} Wedding Rings (${o})</button>
+          <button type="button" class="wr-bag-btn" data-wr-openbag>\u{1F392} Ring Bag (${a})</button>
+          ${e?`<button type="button" class="btn ghost sm" id="stViewAllLux">View All (${i.length})</button>`:""}
         </div>
       </div>
       <div class="store-lux-grid">
-        ${shown.map(g => {
-          const is10k = typeof isLuxuryAnimatedGift === 'function' && isLuxuryAnimatedGift(g);
-          const isRing = g.cat === 'ring';
-          const tMeta = (typeof GIFT_TIERS !== 'undefined' && GIFT_TIERS[g.tier]) || { color: '#ffd36b', name: 'Luxury' };
-          const priceHtml = g.sourceLabel
-            ? `<span class="wr-source-tag ${g.source === 'family' ? 'family' : 'activity'}">${esc(g.sourceLabel)}</span>`
-            : `<span class="slt-price">${isRing ? fmtRingCoins(g.price) : fmtNum(g.price)} 🪙</span>`;
-          return `<div class="store-lux-tile ${is10k ? 'lux-10k-card' : ''}" data-lux10k="${is10k ? '1' : '0'}">
-            ${is10k && typeof renderLuxury10kFxHtml === 'function' ? renderLuxury10kFxHtml(g, false) : ''}
+        ${s.map(n=>{const l=typeof isLuxuryAnimatedGift=="function"&&isLuxuryAnimatedGift(n),t=n.cat==="ring",d=typeof GIFT_TIERS<"u"&&GIFT_TIERS[n.tier]||{color:"#ffd36b",name:"Luxury"},p=n.sourceLabel?`<span class="wr-source-tag ${n.source==="family"?"family":"activity"}">${esc(n.sourceLabel)}</span>`:`<span class="slt-price">${t?fmtRingCoins(n.price):fmtNum(n.price)} \u{1FA99}</span>`;return`<div class="store-lux-tile ${l?"lux-10k-card":""}" data-lux10k="${l?"1":"0"}">
+            ${l&&typeof renderLuxury10kFxHtml=="function"?renderLuxury10kFxHtml(n,!1):""}
             <div class="slt-top">
-              <span class="slt-badge" style="color:${tMeta.color}">${isRing ? '💍 RING' : (is10k ? '✦ 10k+ LIVE 3D' : '💎 1-to-1 BOND')}</span>
-              ${priceHtml}
+              <span class="slt-badge" style="color:${d.color}">${t?"\u{1F48D} RING":l?"\u2726 10k+ LIVE 3D":"\u{1F48E} 1-to-1 BOND"}</span>
+              ${p}
             </div>
-            <div class="slt-art">${giftSvg(g, 66)}</div>
-            <b class="slt-name">${esc(g.name)}</b>
-            <small class="slt-sub">+${isRing ? fmtRingCoins(g.charm) : fmtNum(g.charm)} Charm${g.bondType ? ' · Request → Accept' : ''}</small>
+            <div class="slt-art">${giftSvg(n,66)}</div>
+            <b class="slt-name">${esc(n.name)}</b>
+            <small class="slt-sub">+${t?fmtRingCoins(n.charm):fmtNum(n.charm)} Charm${n.bondType?" \xB7 Request \u2192 Accept":""}</small>
             <div class="row" style="gap:6px;margin-top:8px;width:100%">
-              ${(g.price >= 5000 || isRing) ? `<button type="button" class="btn ghost sm" style="flex:1" data-st-prevgift="${esc(g.id)}">Preview</button>` : ''}
-              <button type="button" class="btn gold sm" style="flex:1" data-st-sendgift="${esc(g.id)}">${g.bondType ? 'Request' : 'Send'}</button>
+              ${n.price>=5e3||t?`<button type="button" class="btn ghost sm" style="flex:1" data-st-prevgift="${esc(n.id)}">Preview</button>`:""}
+              <button type="button" class="btn gold sm" style="flex:1" data-st-sendgift="${esc(n.id)}">${n.bondType?"Request":"Send"}</button>
             </div>
-          </div>`;
-        }).join('')}
+          </div>`}).join("")}
       </div>
     </div>
-  `;
-}
-
-function getMyOwnedRingIds() {
-  if (typeof RingRules === 'undefined') return [];
-  const gst = typeof getGiftWallStatsForUser === 'function' ? getGiftWallStatsForUser(me) : null;
-  return RingRules.getUserOwnedRingIds(me, gst);
-}
-
-function persistRingWalletUpdate(toastMsg) {
-  saveMe();
-  patchUser(uid, { ...base(), coins: me.coins, giftWallet: me.giftWallet || {}, ownedRings: me.ownedRings || [], equippedRing: me.equippedRing || '' });
-  dbOp(() => F.setDoc(userRef(uid), { ...base(), coins: me.coins, giftWallet: me.giftWallet || {}, ownedRings: me.ownedRings || [], equippedRing: me.equippedRing || '' }, { merge: true }));
-  updateHud();
-  if (typeof markTabsDirty === 'function') markTabsDirty(['profile', 'store']);
-  if (typeof activeAppTab !== 'undefined' && activeAppTab === 'profile' && typeof buildProfile === 'function') buildProfile();
-  if (typeof activeAppTab !== 'undefined' && activeAppTab === 'store') renderStore();
-  if (toastMsg) toast(toastMsg);
-}
-
-function handleEquipRingAction(ringId) {
-  if (typeof RingRules === 'undefined') return false;
-  const gst = typeof getGiftWallStatsForUser === 'function' ? getGiftWallStatsForUser(me) : null;
-  const res = RingRules.equipRingState(me, ringId, gst);
-  if (!res.ok) {
-    toast(res.reason === 'not_owned' ? 'Unlock or buy this ring first to equip it' : 'Ring not found');
-    return false;
-  }
-  me.equippedRing = res.equippedRing;
-  if (!Array.isArray(me.ownedRings)) me.ownedRings = [];
-  if (!me.ownedRings.includes(res.equippedRing)) me.ownedRings.push(res.equippedRing);
-  if (typeof playSfx === 'function') playSfx('taskClaim');
-  persistRingWalletUpdate(`💍 Equipped ${res.ring.name}!`);
-  return true;
-}
-
-function handleAcquireRingAction(ringId, opts) {
-  if (typeof RingRules === 'undefined') return false;
-  const ring = RingRules.getRingById(ringId);
-  if (!ring) return false;
-  const gst = typeof getGiftWallStatsForUser === 'function' ? getGiftWallStatsForUser(me) : null;
-  const res = RingRules.unlockOrBuyRingState(me, ringId, {
-    giftStats: gst,
-    activityDays: Array.isArray(me.activeDays) ? me.activeDays.length : 1,
-    gamesPlayed: Number((typeof stats !== 'undefined' && stats.games_played) || 0),
-    payWithCoins: Boolean(opts && opts.payWithCoins)
-  });
-
-  if (!res.ok) {
-    if (res.reason === 'need_family') {
-      toast('Join a Clan/Family to claim free, or unlock with coins!');
-      return false;
-    }
-    if (res.reason === 'insufficient_coins') {
-      toast(`Need ${fmtNum(res.needed)} coins (You have ${fmtNum(res.have)})`);
-      return false;
-    }
-    toast('Could not unlock ring');
-    return false;
-  }
-
-  if (res.cost > 0) {
-    me.coins = clampCoins(me.coins - res.cost);
-    bumpStat('store_buy');
-  }
-  me.ownedRings = res.ownedRings;
-  me.giftWallet = me.giftWallet && typeof me.giftWallet === 'object' ? me.giftWallet : {};
-  me.giftWallet[ring.id] = Math.max(1, Number(me.giftWallet[ring.id] || 0));
-  me.equippedRing = ring.id;
-
-  if (typeof playSfx === 'function') playSfx(ring.price >= 50000 ? 'weddingBells' : 'chestOpen');
-  const msg = res.mode === 'activity_claim'
-    ? `✨ Claimed ${ring.name} from Activity & Equipped!`
-    : (res.mode === 'family_claim'
-      ? `🛡️ Claimed ${ring.name} from Family & Equipped!`
-      : `💍 Unlocked & Equipped ${ring.name}!`);
-  persistRingWalletUpdate(msg);
-  return true;
-}
-
-function fmtRingCoins(n) {
-  return String(Math.max(0, Math.round(Number(n || 0))));
-}
-
-function renderWeddingRingTileHtml(ring, ownedSet, isSelected, isEquipped) {
-  const isOwned = ownedSet.has(ring.id);
-  const footHtml = ring.sourceLabel
-    ? `<span class="wr-source-tag ${ring.source === 'family' ? 'family' : 'activity'}">${esc(ring.sourceLabel)}</span>`
-    : `<span class="wr-price"><span class="wr-coin-dot" aria-hidden="true">✦</span>${fmtRingCoins(ring.price)}</span>`;
-  const cornerMark = isEquipped
-    ? `<span class="wr-corner-mark">EQUIPPED</span>`
-    : (isOwned ? `<span class="wr-corner-mark owned">OWNED</span>` : '');
-  const artHtml = typeof RingArt !== 'undefined'
-    ? RingArt.renderRingSvg(ring, 88, { plate: true })
-    : (typeof giftSvg === 'function' ? giftSvg(ring, 68) : '');
-
-  return `<button type="button" class="wr-card ${isSelected ? 'selected' : ''} ${isEquipped ? 'equipped' : ''}" data-wr-select="${esc(ring.id)}" style="--ring-glow:${esc(ring.glow || '#7dd3fc')}" aria-pressed="${isSelected ? 'true' : 'false'}" aria-label="${esc(ring.name)}">
+  `}function getMyOwnedRingIds(){if(typeof RingRules>"u")return[];const e=typeof getGiftWallStatsForUser=="function"?getGiftWallStatsForUser(me):null;return RingRules.getUserOwnedRingIds(me,e)}function persistRingWalletUpdate(e){saveMe(),patchUser(uid,{...base(),coins:me.coins,giftWallet:me.giftWallet||{},ownedRings:me.ownedRings||[],equippedRing:me.equippedRing||""}),dbOp(()=>F.setDoc(userRef(uid),{...base(),coins:me.coins,giftWallet:me.giftWallet||{},ownedRings:me.ownedRings||[],equippedRing:me.equippedRing||""},{merge:!0})),updateHud(),typeof markTabsDirty=="function"&&markTabsDirty(["profile","store"]),typeof activeAppTab<"u"&&activeAppTab==="profile"&&typeof buildProfile=="function"&&buildProfile(),typeof activeAppTab<"u"&&activeAppTab==="store"&&renderStore(),e&&toast(e)}function handleEquipRingAction(e){if(typeof RingRules>"u")return!1;const i=typeof getGiftWallStatsForUser=="function"?getGiftWallStatsForUser(me):null,s=RingRules.equipRingState(me,e,i);return s.ok?(me.equippedRing=s.equippedRing,Array.isArray(me.ownedRings)||(me.ownedRings=[]),me.ownedRings.includes(s.equippedRing)||me.ownedRings.push(s.equippedRing),typeof playSfx=="function"&&playSfx("taskClaim"),persistRingWalletUpdate(`\u{1F48D} Equipped ${s.ring.name}!`),!0):(toast(s.reason==="not_owned"?"Unlock or buy this ring first to equip it":"Ring not found"),!1)}function handleAcquireRingAction(e,i){if(typeof RingRules>"u")return!1;const s=RingRules.getRingById(e);if(!s)return!1;const o=typeof getGiftWallStatsForUser=="function"?getGiftWallStatsForUser(me):null,a=RingRules.unlockOrBuyRingState(me,e,{giftStats:o,activityDays:Array.isArray(me.activeDays)?me.activeDays.length:1,gamesPlayed:Number(typeof stats<"u"&&stats.games_played||0),payWithCoins:!!(i&&i.payWithCoins)});if(!a.ok)return a.reason==="need_family"?(toast("Join a Clan/Family to claim free, or unlock with coins!"),!1):a.reason==="insufficient_coins"?(toast(`Need ${fmtNum(a.needed)} coins (You have ${fmtNum(a.have)})`),!1):(toast("Could not unlock ring"),!1);a.cost>0&&(me.coins=clampCoins(me.coins-a.cost),bumpStat("store_buy")),me.ownedRings=a.ownedRings,me.giftWallet=me.giftWallet&&typeof me.giftWallet=="object"?me.giftWallet:{},me.giftWallet[s.id]=Math.max(1,Number(me.giftWallet[s.id]||0)),me.equippedRing=s.id,typeof playSfx=="function"&&playSfx(s.price>=5e4?"weddingBells":"chestOpen");const n=a.mode==="activity_claim"?`\u2728 Claimed ${s.name} from Activity & Equipped!`:a.mode==="family_claim"?`\u{1F6E1}\uFE0F Claimed ${s.name} from Family & Equipped!`:`\u{1F48D} Unlocked & Equipped ${s.name}!`;return persistRingWalletUpdate(n),!0}function fmtRingCoins(e){return String(Math.max(0,Math.round(Number(e||0))))}function renderWeddingRingTileHtml(e,i,s,o){const a=i.has(e.id),n=e.sourceLabel?`<span class="wr-source-tag ${e.source==="family"?"family":"activity"}">${esc(e.sourceLabel)}</span>`:`<span class="wr-price"><span class="wr-coin-dot" aria-hidden="true">\u2726</span>${fmtRingCoins(e.price)}</span>`,l=o?'<span class="wr-corner-mark">EQUIPPED</span>':a?'<span class="wr-corner-mark owned">OWNED</span>':"",t=typeof RingArt<"u"?RingArt.renderRingSvg(e,88,{plate:!0}):typeof giftSvg=="function"?giftSvg(e,68):"";return`<button type="button" class="wr-card ${s?"selected":""} ${o?"equipped":""}" data-wr-select="${esc(e.id)}" style="--ring-glow:${esc(e.glow||"#7dd3fc")}" aria-pressed="${s?"true":"false"}" aria-label="${esc(e.name)}">
     <div class="wr-stage-wrap">
-      ${cornerMark}
-      ${artHtml}
+      ${l}
+      ${t}
     </div>
-    <span class="wr-name">${esc(ring.name)}</span>
-    <div class="wr-foot">${footHtml}</div>
-  </button>`;
-}
-
-function renderWeddingRingInspectorHtml(ring, ownedSet) {
-  if (!ring) return '';
-  const isOwned = ownedSet.has(ring.id);
-  const isEquipped = me.equippedRing === ring.id;
-  const artHtml = typeof RingArt !== 'undefined'
-    ? RingArt.renderRingSvg(ring, 82, { plate: true })
-    : '';
-  let statusTxt = ring.group === 'luxury' ? 'Luxury Collection' : 'Classic Collection';
-  let statusCls = '';
-  if (isEquipped) { statusTxt = 'Equipped on Profile'; statusCls = 'eq'; }
-  else if (isOwned) { statusTxt = 'In Your Ring Bag'; statusCls = 'fam'; }
-  else if (ring.sourceLabel) { statusTxt = ring.sourceLabel; statusCls = ring.source === 'family' ? 'fam' : ''; }
-
-  let primaryBtnHtml = '';
-  if (isEquipped) {
-    primaryBtnHtml = `<button type="button" class="btn sm" disabled>Equipped ✓</button>`;
-  } else if (isOwned) {
-    primaryBtnHtml = `<button type="button" class="btn gold sm" data-wr-equip="${esc(ring.id)}">Equip Ring</button>`;
-  } else if (ring.source === 'activity') {
-    primaryBtnHtml = `<button type="button" class="btn gold sm" data-wr-acquire="${esc(ring.id)}">Claim Activity Ring</button>`;
-  } else if (ring.source === 'family') {
-    primaryBtnHtml = me.clanId
-      ? `<button type="button" class="btn gold sm" data-wr-acquire="${esc(ring.id)}">Claim Family Ring</button>`
-      : `<button type="button" class="btn gold sm" data-wr-acquire="${esc(ring.id)}" data-wr-pay="1">Unlock · ${fmtRingCoins(ring.price)} 🪙</button>`;
-  } else {
-    primaryBtnHtml = `<button type="button" class="btn gold sm" data-wr-acquire="${esc(ring.id)}">Buy &amp; Equip · ${fmtRingCoins(ring.price)} 🪙</button>`;
-  }
-
-  return `<div class="wr-inspector" style="--sel-glow:${esc(ring.glow || '#7dd3fc')}" data-testid="wedding-ring-inspector">
-    ${artHtml}
+    <span class="wr-name">${esc(e.name)}</span>
+    <div class="wr-foot">${n}</div>
+  </button>`}function renderWeddingRingInspectorHtml(e,i){if(!e)return"";const s=i.has(e.id),o=me.equippedRing===e.id,a=typeof RingArt<"u"?RingArt.renderRingSvg(e,82,{plate:!0}):"";let n=e.group==="luxury"?"Luxury Collection":"Classic Collection",l="";o?(n="Equipped on Profile",l="eq"):s?(n="In Your Ring Bag",l="fam"):e.sourceLabel&&(n=e.sourceLabel,l=e.source==="family"?"fam":"");let t="";return o?t='<button type="button" class="btn sm" disabled>Equipped \u2713</button>':s?t=`<button type="button" class="btn gold sm" data-wr-equip="${esc(e.id)}">Equip Ring</button>`:e.source==="activity"?t=`<button type="button" class="btn gold sm" data-wr-acquire="${esc(e.id)}">Claim Activity Ring</button>`:e.source==="family"?t=me.clanId?`<button type="button" class="btn gold sm" data-wr-acquire="${esc(e.id)}">Claim Family Ring</button>`:`<button type="button" class="btn gold sm" data-wr-acquire="${esc(e.id)}" data-wr-pay="1">Unlock \xB7 ${fmtRingCoins(e.price)} \u{1FA99}</button>`:t=`<button type="button" class="btn gold sm" data-wr-acquire="${esc(e.id)}">Buy &amp; Equip \xB7 ${fmtRingCoins(e.price)} \u{1FA99}</button>`,`<div class="wr-inspector" style="--sel-glow:${esc(e.glow||"#7dd3fc")}" data-testid="wedding-ring-inspector">
+    ${a}
     <div class="wr-insp-meta">
       <div class="wr-insp-title-row">
-        <b>${esc(ring.name)}</b>
-        <span class="wr-insp-status ${statusCls}">${esc(statusTxt)}</span>
+        <b>${esc(e.name)}</b>
+        <span class="wr-insp-status ${l}">${esc(n)}</span>
       </div>
-      <p class="wr-insp-lore">${esc(ring.lore || 'Exclusive 1-to-1 Couple & Wedding Ring.')}</p>
+      <p class="wr-insp-lore">${esc(e.lore||"Exclusive 1-to-1 Couple & Wedding Ring.")}</p>
       <div class="wr-insp-stats">
-        <span>${ring.sourceLabel ? `<strong>${esc(ring.sourceLabel)}</strong>` : `<strong>${fmtRingCoins(ring.price)} 🪙</strong>`}</span>
-        <span aria-hidden="true">·</span>
-        <span><em>+${fmtRingCoins(ring.charm)} Charm</em></span>
-        <span aria-hidden="true">·</span>
-        <span>${ring.weddingDays || 7}d Wedding Room</span>
+        <span>${e.sourceLabel?`<strong>${esc(e.sourceLabel)}</strong>`:`<strong>${fmtRingCoins(e.price)} \u{1FA99}</strong>`}</span>
+        <span aria-hidden="true">\xB7</span>
+        <span><em>+${fmtRingCoins(e.charm)} Charm</em></span>
+        <span aria-hidden="true">\xB7</span>
+        <span>${e.weddingDays||7}d Wedding Room</span>
       </div>
     </div>
     <div class="wr-insp-acts">
-      ${primaryBtnHtml}
+      ${t}
       <div class="wr-insp-subacts">
-        <button type="button" class="btn ghost sm" data-wr-preview="${esc(ring.id)}">Preview 3D</button>
-        <button type="button" class="btn sm" data-wr-request="${esc(ring.id)}">Couple Req</button>
+        <button type="button" class="btn ghost sm" data-wr-preview="${esc(e.id)}">Preview 3D</button>
+        <button type="button" class="btn sm" data-wr-request="${esc(e.id)}">Couple Req</button>
       </div>
     </div>
-  </div>`;
-}
-
-function renderWeddingRingsBoutique(onlyFeatured) {
-  if (typeof RingRules === 'undefined') return '';
-  const allRings = RingRules.getAllWeddingRings();
-  const ownedIds = getMyOwnedRingIds();
-  const ownedSet = new Set(ownedIds);
-
-  if (onlyFeatured) {
-    const featured = allRings.slice(0, 6);
-    return `
+  </div>`}function renderWeddingRingsBoutique(e){if(typeof RingRules>"u")return"";const i=RingRules.getAllWeddingRings(),s=getMyOwnedRingIds(),o=new Set(s);if(e){const t=i.slice(0,6);return`
       <div class="wr-boutique" data-testid="wedding-rings-featured">
         <div class="wr-header">
           <div class="wr-header-copy">
-            <b>💍 Wedding &amp; Couple Rings (${allRings.length})</b>
-            <small>Glowing SVG jewelry collection · Equip on Profile or send 1-to-1 Couple Requests</small>
+            <b>\u{1F48D} Wedding &amp; Couple Rings (${i.length})</b>
+            <small>Glowing SVG jewelry collection \xB7 Equip on Profile or send 1-to-1 Couple Requests</small>
           </div>
           <div class="wr-header-acts">
-            <button type="button" class="wr-bag-btn" data-wr-openbag>🎒 Ring Bag (${ownedIds.length})</button>
-            <button type="button" class="btn ghost sm" id="stViewAllRings">View All (${allRings.length})</button>
+            <button type="button" class="wr-bag-btn" data-wr-openbag>\u{1F392} Ring Bag (${s.length})</button>
+            <button type="button" class="btn ghost sm" id="stViewAllRings">View All (${i.length})</button>
           </div>
         </div>
         <div class="wr-grid">
-          ${featured.map(r => renderWeddingRingTileHtml(r, ownedSet, selectedRingId === r.id, me.equippedRing === r.id)).join('')}
+          ${t.map(d=>renderWeddingRingTileHtml(d,o,selectedRingId===d.id,me.equippedRing===d.id)).join("")}
         </div>
       </div>
-    `;
-  }
-
-  const filtered = RingRules.filterWeddingRings(allRings, {
-    filter: ringFilter,
-    query: ringQuery,
-    ownedIds
-  });
-  const activeRing = filtered.find(r => r.id === selectedRingId) || RingRules.getRingById(selectedRingId) || filtered[0] || allRings[0];
-  if (activeRing) selectedRingId = activeRing.id;
-
-  const filterChips = [
-    ['all', `All (${allRings.length})`],
-    ['luxury', 'Luxury'],
-    ['classic', 'Classic'],
-    ['activity', 'From Activity'],
-    ['family', 'From Family'],
-    ['owned', `Owned (${ownedIds.length})`]
-  ];
-
-  return `
+    `}const a=RingRules.filterWeddingRings(i,{filter:ringFilter,query:ringQuery,ownedIds:s}),n=a.find(t=>t.id===selectedRingId)||RingRules.getRingById(selectedRingId)||a[0]||i[0];n&&(selectedRingId=n.id);const l=[["all",`All (${i.length})`],["luxury","Luxury"],["classic","Classic"],["activity","From Activity"],["family","From Family"],["owned",`Owned (${s.length})`]];return`
     <div class="wr-boutique" data-testid="wedding-rings-boutique">
       <div class="wr-header">
         <div class="wr-header-copy">
-          <b>💍 Wedding Ring Boutique</b>
+          <b>\u{1F48D} Wedding Ring Boutique</b>
           <small>Select any ring to preview, equip on your profile, or send an exclusive 1-to-1 Couple Request</small>
         </div>
         <div class="wr-header-acts">
-          <button type="button" class="wr-bag-btn" data-wr-openbag>🎒 Ring Bag (${ownedIds.length})</button>
+          <button type="button" class="wr-bag-btn" data-wr-openbag>\u{1F392} Ring Bag (${s.length})</button>
         </div>
       </div>
 
       <div class="wr-controls">
         <div class="wr-filters" role="group" aria-label="Filter wedding rings">
-          ${filterChips.map(([k, lbl]) => `<button type="button" class="wr-fbtn ${ringFilter === k ? 'on' : ''}" data-wr-filter="${k}">${lbl}</button>`).join('')}
+          ${l.map(([t,d])=>`<button type="button" class="wr-fbtn ${ringFilter===t?"on":""}" data-wr-filter="${t}">${d}</button>`).join("")}
         </div>
         <input type="search" class="wr-search" id="wrSearchIn" value="${esc(ringQuery)}" placeholder="Search 32 rings..." aria-label="Search wedding rings">
       </div>
 
-      ${renderWeddingRingInspectorHtml(activeRing, ownedSet)}
+      ${renderWeddingRingInspectorHtml(n,o)}
 
       <div class="wr-grid" data-testid="wedding-rings-grid">
-        ${filtered.length
-          ? filtered.map(r => renderWeddingRingTileHtml(r, ownedSet, activeRing && activeRing.id === r.id, me.equippedRing === r.id)).join('')
-          : '<div class="empty" style="grid-column:1/-1">No rings match your filter. Try switching back to All.</div>'}
+        ${a.length?a.map(t=>renderWeddingRingTileHtml(t,o,n&&n.id===t.id,me.equippedRing===t.id)).join(""):'<div class="empty" style="grid-column:1/-1">No rings match your filter. Try switching back to All.</div>'}
       </div>
     </div>
-  `;
-}
-
-function openRingInventoryModal() {
-  if (typeof RingRules === 'undefined') return toast('Rings catalog unavailable');
-  let bagSelectedId = me.equippedRing || getMyOwnedRingIds()[0] || 'g_wring_diamond';
-  const m = modal('🎒 My Ring Bag', `<div id="wrBagBody" class="wr-bag-modal"></div>`, 'wr-bag-sheet');
-
-  const paintBag = () => {
-    const ownedIds = getMyOwnedRingIds();
-    const ownedSet = new Set(ownedIds);
-    const ownedRings = RingRules.getAllWeddingRings().filter(r => ownedSet.has(r.id));
-    const active = ownedRings.find(r => r.id === bagSelectedId) || ownedRings[0] || null;
-    if (active) bagSelectedId = active.id;
-
-    const body = $('#wrBagBody', m);
-    if (!body) return;
-    if (!ownedRings.length) {
-      body.innerHTML = `<div class="empty">Your Ring Bag is empty. Browse the Wedding Ring Boutique to collect or claim your first ring!</div>
-        <button type="button" class="btn gold full" id="wrBagBrowse" style="margin-top:10px">Browse Wedding Rings</button>`;
-      if ($('#wrBagBrowse', body)) {
-        $('#wrBagBrowse', body).onclick = () => { m.close(); openWeddingRingsStore(); };
-      }
-      return;
-    }
-
-    body.innerHTML = `
-      ${renderWeddingRingInspectorHtml(active, ownedSet)}
+  `}function openRingInventoryModal(){if(typeof RingRules>"u")return toast("Rings catalog unavailable");let e=me.equippedRing||getMyOwnedRingIds()[0]||"g_wring_diamond";const i=modal("\u{1F392} My Ring Bag",'<div id="wrBagBody" class="wr-bag-modal"></div>',"wr-bag-sheet"),s=()=>{const o=getMyOwnedRingIds(),a=new Set(o),n=RingRules.getAllWeddingRings().filter(d=>a.has(d.id)),l=n.find(d=>d.id===e)||n[0]||null;l&&(e=l.id);const t=$("#wrBagBody",i);if(t){if(!n.length){t.innerHTML=`<div class="empty">Your Ring Bag is empty. Browse the Wedding Ring Boutique to collect or claim your first ring!</div>
+        <button type="button" class="btn gold full" id="wrBagBrowse" style="margin-top:10px">Browse Wedding Rings</button>`,$("#wrBagBrowse",t)&&($("#wrBagBrowse",t).onclick=()=>{i.close(),openWeddingRingsStore()});return}t.innerHTML=`
+      ${renderWeddingRingInspectorHtml(l,a)}
       <div class="wr-grid" data-testid="ring-bag-grid">
-        ${ownedRings.map(r => renderWeddingRingTileHtml(r, ownedSet, active && active.id === r.id, me.equippedRing === r.id)).join('')}
+        ${n.map(d=>renderWeddingRingTileHtml(d,a,l&&l.id===d.id,me.equippedRing===d.id)).join("")}
       </div>
       <button type="button" class="btn ghost full" id="wrBagBrowseAll" style="margin-top:10px">Explore All ${RingRules.getAllWeddingRings().length} Wedding Rings</button>
-    `;
-
-    if ($('#wrBagBrowseAll', body)) {
-      $('#wrBagBrowseAll', body).onclick = () => { m.close(); openWeddingRingsStore(); };
-    }
-  };
-
-  paintBag();
-
-  m.onclick = e => {
-    const sel = e.target.closest('[data-wr-select]');
-    if (sel) {
-      bagSelectedId = sel.dataset.wrSelect;
-      if (typeof playSfx === 'function') playSfx('tap');
-      paintBag();
-      return;
-    }
-    const eq = e.target.closest('[data-wr-equip]');
-    if (eq) {
-      handleEquipRingAction(eq.dataset.wrEquip);
-      paintBag();
-      return;
-    }
-    const prev = e.target.closest('[data-wr-preview]');
-    if (prev) {
-      const g = typeof GIFT_BY_ID !== 'undefined' ? GIFT_BY_ID[prev.dataset.wrPreview] : null;
-      if (g && typeof showLuxuryGiftShowcase === 'function') {
-        showLuxuryGiftShowcase({ fromName: me.name || 'You', toName: 'Ring Showcase', qty: 1, charm: g.charm, luckyCoins: Math.round(g.price * 0.25) }, g);
-      }
-      return;
-    }
-    const req = e.target.closest('[data-wr-request]');
-    if (req) {
-      m.close();
-      if (typeof openGiftSendModal === 'function') {
-        openGiftSendModal('', { allowPickPlayer: true, preselectFilter: 'rings', preselectGiftId: req.dataset.wrRequest });
-      }
-    }
-  };
-}
-window.openRingInventoryModal = openRingInventoryModal;
-
-function openWeddingRingsStore(preselectId) {
-  storeCat = 'rings';
-  if (preselectId && typeof RingRules !== 'undefined' && RingRules.getRingById(preselectId)) {
-    selectedRingId = preselectId;
-  }
-  if (typeof showTab === 'function') showTab('store');
-  renderStore();
-}
-window.openWeddingRingsStore = openWeddingRingsStore;
-
-function renderStore() {
-  cleanExpiredUnlocks();
-  const tabsEl = $('#storeTabs');
-  const listEl = $('#storeList');
-  if (!tabsEl || !listEl) return;
-
-  tabsEl.innerHTML = CATS.map(c => `<button class="chipbtn ${c[0] === storeCat ? 'on' : ''}" data-cat="${c[0]}">${c[1]}</button>`).join('');
-
-  const ownedRingCount = getMyOwnedRingIds().length;
-  const quickBar = `
+    `,$("#wrBagBrowseAll",t)&&($("#wrBagBrowseAll",t).onclick=()=>{i.close(),openWeddingRingsStore()})}};s(),i.onclick=o=>{const a=o.target.closest("[data-wr-select]");if(a){e=a.dataset.wrSelect,typeof playSfx=="function"&&playSfx("tap"),s();return}const n=o.target.closest("[data-wr-equip]");if(n){handleEquipRingAction(n.dataset.wrEquip),s();return}const l=o.target.closest("[data-wr-preview]");if(l){const d=typeof GIFT_BY_ID<"u"?GIFT_BY_ID[l.dataset.wrPreview]:null;d&&typeof showLuxuryGiftShowcase=="function"&&showLuxuryGiftShowcase({fromName:me.name||"You",toName:"Ring Showcase",qty:1,charm:d.charm,luckyCoins:Math.round(d.price*.25)},d);return}const t=o.target.closest("[data-wr-request]");t&&(i.close(),typeof openGiftSendModal=="function"&&openGiftSendModal("",{allowPickPlayer:!0,preselectFilter:"rings",preselectGiftId:t.dataset.wrRequest}))}}window.openRingInventoryModal=openRingInventoryModal;function openWeddingRingsStore(e){storeCat="rings",e&&typeof RingRules<"u"&&RingRules.getRingById(e)&&(selectedRingId=e),typeof showTab=="function"&&showTab("store"),renderStore()}window.openWeddingRingsStore=openWeddingRingsStore;function renderStore(){cleanExpiredUnlocks();const e=$("#storeTabs"),i=$("#storeList");if(!e||!i)return;e.innerHTML=CATS.map(a=>`<button class="chipbtn ${a[0]===storeCat?"on":""}" data-cat="${a[0]}">${a[1]}</button>`).join("");const o=`
     <div class="store-quick-banner card" style="grid-column:1/-1">
       <div class="row wrap" style="justify-content:space-between;gap:10px">
         <div>
-          <b style="font-size:15px">💎 3D Luxury Gifts, Wedding Rings &amp; Lucky Wheel</b>
+          <b style="font-size:15px">\u{1F48E} 3D Luxury Gifts, Wedding Rings &amp; Lucky Wheel</b>
           <p style="font-size:12px;color:var(--mu);margin:3px 0 0">Collect, equip, or propose with 32 bespoke Wedding &amp; Couple Rings or 10,000+ animated luxury gifts.</p>
         </div>
         <div class="row wrap" style="gap:8px">
-          <button type="button" class="btn gold sm" id="stOpenRings">💍 Wedding Rings</button>
-          <button type="button" class="btn ghost sm" id="stOpenRingBag">🎒 Ring Bag (${ownedRingCount})</button>
-          <button type="button" class="btn sm" id="stOpenWheel">🎡 Lucky Spin (${fmtNum(me.spinTickets || 0)})</button>
+          <button type="button" class="btn gold sm" id="stOpenRings">\u{1F48D} Wedding Rings</button>
+          <button type="button" class="btn ghost sm" id="stOpenRingBag">\u{1F392} Ring Bag (${getMyOwnedRingIds().length})</button>
+          <button type="button" class="btn sm" id="stOpenWheel">\u{1F3A1} Lucky Spin (${fmtNum(me.spinTickets||0)})</button>
         </div>
       </div>
     </div>
-  `;
-
-  if (storeCat === 'rings') {
-    listEl.innerHTML = renderWeddingRingsBoutique(false);
-  } else if (storeCat === 'luxgifts') {
-    listEl.innerHTML = quickBar + renderStoreLuxGiftsShowcase(false);
-  } else {
-    const featuredRings = storeCat === 'all' ? renderWeddingRingsBoutique(true) : '';
-    const featuredLux = storeCat === 'all' ? renderStoreLuxGiftsShowcase(true) : '';
-    const cardsHtml = storeItems
-      .filter(it => storeCat === 'all' || it.kind === storeCat)
-      .map(it => {
-        const tierBadge = it.tier ? `<span class="tier-pill">${esc(it.tier)}</span>` : '';
-        if (it.kind === 'vip' || it.kind === 'bundle') {
-          const activeVip = it.kind === 'vip' && getActiveVipTier(me) === it.value;
-          return `<div class="card store-card-lux">
-            <div class="prod-stage">${itemPreview(it)}</div>
-            <div class="row" style="justify-content:space-between;gap:6px"><b>${esc(it.name)}</b>${tierBadge}</div>
-            <p style="color:var(--mu);font-size:12px;margin:4px 0 10px">${esc(it.desc || '')}</p>
-            <button type="button" class="btn ${it.kind === 'vip' ? 'gold' : ''} sm full" data-buyinstant="${esc(it.id)}">${activeVip ? 'Extend' : 'Buy Now'} · ${fmtNum(it.basePrice)} 🪙</button>
-          </div>`;
-        }
-        const exp = Number(me.tempUnlocks[itemKey(it)] || 0), isAct = exp > Date.now();
-        if (it.kind === 'frame') {
-          const mp = typeof getFrameMotionProfile === 'function' ? getFrameMotionProfile(it.value) : { icon: '✦', label: 'Animated' };
-          const isEq = me.frame === it.value;
-          const fxM = typeof FX_MAP !== 'undefined' && FX_MAP[it.value] ? FX_MAP[it.value] : null;
-          const rarHtml = fxM && typeof fxRarityPill === 'function' ? fxRarityPill(fxM.rarity) : '';
-          return `<div class="card store-card-lux" data-testid="store-frame-card-${esc(it.value)}">
-            <div class="prod-stage store-frame-stage" data-preview-frame="${esc(it.value)}" role="button" tabindex="0" aria-label="Live preview ${esc(it.name)}">
-              ${itemPreview(it)}
-              <span class="store-prev-hint">▶ Live</span>
+  `;if(storeCat==="rings")i.innerHTML=renderWeddingRingsBoutique(!1);else if(storeCat==="luxgifts")i.innerHTML=o+renderStoreLuxGiftsShowcase(!1);else{const a=storeCat==="all"?renderWeddingRingsBoutique(!0):"",n=storeCat==="all"?renderStoreLuxGiftsShowcase(!0):"",l=storeItems.filter(t=>storeCat==="all"||t.kind===storeCat).map(t=>{const d=t.tier?`<span class="tier-pill">${esc(t.tier)}</span>`:"";if(t.kind==="vip"||t.kind==="bundle"){const c=t.kind==="vip"&&getActiveVipTier(me)===t.value;return`<div class="card store-card-lux">
+            <div class="prod-stage">${itemPreview(t)}</div>
+            <div class="row" style="justify-content:space-between;gap:6px"><b>${esc(t.name)}</b>${d}</div>
+            <p style="color:var(--mu);font-size:12px;margin:4px 0 10px">${esc(t.desc||"")}</p>
+            <button type="button" class="btn ${t.kind==="vip"?"gold":""} sm full" data-buyinstant="${esc(t.id)}">${c?"Extend":"Buy Now"} \xB7 ${fmtNum(t.basePrice)} \u{1FA99}</button>
+          </div>`}const p=Number(me.tempUnlocks[itemKey(t)]||0),r=p>Date.now();if(t.kind==="frame"){const c=typeof getFrameMotionProfile=="function"?getFrameMotionProfile(t.value):{icon:"\u2726",label:"Animated"},u=me.frame===t.value,f=typeof FX_MAP<"u"&&FX_MAP[t.value]?FX_MAP[t.value]:null,g=f&&typeof fxRarityPill=="function"?fxRarityPill(f.rarity):"";return`<div class="card store-card-lux" data-testid="store-frame-card-${esc(t.value)}">
+            <div class="prod-stage store-frame-stage" data-preview-frame="${esc(t.value)}" role="button" tabindex="0" aria-label="Live preview ${esc(t.name)}">
+              ${itemPreview(t)}
+              <span class="store-prev-hint">\u25B6 Live</span>
             </div>
             <div class="row" style="justify-content:space-between;gap:6px">
-              <b>${esc(it.name)}</b>
-              <div class="row" style="gap:4px">${rarHtml}<span class="dur-pill">${isEq ? 'Equipped' : (isAct ? Math.max(1, Math.ceil((exp - Date.now()) / 3600000)) + 'h left' : 'Animated')}</span></div>
+              <b>${esc(t.name)}</b>
+              <div class="row" style="gap:4px">${g}<span class="dur-pill">${u?"Equipped":r?Math.max(1,Math.ceil((p-Date.now())/36e5))+"h left":"Animated"}</span></div>
             </div>
-            <div class="row" style="gap:5px;margin-top:4px"><span class="fp-motion-chip" style="font-size:10px;padding:2px 7px">${esc(mp.icon)} ${esc(mp.label)}</span></div>
-            <p style="color:var(--mu);font-size:12px;margin:5px 0 8px">${esc(it.desc || '')}</p>
+            <div class="row" style="gap:5px;margin-top:4px"><span class="fp-motion-chip" style="font-size:10px;padding:2px 7px">${esc(c.icon)} ${esc(c.label)}</span></div>
+            <p style="color:var(--mu);font-size:12px;margin:5px 0 8px">${esc(t.desc||"")}</p>
             <div class="row" style="gap:6px;margin-bottom:7px">
-              <button type="button" class="btn ghost sm" style="flex:1" data-preview-frame="${esc(it.value)}" data-testid="store-prev-frame-${esc(it.value)}">✨ Live Preview</button>
-              ${isAct ? `<button type="button" class="btn ${isEq ? 'ghost' : 'gold'} sm" style="flex:1" ${isEq ? 'disabled' : `data-equip-frame="${esc(it.value)}"`}>${isEq ? 'Equipped ✓' : 'Equip'}</button>` : ''}
+              <button type="button" class="btn ghost sm" style="flex:1" data-preview-frame="${esc(t.value)}" data-testid="store-prev-frame-${esc(t.value)}">\u2728 Live Preview</button>
+              ${r?`<button type="button" class="btn ${u?"ghost":"gold"} sm" style="flex:1" ${u?"disabled":`data-equip-frame="${esc(t.value)}"`}>${u?"Equipped \u2713":"Equip"}</button>`:""}
             </div>
-            <div class="row wrap">${Object.entries(DURATIONS).map(([dk, dv]) => `<button class="btn sm ${isAct ? 'ghost' : ''}" data-buy="${esc(it.id)}" data-dur="${dk}" style="flex:1">${dv.label} · ${fmtNum(Math.max(5, Math.round((it.basePrice || 40) * dv.mult)))} 🪙</button>`).join('')}</div>
-            ${devMode && String(it.id).startsWith('c_') ? `<button class="btn red sm" style="margin-top:8px" data-delitem="${esc(it.id)}">Delete item</button>` : ''}
-          </div>`;
-        }
-        return `<div class="card store-card-lux">
-          <div class="prod-stage">${itemPreview(it)}</div>
+            <div class="row wrap">${Object.entries(DURATIONS).map(([y,m])=>`<button class="btn sm ${r?"ghost":""}" data-buy="${esc(t.id)}" data-dur="${y}" style="flex:1">${m.label} \xB7 ${fmtNum(Math.max(5,Math.round((t.basePrice||40)*m.mult)))} \u{1FA99}</button>`).join("")}</div>
+            ${devMode&&String(t.id).startsWith("c_")?`<button class="btn red sm" style="margin-top:8px" data-delitem="${esc(t.id)}">Delete item</button>`:""}
+          </div>`}return`<div class="card store-card-lux">
+          <div class="prod-stage">${itemPreview(t)}</div>
           <div class="row" style="justify-content:space-between;gap:6px">
-            <b>${esc(it.name)}</b>
-            <div class="row" style="gap:5px">${tierBadge}<span class="dur-pill">${isAct ? Math.max(1, Math.ceil((exp - Date.now()) / 3600000)) + 'h left' : 'Timed'}</span></div>
+            <b>${esc(t.name)}</b>
+            <div class="row" style="gap:5px">${d}<span class="dur-pill">${r?Math.max(1,Math.ceil((p-Date.now())/36e5))+"h left":"Timed"}</span></div>
           </div>
-          <p style="color:var(--mu);font-size:12px;margin:4px 0 8px">${esc(it.desc || '')}</p>
-          <div class="row wrap">${Object.entries(DURATIONS).map(([dk, dv]) => `<button class="btn sm ${isAct ? 'ghost' : ''}" data-buy="${esc(it.id)}" data-dur="${dk}" style="flex:1">${dv.label} · ${fmtNum(Math.max(5, Math.round((it.basePrice || 40) * dv.mult)))} 🪙</button>`).join('')}</div>
-          ${devMode && String(it.id).startsWith('c_') ? `<button class="btn red sm" style="margin-top:8px" data-delitem="${esc(it.id)}">Delete item</button>` : ''}
-        </div>`;
-      }).join('');
-    listEl.innerHTML = quickBar + featuredRings + featuredLux + (cardsHtml || '<div class="empty">No items in this category</div>');
-  }
-
-  if ($('#stOpenRings', listEl)) {
-    $('#stOpenRings', listEl).onclick = () => {
-      storeCat = 'rings';
-      renderStore();
-    };
-  }
-  if ($('#stOpenRingBag', listEl)) {
-    $('#stOpenRingBag', listEl).onclick = () => openRingInventoryModal();
-  }
-  if ($('#stOpenWheel', listEl)) {
-    $('#stOpenWheel', listEl).onclick = () => {
-      if (typeof openLuckySpinModal === 'function') openLuckySpinModal();
-    };
-  }
-  if ($('#stViewAllRings', listEl)) {
-    $('#stViewAllRings', listEl).onclick = () => {
-      storeCat = 'rings';
-      renderStore();
-    };
-  }
-  if ($('#stViewAllLux', listEl)) {
-    $('#stViewAllLux', listEl).onclick = () => {
-      storeCat = 'luxgifts';
-      renderStore();
-    };
-  }
-  if ($('#wrSearchIn', listEl)) {
-    $('#wrSearchIn', listEl).oninput = e => {
-      ringQuery = e.target.value || '';
-      const pos = e.target.selectionStart || ringQuery.length;
-      renderStore();
-      const fresh = $('#wrSearchIn', listEl);
-      if (fresh) {
-        fresh.focus();
-        try { fresh.setSelectionRange(pos, pos); } catch {}
-      }
-    };
-  }
-  $$('[data-wr-openbag]', listEl).forEach(btn => {
-    btn.onclick = () => openRingInventoryModal();
-  });
-  $$('[data-wr-filter]', listEl).forEach(btn => {
-    btn.onclick = () => {
-      ringFilter = btn.dataset.wrFilter || 'all';
-      if (typeof playSfx === 'function') playSfx('tap');
-      renderStore();
-    };
-  });
-  $$('[data-wr-select]', listEl).forEach(btn => {
-    btn.onclick = () => {
-      selectedRingId = btn.dataset.wrSelect;
-      if (storeCat !== 'rings') storeCat = 'rings';
-      if (typeof playSfx === 'function') playSfx('tap');
-      renderStore();
-    };
-  });
-  $$('[data-wr-equip]', listEl).forEach(btn => {
-    btn.onclick = () => handleEquipRingAction(btn.dataset.wrEquip);
-  });
-  $$('[data-wr-acquire]', listEl).forEach(btn => {
-    btn.onclick = () => handleAcquireRingAction(btn.dataset.wrAcquire, { payWithCoins: btn.dataset.wrPay === '1' });
-  });
-  $$('[data-wr-preview]', listEl).forEach(btn => {
-    btn.onclick = () => {
-      const g = typeof GIFT_BY_ID !== 'undefined' ? GIFT_BY_ID[btn.dataset.wrPreview] : null;
-      if (g && typeof showLuxuryGiftShowcase === 'function') {
-        showLuxuryGiftShowcase({ fromName: me.name || 'You', toName: 'Wedding Showcase', qty: 1, charm: g.charm, luckyCoins: Math.round(g.price * 0.25) }, g);
-      }
-    };
-  });
-  $$('[data-wr-request]', listEl).forEach(btn => {
-    btn.onclick = () => {
-      const gid = btn.dataset.wrRequest;
-      if (typeof openGiftSendModal === 'function') {
-        openGiftSendModal('', { allowPickPlayer: true, preselectFilter: 'rings', preselectGiftId: gid });
-      }
-    };
-  });
-  $$('[data-open-wring-tab]', listEl).forEach(btn => {
-    btn.onclick = () => {
-      storeCat = 'rings';
-      if (typeof playSfx === 'function') playSfx('tap');
-      renderStore();
-    };
-  });
-  $$('[data-st-prevgift]', listEl).forEach(btn => {
-    btn.onclick = () => {
-      const g = typeof GIFT_BY_ID !== 'undefined' ? GIFT_BY_ID[btn.dataset.stPrevgift] : null;
-      if (g && typeof showLuxuryGiftShowcase === 'function') {
-        showLuxuryGiftShowcase({ fromName: me.name || 'You', toName: 'VIP Showcase', qty: 1, charm: g.charm, luckyCoins: Math.round(g.price * 0.25) }, g);
-      }
-    };
-  });
-  $$('[data-st-sendgift]', listEl).forEach(btn => {
-    btn.onclick = () => {
-      const gid = btn.dataset.stSendgift;
-      const g = typeof GIFT_BY_ID !== 'undefined' ? GIFT_BY_ID[gid] : null;
-      if (typeof openGiftSendModal === 'function') {
-        openGiftSendModal('', { allowPickPlayer: true, preselectFilter: g?.cat === 'ring' ? 'rings' : 'lux10k', preselectGiftId: gid });
-      }
-    };
-  });
-}
-
-$('#storeTabs').onclick = e => {
-  const btn = e.target.closest('[data-cat]');
-  const c = btn && btn.dataset.cat;
-  if (c) {
-    storeCat = c;
-    if (typeof playSfx === 'function') playSfx('tap');
-    renderStore();
-  }
-};
-$('#storeList').onclick = e => {
-  const prevFr = e.target.closest('[data-preview-frame]');
-  if (prevFr) {
-    const fid = prevFr.dataset.previewFrame;
-    if (fid && typeof window.openFramePreviewModal === 'function') {
-      window.openFramePreviewModal(fid, { onUpdated: () => renderStore() });
-    }
-    return;
-  }
-
-  const eqFr = e.target.closest('[data-equip-frame]');
-  if (eqFr) {
-    const fid = eqFr.dataset.equipFrame;
-    if (fid && isUnlocked('frame:' + fid) && typeof window.syncEquippedFrameEverywhere === 'function') {
-      const meta = typeof getFrameMeta === 'function' ? getFrameMeta(fid) : { name: fid };
-      window.syncEquippedFrameEverywhere(fid, `✨ Equipped ${meta.name}! Synced everywhere`);
-      if (typeof playSfx === 'function') playSfx('taskClaim');
-      renderStore();
-    }
-    return;
-  }
-
-  const del = e.target.dataset.delitem;
-  if (del) {
-    if (!devMode) return toast('Developer only');
-    customItems = customItems.filter(x => x.id !== del); ls.set('sg_store_custom', customItems);
-    storeItems = [...DEFAULT_ITEMS, ...customItems];
-    dbOp(() => F.deleteDoc(F.doc(db, 'store_items', del)));
-    renderStore(); toast('Item deleted'); return;
-  }
-
-  const instantBtn = e.target.closest('[data-buyinstant]');
-  if (instantBtn) {
-    if (needLogin('the Store')) return;
-    const it = storeItems.find(x => x.id === instantBtn.dataset.buyinstant);
-    if (!it) return;
-    if (me.coins < it.basePrice) return toast(`Need ${fmtNum(it.basePrice)} coins`);
-    me.coins = clampCoins(me.coins - it.basePrice);
-    if (it.kind === 'vip') {
-      const addMs = (it.days || 7) * 86400000;
-      const baseEnd = getActiveVipTier(me) === it.value ? Number(me.vipUntil || Date.now()) : Date.now();
-      me.vipTier = it.value;
-      me.vipUntil = baseEnd + addMs;
-      if (it.value === 'royal') me.spinTickets = clampSafeInt((me.spinTickets || 0) + 2, 0, 9999);
-      saveMe();
-      patchUser(uid, { ...base(), coins: me.coins, vipTier: me.vipTier, vipUntil: me.vipUntil });
-      dbOp(() => F.setDoc(userRef(uid), { ...base(), coins: me.coins, vipTier: me.vipTier, vipUntil: me.vipUntil }, { merge: true }));
-      if (typeof showVipEntranceBanner === 'function') showVipEntranceBanner(me, 'VIP Lounge Activated');
-      toast(`Activated ${it.name}!`);
-    } else if (it.kind === 'bundle') {
-      if (it.value === 'spin_1') {
-        me.spinTickets = clampSafeInt((me.spinTickets || 0) + 1, 0, 9999);
-        toast('+1 Lucky Spin Ticket added!');
-      } else if (it.value === 'spin_5') {
-        me.spinTickets = clampSafeInt((me.spinTickets || 0) + 5, 0, 9999);
-        toast('+5 Lucky Spin Tickets added!');
-      } else if (it.value === 'mystery_box') {
-        saveMe(); updateHud();
-        if (typeof openMysteryBoxReward === 'function') openMysteryBoxReward();
-        else { addReward(500, 30, null, true); toast('Mystery Box opened: +500 Coins!'); }
-      }
-      saveMe();
-      patchUser(uid, { ...base(), coins: me.coins });
-      dbOp(() => F.setDoc(userRef(uid), { ...base(), coins: me.coins }, { merge: true }));
-    }
-    bumpStat('store_buy'); updateHud();
-    if (typeof buildProfile === 'function') buildProfile();
-    renderStore();
-    if (typeof playSfx === 'function') playSfx('chestOpen');
-    return;
-  }
-
-  const btn = e.target.closest('[data-buy]'); if (!btn) return;
-  if (needLogin('the Store')) return;
-  const buyKey = 'buy_' + btn.dataset.buy + '_' + btn.dataset.dur;
-  if (inFlightOps.has(buyKey)) return;
-  const it = storeItems.find(x => x.id === btn.dataset.buy), dur = DURATIONS[btn.dataset.dur];
-  if (!it || !dur) return;
-  if (typeof isRankExclusiveKey === 'function' && isRankExclusiveKey(itemKey(it))) return toast('Exclusive to Leaderboard Top 1–3');
-  const cost = Math.max(5, Math.round((it.basePrice || 40) * dur.mult));
-  if (me.coins < cost) return toast('Not enough coins');
-
-  inFlightOps.add(buyKey);
-  try {
-    me.coins = clampCoins(me.coins - cost);
-    const key = itemKey(it);
-    me.tempUnlocks[key] = Math.max(Date.now(), Number(me.tempUnlocks[key] || 0)) + dur.ms;
-    if (it.kind === 'frame' && it.value !== 'dev') me.frame = it.value;
-    if (it.kind === 'banner') me.banner = it.value;
-    if (it.kind === 'text') me.textStyle = it.value;
-    if (it.kind === 'msg') me.msgStyle = it.value;
-    if (it.kind === 'bio') me.bioStyle = it.value;
-    if (it.kind === 'entry') me.entryEffect = it.value;
-    if (it.kind === 'tag') {
-      me.tags = [...me.tags.filter(x => x !== it.value && !FREE_TAGS.includes(x)), it.value].slice(-3);
-    }
-    saveMe();
-    patchUser(uid, { ...base(), coins: me.coins, tempUnlocks: me.tempUnlocks });
-    dbOp(() => F.setDoc(userRef(uid), { ...base(), coins: me.coins, tempUnlocks: me.tempUnlocks }, { merge: true }));
-    if (it.kind === 'frame' && it.value !== 'dev' && typeof window.syncEquippedFrameEverywhere === 'function') {
-      window.syncEquippedFrameEverywhere(it.value);
-    }
-    bumpStat('store_buy'); updateHud(); buildProfile(); renderStore(); renderRanking();
-    if (typeof playSfx === 'function') playSfx('taskClaim');
-    toast(`Unlocked ${it.name} (${dur.label})`);
-  } finally {
-    setTimeout(() => inFlightOps.delete(buyKey), 400);
-  }
-};
-
-$('#addStoreBtn').onclick = () => {
-  if (!devMode) return toast('Developer only');
-  const m = modal('Add Store Item (Developer)', `<label>Kind</label><select id="siK"><option>tag</option><option>frame</option><option>banner</option><option>entry</option><option>text</option><option>msg</option><option>bio</option></select><label>Name</label><input id="siN" maxlength="40"><label>Value (CSS class, frame key, or tag text)</label><input id="siV" maxlength="80"><div class="row"><div style="flex:1"><label>Price (1 day)</label><input id="siP" type="number" min="5" max="10000" value="40"></div></div><label>Description</label><input id="siD" maxlength="100"><label>…or paste JSON</label><textarea id="siJ" placeholder='{"name":"Gold Tag","kind":"tag","value":"Gold Scholar","basePrice":45}'></textarea><button class="btn full" id="siS">Save item</button>`);
-  $('#siS', m).onclick = () => {
-    if (!devMode) return;
-    let it; const raw = $('#siJ', m).value.trim();
-    try { it = raw ? JSON.parse(raw) : { kind: $('#siK', m).value, name: $('#siN', m).value.trim(), value: $('#siV', m).value.trim(), basePrice: +$('#siP', m).value || 40, desc: $('#siD', m).value.trim() }; } catch { return toast('Invalid JSON'); }
-    if (!it || !it.name || !it.value || !['frame', 'banner', 'entry', 'text', 'msg', 'bio', 'tag'].includes(it.kind)) return toast('Need kind, name and value');
-    if (typeof isRankExclusiveKey === 'function' && isRankExclusiveKey(`${it.kind}:${it.value}`)) return toast('Cannot sell Leaderboard Top 1–3 exclusive items');
-    it = { id: 'c_' + Date.now().toString(36), name: String(it.name).slice(0, 40), kind: it.kind, value: String(it.value).slice(0, 80), basePrice: clampSafeInt(it.basePrice || 40, 5, 10000), desc: String(it.desc || '').slice(0, 100) };
-    customItems.push(it); ls.set('sg_store_custom', customItems); storeItems = [...DEFAULT_ITEMS, ...customItems];
-    dbOp(() => F.setDoc(F.doc(db, 'store_items', it.id), it), () => toast('Could not sync item'));
-    m.close(); renderStore(); toast('Item added');
-  };
-};
+          <p style="color:var(--mu);font-size:12px;margin:4px 0 8px">${esc(t.desc||"")}</p>
+          <div class="row wrap">${Object.entries(DURATIONS).map(([c,u])=>`<button class="btn sm ${r?"ghost":""}" data-buy="${esc(t.id)}" data-dur="${c}" style="flex:1">${u.label} \xB7 ${fmtNum(Math.max(5,Math.round((t.basePrice||40)*u.mult)))} \u{1FA99}</button>`).join("")}</div>
+          ${devMode&&String(t.id).startsWith("c_")?`<button class="btn red sm" style="margin-top:8px" data-delitem="${esc(t.id)}">Delete item</button>`:""}
+        </div>`}).join("");i.innerHTML=o+a+n+(l||'<div class="empty">No items in this category</div>')}$("#stOpenRings",i)&&($("#stOpenRings",i).onclick=()=>{storeCat="rings",renderStore()}),$("#stOpenRingBag",i)&&($("#stOpenRingBag",i).onclick=()=>openRingInventoryModal()),$("#stOpenWheel",i)&&($("#stOpenWheel",i).onclick=()=>{typeof openLuckySpinModal=="function"&&openLuckySpinModal()}),$("#stViewAllRings",i)&&($("#stViewAllRings",i).onclick=()=>{storeCat="rings",renderStore()}),$("#stViewAllLux",i)&&($("#stViewAllLux",i).onclick=()=>{storeCat="luxgifts",renderStore()}),$("#wrSearchIn",i)&&($("#wrSearchIn",i).oninput=a=>{ringQuery=a.target.value||"";const n=a.target.selectionStart||ringQuery.length;renderStore();const l=$("#wrSearchIn",i);if(l){l.focus();try{l.setSelectionRange(n,n)}catch{}}}),$$("[data-wr-openbag]",i).forEach(a=>{a.onclick=()=>openRingInventoryModal()}),$$("[data-wr-filter]",i).forEach(a=>{a.onclick=()=>{ringFilter=a.dataset.wrFilter||"all",typeof playSfx=="function"&&playSfx("tap"),renderStore()}}),$$("[data-wr-select]",i).forEach(a=>{a.onclick=()=>{selectedRingId=a.dataset.wrSelect,storeCat!=="rings"&&(storeCat="rings"),typeof playSfx=="function"&&playSfx("tap"),renderStore()}}),$$("[data-wr-equip]",i).forEach(a=>{a.onclick=()=>handleEquipRingAction(a.dataset.wrEquip)}),$$("[data-wr-acquire]",i).forEach(a=>{a.onclick=()=>handleAcquireRingAction(a.dataset.wrAcquire,{payWithCoins:a.dataset.wrPay==="1"})}),$$("[data-wr-preview]",i).forEach(a=>{a.onclick=()=>{const n=typeof GIFT_BY_ID<"u"?GIFT_BY_ID[a.dataset.wrPreview]:null;n&&typeof showLuxuryGiftShowcase=="function"&&showLuxuryGiftShowcase({fromName:me.name||"You",toName:"Wedding Showcase",qty:1,charm:n.charm,luckyCoins:Math.round(n.price*.25)},n)}}),$$("[data-wr-request]",i).forEach(a=>{a.onclick=()=>{const n=a.dataset.wrRequest;typeof openGiftSendModal=="function"&&openGiftSendModal("",{allowPickPlayer:!0,preselectFilter:"rings",preselectGiftId:n})}}),$$("[data-open-wring-tab]",i).forEach(a=>{a.onclick=()=>{storeCat="rings",typeof playSfx=="function"&&playSfx("tap"),renderStore()}}),$$("[data-st-prevgift]",i).forEach(a=>{a.onclick=()=>{const n=typeof GIFT_BY_ID<"u"?GIFT_BY_ID[a.dataset.stPrevgift]:null;n&&typeof showLuxuryGiftShowcase=="function"&&showLuxuryGiftShowcase({fromName:me.name||"You",toName:"VIP Showcase",qty:1,charm:n.charm,luckyCoins:Math.round(n.price*.25)},n)}}),$$("[data-st-sendgift]",i).forEach(a=>{a.onclick=()=>{const n=a.dataset.stSendgift,l=typeof GIFT_BY_ID<"u"?GIFT_BY_ID[n]:null;typeof openGiftSendModal=="function"&&openGiftSendModal("",{allowPickPlayer:!0,preselectFilter:l?.cat==="ring"?"rings":"lux10k",preselectGiftId:n})}})}$("#storeTabs").onclick=e=>{const i=e.target.closest("[data-cat]"),s=i&&i.dataset.cat;s&&(storeCat=s,typeof playSfx=="function"&&playSfx("tap"),renderStore())},$("#storeList").onclick=e=>{const i=e.target.closest("[data-preview-frame]");if(i){const r=i.dataset.previewFrame;r&&typeof window.openFramePreviewModal=="function"&&window.openFramePreviewModal(r,{onUpdated:()=>renderStore()});return}const s=e.target.closest("[data-equip-frame]");if(s){const r=s.dataset.equipFrame;if(r&&isUnlocked("frame:"+r)&&typeof window.syncEquippedFrameEverywhere=="function"){const c=typeof getFrameMeta=="function"?getFrameMeta(r):{name:r};window.syncEquippedFrameEverywhere(r,`\u2728 Equipped ${c.name}! Synced everywhere`),typeof playSfx=="function"&&playSfx("taskClaim"),renderStore()}return}const o=e.target.dataset.delitem;if(o){if(!devMode)return toast("Developer only");customItems=customItems.filter(r=>r.id!==o),ls.set("sg_store_custom",customItems),storeItems=[...DEFAULT_ITEMS,...customItems],dbOp(()=>F.deleteDoc(F.doc(db,"store_items",o))),renderStore(),toast("Item deleted");return}const a=e.target.closest("[data-buyinstant]");if(a){if(needLogin("the Store"))return;const r=storeItems.find(c=>c.id===a.dataset.buyinstant);if(!r)return;if(me.coins<r.basePrice)return toast(`Need ${fmtNum(r.basePrice)} coins`);if(me.coins=clampCoins(me.coins-r.basePrice),r.kind==="vip"){const c=(r.days||7)*864e5,u=getActiveVipTier(me)===r.value?Number(me.vipUntil||Date.now()):Date.now();me.vipTier=r.value,me.vipUntil=u+c,r.value==="royal"&&(me.spinTickets=clampSafeInt((me.spinTickets||0)+2,0,9999)),saveMe(),patchUser(uid,{...base(),coins:me.coins,vipTier:me.vipTier,vipUntil:me.vipUntil}),dbOp(()=>F.setDoc(userRef(uid),{...base(),coins:me.coins,vipTier:me.vipTier,vipUntil:me.vipUntil},{merge:!0})),typeof showVipEntranceBanner=="function"&&showVipEntranceBanner(me,"VIP Lounge Activated"),toast(`Activated ${r.name}!`)}else r.kind==="bundle"&&(r.value==="spin_1"?(me.spinTickets=clampSafeInt((me.spinTickets||0)+1,0,9999),toast("+1 Lucky Spin Ticket added!")):r.value==="spin_5"?(me.spinTickets=clampSafeInt((me.spinTickets||0)+5,0,9999),toast("+5 Lucky Spin Tickets added!")):r.value==="mystery_box"&&(saveMe(),updateHud(),typeof openMysteryBoxReward=="function"?openMysteryBoxReward():(addReward(500,30,null,!0),toast("Mystery Box opened: +500 Coins!"))),saveMe(),patchUser(uid,{...base(),coins:me.coins}),dbOp(()=>F.setDoc(userRef(uid),{...base(),coins:me.coins},{merge:!0})));bumpStat("store_buy"),updateHud(),typeof buildProfile=="function"&&buildProfile(),renderStore(),typeof playSfx=="function"&&playSfx("chestOpen");return}const n=e.target.closest("[data-buy]");if(!n||needLogin("the Store"))return;const l="buy_"+n.dataset.buy+"_"+n.dataset.dur;if(inFlightOps.has(l))return;const t=storeItems.find(r=>r.id===n.dataset.buy),d=DURATIONS[n.dataset.dur];if(!t||!d)return;if(typeof isRankExclusiveKey=="function"&&isRankExclusiveKey(itemKey(t)))return toast("Exclusive to Leaderboard Top 1\u20133");const p=Math.max(5,Math.round((t.basePrice||40)*d.mult));if(me.coins<p)return toast("Not enough coins");inFlightOps.add(l);try{me.coins=clampCoins(me.coins-p);const r=itemKey(t);me.tempUnlocks[r]=Math.max(Date.now(),Number(me.tempUnlocks[r]||0))+d.ms,t.kind==="frame"&&t.value!=="dev"&&(me.frame=t.value),t.kind==="banner"&&(me.banner=t.value),t.kind==="text"&&(me.textStyle=t.value),t.kind==="msg"&&(me.msgStyle=t.value),t.kind==="bio"&&(me.bioStyle=t.value),t.kind==="entry"&&(me.entryEffect=t.value),t.kind==="tag"&&(me.tags=[...me.tags.filter(c=>c!==t.value&&!FREE_TAGS.includes(c)),t.value].slice(-3)),saveMe(),patchUser(uid,{...base(),coins:me.coins,tempUnlocks:me.tempUnlocks}),dbOp(()=>F.setDoc(userRef(uid),{...base(),coins:me.coins,tempUnlocks:me.tempUnlocks},{merge:!0})),t.kind==="frame"&&t.value!=="dev"&&typeof window.syncEquippedFrameEverywhere=="function"&&window.syncEquippedFrameEverywhere(t.value),bumpStat("store_buy"),updateHud(),buildProfile(),renderStore(),renderRanking(),typeof playSfx=="function"&&playSfx("taskClaim"),toast(`Unlocked ${t.name} (${d.label})`)}finally{setTimeout(()=>inFlightOps.delete(l),400)}},$("#addStoreBtn").onclick=()=>{if(!devMode)return toast("Developer only");const e=modal("Add Store Item (Developer)",`<label>Kind</label><select id="siK"><option>tag</option><option>frame</option><option>banner</option><option>entry</option><option>text</option><option>msg</option><option>bio</option></select><label>Name</label><input id="siN" maxlength="40"><label>Value (CSS class, frame key, or tag text)</label><input id="siV" maxlength="80"><div class="row"><div style="flex:1"><label>Price (1 day)</label><input id="siP" type="number" min="5" max="10000" value="40"></div></div><label>Description</label><input id="siD" maxlength="100"><label>\u2026or paste JSON</label><textarea id="siJ" placeholder='{"name":"Gold Tag","kind":"tag","value":"Gold Scholar","basePrice":45}'></textarea><button class="btn full" id="siS">Save item</button>`);$("#siS",e).onclick=()=>{if(!devMode)return;let i;const s=$("#siJ",e).value.trim();try{i=s?JSON.parse(s):{kind:$("#siK",e).value,name:$("#siN",e).value.trim(),value:$("#siV",e).value.trim(),basePrice:+$("#siP",e).value||40,desc:$("#siD",e).value.trim()}}catch{return toast("Invalid JSON")}if(!i||!i.name||!i.value||!["frame","banner","entry","text","msg","bio","tag"].includes(i.kind))return toast("Need kind, name and value");if(typeof isRankExclusiveKey=="function"&&isRankExclusiveKey(`${i.kind}:${i.value}`))return toast("Cannot sell Leaderboard Top 1\u20133 exclusive items");i={id:"c_"+Date.now().toString(36),name:String(i.name).slice(0,40),kind:i.kind,value:String(i.value).slice(0,80),basePrice:clampSafeInt(i.basePrice||40,5,1e4),desc:String(i.desc||"").slice(0,100)},customItems.push(i),ls.set("sg_store_custom",customItems),storeItems=[...DEFAULT_ITEMS,...customItems],dbOp(()=>F.setDoc(F.doc(db,"store_items",i.id),i),()=>toast("Could not sync item")),e.close(),renderStore(),toast("Item added")}};

@@ -1,85 +1,19 @@
-"use strict";
-/* =====================================================================
-   NUMBER MATCH — FULL-GRAPHICS 3D GLOSSY PUZZLE ARENA (v26)
-   · Jewel-beveled 3D number tiles (1–9) on a royal indigo & brass board
-   · Match EQUAL pairs (7 + 7) or SUM-10 pairs (3 + 7) across cleared cells
-     horizontally, vertically, diagonally, or line-wrap adjacent
-   · Animated SVG laser connector beam, floating combo/row-clear popups,
-     spark particle bursts, Hint, Undo, & + Add Rows
-   · Classic Stage Clear & 1v1 Timed Score Duel (Free Bot + Coin Stakes)
-   · Complete Sound FX (tap, pairMatch, rowClear, addRows, duelWrong, duelWin)
-   · Clickable Invites (?room= & Room Code), Guest-Filtered Online List,
-     Live Activity, Spectate Mode, QuickVoice & In-Game Chat
-   ===================================================================== */
-
-const NM_TILE_PALETTE = {
-  1: { top: '#60a5fa', bot: '#1d4ed8', glow: 'rgba(59,130,246,.45)' },
-  2: { top: '#34d399', bot: '#047857', glow: 'rgba(16,185,129,.45)' },
-  3: { top: '#fbbf24', bot: '#b45309', glow: 'rgba(245,158,11,.45)' },
-  4: { top: '#f87171', bot: '#b91c1c', glow: 'rgba(239,68,68,.45)' },
-  5: { top: '#c084fc', bot: '#6d28d9', glow: 'rgba(168,85,247,.45)' },
-  6: { top: '#22d3ee', bot: '#0e7490', glow: 'rgba(6,182,212,.45)' },
-  7: { top: '#fb923c', bot: '#c2410c', glow: 'rgba(249,115,22,.45)' },
-  8: { top: '#f472b6', bot: '#be185d', glow: 'rgba(236,72,153,.45)' },
-  9: { top: '#a3e635', bot: '#4d7c0f', glow: 'rgba(132,204,22,.45)' }
-};
-
-function nmAvatarHtml(av) {
-  if (typeof renderAvatarGlyph === 'function') return renderAvatarGlyph(av || 'av_b1');
-  return `<span>${esc(av || '🔢')}</span>`;
-}
-
-function openNumberMatchRulesModal() {
-  return modal('📖 Number Match Rules', `
+"use strict";const NM_TILE_PALETTE={1:{top:"#60a5fa",bot:"#1d4ed8",glow:"rgba(59,130,246,.45)"},2:{top:"#34d399",bot:"#047857",glow:"rgba(16,185,129,.45)"},3:{top:"#fbbf24",bot:"#b45309",glow:"rgba(245,158,11,.45)"},4:{top:"#f87171",bot:"#b91c1c",glow:"rgba(239,68,68,.45)"},5:{top:"#c084fc",bot:"#6d28d9",glow:"rgba(168,85,247,.45)"},6:{top:"#22d3ee",bot:"#0e7490",glow:"rgba(6,182,212,.45)"},7:{top:"#fb923c",bot:"#c2410c",glow:"rgba(249,115,22,.45)"},8:{top:"#f472b6",bot:"#be185d",glow:"rgba(236,72,153,.45)"},9:{top:"#a3e635",bot:"#4d7c0f",glow:"rgba(132,204,22,.45)"}};function nmAvatarHtml(j){return typeof renderAvatarGlyph=="function"?renderAvatarGlyph(j||"av_b1"):`<span>${esc(j||"\u{1F522}")}</span>`}function openNumberMatchRulesModal(){return modal("\u{1F4D6} Number Match Rules",`
     <div class="jkr-shell">
       <div class="jkr-list">
         <div class="jkr-row"><span class="jkr-mini red"><b>7=7</b><i>PAIR</i></span><p>Tap any two <b>identical numbers</b> (e.g. 4 &amp; 4) or any two numbers that <b>add up to 10</b> (e.g. 3 &amp; 7, 2 &amp; 8) to clear them!</p></div>
-        <div class="jkr-row"><span class="jkr-mini blk"><b>↔↕↗</b><i>PATH</i></span><p>Pairs must be adjacent <b>horizontally, vertically, diagonally</b>, or at the <b>end of one row &amp; start of the next</b> — with only empty tiles between them.</p></div>
-        <div class="jkr-row"><span class="jkr-mini red"><b>★</b><i>ROW</i></span><p>Clearing every number in a row collapses the row and awards a <b>+50 Row Clear Bonus</b> + combo multiplier!</p></div>
-        <div class="jkr-row"><span class="jkr-mini blk"><b>+</b><i>ROWS</i></span><p>Stuck with no pairs? Tap <b>+ Add Rows</b> to duplicate remaining digits to the bottom and unlock fresh combos, or tap <b>💡 Hint</b> anytime.</p></div>
-        <div class="jkr-row"><span class="jkr-mini blk"><b>🏆</b><i>WIN</i></span><p>In <b>Classic Stage</b>, clear the entire board to win. In <b>1v1 Duel</b>, outscore your rival before the 60s timer ends!</p></div>
+        <div class="jkr-row"><span class="jkr-mini blk"><b>\u2194\u2195\u2197</b><i>PATH</i></span><p>Pairs must be adjacent <b>horizontally, vertically, diagonally</b>, or at the <b>end of one row &amp; start of the next</b> \u2014 with only empty tiles between them.</p></div>
+        <div class="jkr-row"><span class="jkr-mini red"><b>\u2605</b><i>ROW</i></span><p>Clearing every number in a row collapses the row and awards a <b>+50 Row Clear Bonus</b> + combo multiplier!</p></div>
+        <div class="jkr-row"><span class="jkr-mini blk"><b>+</b><i>ROWS</i></span><p>Stuck with no pairs? Tap <b>+ Add Rows</b> to duplicate remaining digits to the bottom and unlock fresh combos, or tap <b>\u{1F4A1} Hint</b> anytime.</p></div>
+        <div class="jkr-row"><span class="jkr-mini blk"><b>\u{1F3C6}</b><i>WIN</i></span><p>In <b>Classic Stage</b>, clear the entire board to win. In <b>1v1 Duel</b>, outscore your rival before the 60s timer ends!</p></div>
       </div>
     </div>
-  `, 'jkr-modal');
-}
-window.openNumberMatchRulesModal = openNumberMatchRulesModal;
-
-function openNumberMatchInviteModal(opts) {
-  const o = opts || {};
-  const mode = o.mode === 'duel' ? 'duel' : 'classic';
-  const stake = Math.max(0, Number(o.stake || 0));
-  const roomCode = String(o.roomCode || ('NM' + Math.floor(1000 + Math.random() * 9000))).toUpperCase();
-  const modeLabel = mode === 'duel' ? '1v1 Score Duel' : 'Classic Puzzle';
-  const friendIds = new Set((typeof me !== 'undefined' && Array.isArray(me?.friends)) ? me.friends : []);
-
-  const baseContacts = typeof getRealOnlineUsers === 'function'
-    ? getRealOnlineUsers()
-    : (typeof allUsers === 'function' ? allUsers() : []).filter(u => u && u.uid && u.uid !== (typeof uid !== 'undefined' ? uid : '') && u.accountType !== 'guest');
-
-  const contacts = baseContacts.map(u => {
-    const act = typeof getUserLiveActivity === 'function' ? getUserLiveActivity(u) : { isOnline: true, label: 'Online' };
-    return {
-      uid: String(u.uid),
-      name: String(u.name || 'Player'),
-      avatar: u.avatar || 'av_b1',
-      level: Number(u.level || (typeof calcLevel === 'function' ? calcLevel(u.exp || 0) : 1)),
-      isFriend: friendIds.has(u.uid),
-      actLabel: act.label || 'Online'
-    };
-  });
-
-  const invitedSet = new Set();
-  const shareUrl = typeof buildRoomInviteUrl === 'function'
-    ? buildRoomInviteUrl({ gameId: 'number_match', roomCode, mode })
-    : `?room=${encodeURIComponent(roomCode)}&game=number_match&mode=${encodeURIComponent(mode)}`;
-  const shareText = `🔢 Join my Number Match (${modeLabel}${stake > 0 ? ' · ' + stake + ' 🪙' : ' · Free'}) room! Room Code: ${roomCode} ${shareUrl}`;
-
-  const m = modal('🔢 Invite Friends · Number Match', `
+  `,"jkr-modal")}window.openNumberMatchRulesModal=openNumberMatchRulesModal;function openNumberMatchInviteModal(j){const l=j||{},a=l.mode==="duel"?"duel":"classic",c=Math.max(0,Number(l.stake||0)),d=String(l.roomCode||"NM"+Math.floor(1e3+Math.random()*9e3)).toUpperCase(),U=a==="duel"?"1v1 Score Duel":"Classic Puzzle",_=new Set(typeof me<"u"&&Array.isArray(me?.friends)?me.friends:[]),h=(typeof getRealOnlineUsers=="function"?getRealOnlineUsers():(typeof allUsers=="function"?allUsers():[]).filter(e=>e&&e.uid&&e.uid!==(typeof uid<"u"?uid:"")&&e.accountType!=="guest")).map(e=>{const i=typeof getUserLiveActivity=="function"?getUserLiveActivity(e):{isOnline:!0,label:"Online"};return{uid:String(e.uid),name:String(e.name||"Player"),avatar:e.avatar||"av_b1",level:Number(e.level||(typeof calcLevel=="function"?calcLevel(e.exp||0):1)),isFriend:_.has(e.uid),actLabel:i.label||"Online"}}),C=new Set,x=typeof buildRoomInviteUrl=="function"?buildRoomInviteUrl({gameId:"number_match",roomCode:d,mode:a}):`?room=${encodeURIComponent(d)}&game=number_match&mode=${encodeURIComponent(a)}`,H=`\u{1F522} Join my Number Match (${U}${c>0?" \xB7 "+c+" \u{1FA99}":" \xB7 Free"}) room! Room Code: ${d} ${x}`,r=modal("\u{1F522} Invite Friends \xB7 Number Match",`
     <div class="jki-shell" data-testid="nm-invite-sheet">
       <div class="jki-code-card">
         <div class="jki-code-meta">
-          <small class="jki-lbl">NUMBER MATCH CODE · ${esc(modeLabel)}</small>
-          <b class="jki-code">${esc(roomCode)}</b>
+          <small class="jki-lbl">NUMBER MATCH CODE \xB7 ${esc(U)}</small>
+          <b class="jki-code">${esc(d)}</b>
         </div>
         <div class="jki-code-actions">
           <button type="button" class="btn sm gold" id="nmInvCopy">Copy</button>
@@ -88,330 +22,90 @@ function openNumberMatchInviteModal(opts) {
       </div>
 
       <div class="jki-search-wrap">
-        <span class="jki-search-ico" aria-hidden="true">🔍</span>
+        <span class="jki-search-ico" aria-hidden="true">\u{1F50D}</span>
         <input type="search" id="nmInvSearch" placeholder="Search online friends..." maxlength="40" autocomplete="off">
       </div>
 
       <div class="jki-sec-row">
         <span class="jki-sec-title">Online Friends &amp; Players</span>
-        <small class="jki-sec-cnt" id="nmInvCnt">${contacts.length} online</small>
+        <small class="jki-sec-cnt" id="nmInvCnt">${h.length} online</small>
       </div>
       <div class="jki-friend-list" id="nmInvList"></div>
     </div>
-  `, 'jki-modal');
-
-  const renderList = (qRaw) => {
-    const listEl = $('#nmInvList', m);
-    const cntEl = $('#nmInvCnt', m);
-    if (!listEl) return;
-    const q = String(qRaw || '').trim().toLowerCase();
-    const filtered = q ? contacts.filter(c => c.name.toLowerCase().includes(q) || c.uid.toLowerCase().includes(q)) : contacts;
-    if (cntEl) cntEl.textContent = `${filtered.length} online`;
-    if (!filtered.length) {
-      listEl.innerHTML = `<div class="jki-empty">No online players found. Share Room Code <b>${esc(roomCode)}</b> to World Chat!</div>`;
-      return;
-    }
-    listEl.innerHTML = filtered.slice(0, 16).map(u => {
-      const done = invitedSet.has(u.uid);
-      return `
+  `,"jki-modal"),R=e=>{const i=$("#nmInvList",r),v=$("#nmInvCnt",r);if(!i)return;const m=String(e||"").trim().toLowerCase(),L=m?h.filter(p=>p.name.toLowerCase().includes(m)||p.uid.toLowerCase().includes(m)):h;if(v&&(v.textContent=`${L.length} online`),!L.length){i.innerHTML=`<div class="jki-empty">No online players found. Share Room Code <b>${esc(d)}</b> to World Chat!</div>`;return}i.innerHTML=L.slice(0,16).map(p=>{const F=C.has(p.uid);return`
         <div class="jki-friend-row">
           <div class="jki-f-left">
-            <span class="jki-f-av sg-av-presence-wrap">${nmAvatarHtml(u.avatar)}<span class="sg-online-dot sm"></span></span>
+            <span class="jki-f-av sg-av-presence-wrap">${nmAvatarHtml(p.avatar)}<span class="sg-online-dot sm"></span></span>
             <div class="jki-f-info">
-              <b>${esc(u.name)}${u.isFriend ? ' <span class="jki-fr-tag">Friend</span>' : ''}</b>
-              <small>Lv.${u.level} · ${esc(u.actLabel)}</small>
+              <b>${esc(p.name)}${p.isFriend?' <span class="jki-fr-tag">Friend</span>':""}</b>
+              <small>Lv.${p.level} \xB7 ${esc(p.actLabel)}</small>
             </div>
           </div>
-          <button type="button" class="btn sm ${done ? 'ghost' : 'ok'}" data-nm-inv-uid="${esc(u.uid)}" ${done ? 'disabled' : ''}>${done ? 'Invited ✓' : 'Invite'}</button>
+          <button type="button" class="btn sm ${F?"ghost":"ok"}" data-nm-inv-uid="${esc(p.uid)}" ${F?"disabled":""}>${F?"Invited \u2713":"Invite"}</button>
         </div>
-      `;
-    }).join('');
-  };
-  renderList('');
-
-  const listWrap = $('#nmInvList', m);
-  if (listWrap) {
-    listWrap.onclick = (e) => {
-      const btn = e.target.closest('[data-nm-inv-uid]');
-      if (!btn || btn.disabled) return;
-      const friend = contacts.find(c => c.uid === btn.dataset.nmInvUid);
-      if (!friend) return;
-      invitedSet.add(friend.uid);
-      btn.textContent = 'Invited ✓';
-      btn.disabled = true;
-      btn.classList.remove('ok');
-      btn.classList.add('ghost');
-      if (typeof sendUniversalRoomInviteToDm === 'function') {
-        sendUniversalRoomInviteToDm(friend, {
-          gameId: 'number_match',
-          gameName: 'Number Match',
-          roomCode,
-          mode,
-          stake,
-          text: shareText
-        });
-      }
-      if (typeof playSfx === 'function') playSfx('turnStart');
-      if (typeof toast === 'function') toast(`Clickable Number Match invite sent to ${friend.name}!`);
-      if (typeof o.onInviteFriend === 'function') o.onInviteFriend(friend);
-    };
-  }
-
-  const searchIn = $('#nmInvSearch', m);
-  if (searchIn) searchIn.oninput = () => renderList(searchIn.value);
-
-  const copyBtn = $('#nmInvCopy', m);
-  if (copyBtn) {
-    copyBtn.onclick = () => {
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(shareText).catch(() => {});
-      }
-      if (typeof playSfx === 'function') playSfx('tap');
-      if (typeof toast === 'function') toast(`Copied Number Match Invite (${roomCode})!`);
-    };
-  }
-
-  const worldBtn = $('#nmInvWorld', m);
-  if (worldBtn) {
-    worldBtn.onclick = () => {
-      if (typeof sendWorldMsg === 'function') {
-        sendWorldMsg(shareText, { type: 'game_invite', gameId: 'number_match', gameName: 'Number Match', roomCode, mode, stake, url: shareUrl });
-      }
-      if (typeof playSfx === 'function') playSfx('chatSend');
-      if (typeof toast === 'function') toast(`Shared Number Match Room ${roomCode} to World Chat!`);
-    };
-  }
-
-  return m;
-}
-window.openNumberMatchInviteModal = openNumberMatchInviteModal;
-
-function openNumberMatchLobby(opts) {
-  const o = opts || {};
-  let mode = o.mode === 'duel' ? 'duel' : 'classic';
-  let stake = Math.max(0, Number(o.stake || 0));
-  let roomCode = String(o.roomCode || ('NM' + Math.floor(1000 + Math.random() * 9000))).toUpperCase();
-  let selectedRival = o.rival || null;
-  const stakes = [0, 25, 50, 100, 250];
-
-  const m = modal('🔢 Number Match · Puzzle Arena', `<div id="nmLobbyBody" data-testid="nm-lobby"></div>`, 'ludo-lobby-modal');
-
-  const renderLobby = () => {
-    const body = $('#nmLobbyBody', m);
-    if (!body) return;
-    const pay = typeof calcArenaStakePayout === 'function' ? calcArenaStakePayout(stake) : { winnerPayout: stake * 2, feePercent: 10 };
-    const winCoins = pay.winnerPayout || (stake * 2);
-    const myCoins = typeof me !== 'undefined' ? clampCoins(me.coins) : 0;
-    const cantAfford = stake > 0 && myCoins < stake;
-
-    body.innerHTML = `
+      `}).join("")};R("");const S=$("#nmInvList",r);S&&(S.onclick=e=>{const i=e.target.closest("[data-nm-inv-uid]");if(!i||i.disabled)return;const v=h.find(m=>m.uid===i.dataset.nmInvUid);v&&(C.add(v.uid),i.textContent="Invited \u2713",i.disabled=!0,i.classList.remove("ok"),i.classList.add("ghost"),typeof sendUniversalRoomInviteToDm=="function"&&sendUniversalRoomInviteToDm(v,{gameId:"number_match",gameName:"Number Match",roomCode:d,mode:a,stake:c,text:H}),typeof playSfx=="function"&&playSfx("turnStart"),typeof toast=="function"&&toast(`Clickable Number Match invite sent to ${v.name}!`),typeof l.onInviteFriend=="function"&&l.onInviteFriend(v))});const E=$("#nmInvSearch",r);E&&(E.oninput=()=>R(E.value));const W=$("#nmInvCopy",r);W&&(W.onclick=()=>{navigator.clipboard&&navigator.clipboard.writeText&&navigator.clipboard.writeText(H).catch(()=>{}),typeof playSfx=="function"&&playSfx("tap"),typeof toast=="function"&&toast(`Copied Number Match Invite (${d})!`)});const M=$("#nmInvWorld",r);return M&&(M.onclick=()=>{typeof sendWorldMsg=="function"&&sendWorldMsg(H,{type:"game_invite",gameId:"number_match",gameName:"Number Match",roomCode:d,mode:a,stake:c,url:x}),typeof playSfx=="function"&&playSfx("chatSend"),typeof toast=="function"&&toast(`Shared Number Match Room ${d} to World Chat!`)}),r}window.openNumberMatchInviteModal=openNumberMatchInviteModal;function openNumberMatchLobby(j){const l=j||{};let a=l.mode==="duel"?"duel":"classic",c=Math.max(0,Number(l.stake||0)),d=String(l.roomCode||"NM"+Math.floor(1e3+Math.random()*9e3)).toUpperCase(),U=l.rival||null;const _=[0,25,50,100,250],g=modal("\u{1F522} Number Match \xB7 Puzzle Arena",'<div id="nmLobbyBody" data-testid="nm-lobby"></div>',"ludo-lobby-modal"),h=()=>{const C=$("#nmLobbyBody",g);if(!C)return;const x=typeof calcArenaStakePayout=="function"?calcArenaStakePayout(c):{winnerPayout:c*2,feePercent:10},H=x.winnerPayout||c*2,r=typeof me<"u"?clampCoins(me.coins):0,R=c>0&&r<c;C.innerHTML=`
       <div class="ld-lob-hero nm-lob-hero">
-        <div class="ld-lob-crest nm-lob-crest" aria-hidden="true">🔢</div>
+        <div class="ld-lob-crest nm-lob-crest" aria-hidden="true">\u{1F522}</div>
         <div class="ld-lob-title">
           <b>Number Match 3D</b>
-          <small>Match Same or Sum-10 · Clear Rows · Combos</small>
+          <small>Match Same or Sum-10 \xB7 Clear Rows \xB7 Combos</small>
         </div>
-        <span class="ld-lob-code-pill">Room ${esc(roomCode)}</span>
+        <span class="ld-lob-code-pill">Room ${esc(d)}</span>
       </div>
 
       <div class="ld-lob-sec">
         <label>Game Mode</label>
         <div class="ld-seg-row">
-          <button type="button" class="ld-seg-btn ${mode === 'classic' ? 'on' : ''}" data-nm-mode="classic">✨ Classic Stage Clear</button>
-          <button type="button" class="ld-seg-btn ${mode === 'duel' ? 'on' : ''}" data-nm-mode="duel">⚔️ 1v1 60s Score Duel</button>
+          <button type="button" class="ld-seg-btn ${a==="classic"?"on":""}" data-nm-mode="classic">\u2728 Classic Stage Clear</button>
+          <button type="button" class="ld-seg-btn ${a==="duel"?"on":""}" data-nm-mode="duel">\u2694\uFE0F 1v1 60s Score Duel</button>
         </div>
       </div>
 
       <div class="ld-lob-sec">
-        <label>Entry Stake ${stake > 0 ? `(Win +${fmtNum(winCoins)} 🪙 · ${pay.feePercent || 10}% fee)` : '(Free Play · Earn Coins & EXP)'}</label>
+        <label>Entry Stake ${c>0?`(Win +${fmtNum(H)} \u{1FA99} \xB7 ${x.feePercent||10}% fee)`:"(Free Play \xB7 Earn Coins & EXP)"}</label>
         <div class="ld-stake-row">
-          ${stakes.map(s => `
-            <button type="button" class="ld-stake-btn ${stake === s ? 'on' : ''}" data-nm-stake="${s}">
-              ${s === 0 ? 'FREE' : `🪙 ${s}`}
+          ${_.map(S=>`
+            <button type="button" class="ld-stake-btn ${c===S?"on":""}" data-nm-stake="${S}">
+              ${S===0?"FREE":`\u{1FA99} ${S}`}
             </button>
-          `).join('')}
+          `).join("")}
         </div>
       </div>
 
       <div class="ld-lob-join-row">
-        <input type="text" id="nmJoinCodeIn" placeholder="Enter Room Code (e.g. NM4821)…" maxlength="10" value="${o.joinedFromInvite ? esc(roomCode) : ''}">
+        <input type="text" id="nmJoinCodeIn" placeholder="Enter Room Code (e.g. NM4821)\u2026" maxlength="10" value="${l.joinedFromInvite?esc(d):""}">
         <button type="button" class="btn sm ghost" id="nmApplyCodeBtn">Set Room</button>
       </div>
 
       <div class="ld-lob-actions">
-        <button type="button" class="btn ok full" id="nmStartBtn" ${cantAfford ? 'disabled' : ''}>
-          ${cantAfford ? `Need ${stake} 🪙 to Play` : `🔢 Play Number Match (${mode === 'duel' ? '1v1 Duel' : 'Classic'} · ${stake > 0 ? stake + ' 🪙' : 'Free'})`}
+        <button type="button" class="btn ok full" id="nmStartBtn" ${R?"disabled":""}>
+          ${R?`Need ${c} \u{1FA99} to Play`:`\u{1F522} Play Number Match (${a==="duel"?"1v1 Duel":"Classic"} \xB7 ${c>0?c+" \u{1FA99}":"Free"})`}
         </button>
         <div class="row" style="gap:8px;margin-top:8px">
-          <button type="button" class="btn gold sm" id="nmLobInviteBtn" style="flex:1">👥 Invite Friends</button>
-          <button type="button" class="btn ghost sm" id="nmLobWorldBtn" style="flex:1">🌍 Share to World Chat</button>
-          <button type="button" class="btn ghost sm" id="nmLobRulesBtn">📖</button>
+          <button type="button" class="btn gold sm" id="nmLobInviteBtn" style="flex:1">\u{1F465} Invite Friends</button>
+          <button type="button" class="btn ghost sm" id="nmLobWorldBtn" style="flex:1">\u{1F30D} Share to World Chat</button>
+          <button type="button" class="btn ghost sm" id="nmLobRulesBtn">\u{1F4D6}</button>
         </div>
       </div>
-    `;
-
-    body.onclick = (e) => {
-      const mBtn = e.target.closest('[data-nm-mode]');
-      if (mBtn) {
-        mode = mBtn.dataset.nmMode;
-        if (typeof playSfx === 'function') playSfx('tap');
-        renderLobby();
-        return;
-      }
-      const sBtn = e.target.closest('[data-nm-stake]');
-      if (sBtn) {
-        stake = Number(sBtn.dataset.nmStake) || 0;
-        if (typeof playSfx === 'function') playSfx('tap');
-        renderLobby();
-        return;
-      }
-      if (e.target.closest('#nmApplyCodeBtn')) {
-        const val = String($('#nmJoinCodeIn', body)?.value || '').trim().toUpperCase();
-        if (val.length >= 4) {
-          roomCode = val;
-          if (typeof playSfx === 'function') playSfx('tap');
-          toast(`Joined Room Code ${roomCode}`);
-          renderLobby();
-        } else {
-          if (typeof playSfx === 'function') playSfx('duelWrong');
-          toast('Enter a valid Room Code');
-        }
-        return;
-      }
-      if (e.target.closest('#nmLobRulesBtn')) {
-        if (typeof playSfx === 'function') playSfx('tap');
-        openNumberMatchRulesModal();
-        return;
-      }
-      if (e.target.closest('#nmLobInviteBtn')) {
-        if (typeof playSfx === 'function') playSfx('tap');
-        openNumberMatchInviteModal({
-          mode, stake, roomCode,
-          onInviteFriend: (fr) => { if (fr) selectedRival = fr; }
-        });
-        return;
-      }
-      if (e.target.closest('#nmLobWorldBtn')) {
-        const url = typeof buildRoomInviteUrl === 'function'
-          ? buildRoomInviteUrl({ gameId: 'number_match', roomCode, mode })
-          : `?room=${roomCode}&game=number_match&mode=${mode}`;
-        const txt = `🔢 Join my Number Match (${mode === 'duel' ? '1v1 Score Duel' : 'Classic Puzzle'}${stake > 0 ? ' · ' + stake + ' 🪙' : ' · Free'})! Room Code: ${roomCode} ${url}`;
-        if (typeof sendWorldMsg === 'function') {
-          sendWorldMsg(txt, { type: 'game_invite', gameId: 'number_match', gameName: 'Number Match', roomCode, mode, stake, url });
-        }
-        if (typeof playSfx === 'function') playSfx('chatSend');
-        toast(`Posted Number Match Room ${roomCode} to World Chat!`);
-        return;
-      }
-      if (e.target.closest('#nmStartBtn')) {
-        if (stake > 0) {
-          if (me.coins < stake) return toast(`Need ${stake} coins for this stake`);
-          addReward(-stake, 0, null, true, { silentSfx: true, skipLevelUp: true });
-          if (typeof playSfx === 'function') playSfx('stakeLock');
-        } else if (typeof playSfx === 'function') {
-          playSfx('turnStart');
-        }
-        m.close();
-        launchNumberMatch({
-          mode,
-          stake,
-          stage: 1,
-          roomCode,
-          rival: selectedRival
-        });
-      }
-    };
-  };
-
-  renderLobby();
-  return m;
-}
-window.openNumberMatchLobby = openNumberMatchLobby;
-
-function launchNumberMatch(opts) {
-  const Rules = window.NumberMatchRules;
-  if (!Rules) {
-    if (typeof toast === 'function') toast('Number Match rules failed to load');
-    return;
-  }
-  const o = opts || {};
-  const PvpRules = window.PvpSyncRules;
-  const myUid = (typeof uid !== 'undefined' && uid) ? uid : 'local_me';
-  const meProfile = (typeof me !== 'undefined' && me) ? { uid: myUid, name: me.name, avatar: me.avatar } : { uid: myUid, name: 'You', avatar: 'av_b1' };
-  const control = PvpRules
-    ? PvpRules.resolve2PControl(o, myUid, meProfile)
-    : {
-        isLiveOnline: Boolean(o.roomId && (o.modeType === 'invite' || o.modeType === 'pvp')),
-        botAllowed: !o.roomId && (o.modeType || 'bot') === 'bot',
-        oppUid: o.rival?.uid || '',
-        oppName: o.rival?.name || (o.stake > 0 ? 'Pro Solver Bot' : 'Nova Bot')
-      };
-  const mode = o.mode === 'duel' ? 'duel' : 'classic';
-  const stake = Math.max(0, Math.floor(Number(o.stake || 0)));
-  const stage = Math.max(1, Math.floor(Number(o.stage || 1)));
-  const roomCode = String(o.roomCode || ('NM' + Math.floor(1000 + Math.random() * 9000))).toUpperCase();
-  const roomId = String(o.roomId || '').trim();
-  const isSpectating = Boolean(o.spectate);
-  const isLiveOnline = Boolean(!isSpectating && control.isLiveOnline && roomId);
-  const botAllowed = Boolean(!isSpectating && control.botAllowed && !isLiveOnline);
-  const spectateHost = o.spectateHost || o.rival || null;
-  const oppName = control.oppName || o.rival?.name || (stake > 0 ? 'Pro Solver Bot' : 'Nova Bot');
-  const pay = typeof calcArenaStakePayout === 'function' ? calcArenaStakePayout(stake) : { grossPot: stake * 2, winnerPayout: stake * 2 };
-
-  if (!isSpectating && typeof setMyLiveActivity === 'function') {
-    setMyLiveActivity({ type: 'playing', gameId: 'number_match', gameName: 'Number Match', roomCode, mode });
-  }
-
-  let grid = Rules.createBoard(stage);
-  let selected = null; // { r, c }
-  let hintPair = null; // [r1, c1, r2, c2]
-  let score = 0;
-  let rivalScore = 0;
-  let combo = 0;
-  let maxCombo = 0;
-  let pairsCleared = 0;
-  let rowsCleared = 0;
-  let addUsesLeft = Rules.MAX_ADD_USES;
-  let undoStack = [];
-  let over = false;
-  let timeLeft = mode === 'duel' ? 60 : 0;
-  let duelTimer = 0;
-  let rivalTimer = 0;
-  let specTimer = 0;
-  let beamTimeout = 0;
-  let chatWidget = null;
-  let liveSync = null;
-  let lastPushedScore = -1;
-  let bestScore = 0;
-  try { bestScore = Number(localStorage.getItem('sg_nm_best') || 0); } catch {}
-
-  const view = typeof openFullScreenGameView === 'function'
-    ? openFullScreenGameView({
-        gameId: 'number_match',
-        title: 'Number Match',
-        subMeta: mode === 'duel' ? `1v1 Duel · Room ${roomCode}` : `Stage ${stage} · Room ${roomCode}`,
-        statusText: isSpectating ? 'Spectating' : (mode === 'duel' ? '60s Duel' : `Stage ${stage}`),
-        statusTone: 'turn',
-        themeClass: 'gfs-theme-number-match',
-        html: `
+    `,C.onclick=S=>{const E=S.target.closest("[data-nm-mode]");if(E){a=E.dataset.nmMode,typeof playSfx=="function"&&playSfx("tap"),h();return}const W=S.target.closest("[data-nm-stake]");if(W){c=Number(W.dataset.nmStake)||0,typeof playSfx=="function"&&playSfx("tap"),h();return}if(S.target.closest("#nmApplyCodeBtn")){const M=String($("#nmJoinCodeIn",C)?.value||"").trim().toUpperCase();M.length>=4?(d=M,typeof playSfx=="function"&&playSfx("tap"),toast(`Joined Room Code ${d}`),h()):(typeof playSfx=="function"&&playSfx("duelWrong"),toast("Enter a valid Room Code"));return}if(S.target.closest("#nmLobRulesBtn")){typeof playSfx=="function"&&playSfx("tap"),openNumberMatchRulesModal();return}if(S.target.closest("#nmLobInviteBtn")){typeof playSfx=="function"&&playSfx("tap"),openNumberMatchInviteModal({mode:a,stake:c,roomCode:d,onInviteFriend:M=>{M&&(U=M)}});return}if(S.target.closest("#nmLobWorldBtn")){const M=typeof buildRoomInviteUrl=="function"?buildRoomInviteUrl({gameId:"number_match",roomCode:d,mode:a}):`?room=${d}&game=number_match&mode=${a}`,e=`\u{1F522} Join my Number Match (${a==="duel"?"1v1 Score Duel":"Classic Puzzle"}${c>0?" \xB7 "+c+" \u{1FA99}":" \xB7 Free"})! Room Code: ${d} ${M}`;typeof sendWorldMsg=="function"&&sendWorldMsg(e,{type:"game_invite",gameId:"number_match",gameName:"Number Match",roomCode:d,mode:a,stake:c,url:M}),typeof playSfx=="function"&&playSfx("chatSend"),toast(`Posted Number Match Room ${d} to World Chat!`);return}if(S.target.closest("#nmStartBtn")){if(c>0){if(me.coins<c)return toast(`Need ${c} coins for this stake`);addReward(-c,0,null,!0,{silentSfx:!0,skipLevelUp:!0}),typeof playSfx=="function"&&playSfx("stakeLock")}else typeof playSfx=="function"&&playSfx("turnStart");g.close(),launchNumberMatch({mode:a,stake:c,stage:1,roomCode:d,rival:U})}}};return h(),g}window.openNumberMatchLobby=openNumberMatchLobby;function launchNumberMatch(j){const l=window.NumberMatchRules;if(!l){typeof toast=="function"&&toast("Number Match rules failed to load");return}const a=j||{},c=window.PvpSyncRules,d=typeof uid<"u"&&uid?uid:"local_me",U=typeof me<"u"&&me?{uid:d,name:me.name,avatar:me.avatar}:{uid:d,name:"You",avatar:"av_b1"},_=c?c.resolve2PControl(a,d,U):{isLiveOnline:!!(a.roomId&&(a.modeType==="invite"||a.modeType==="pvp")),botAllowed:!a.roomId&&(a.modeType||"bot")==="bot",oppUid:a.rival?.uid||"",oppName:a.rival?.name||(a.stake>0?"Pro Solver Bot":"Nova Bot")},g=a.mode==="duel"?"duel":"classic",h=Math.max(0,Math.floor(Number(a.stake||0))),C=Math.max(1,Math.floor(Number(a.stage||1))),x=String(a.roomCode||"NM"+Math.floor(1e3+Math.random()*9e3)).toUpperCase(),H=String(a.roomId||"").trim(),r=!!a.spectate,R=!!(!r&&_.isLiveOnline&&H),S=!!(!r&&_.botAllowed&&!R),E=a.spectateHost||a.rival||null,W=_.oppName||a.rival?.name||(h>0?"Pro Solver Bot":"Nova Bot"),M=typeof calcArenaStakePayout=="function"?calcArenaStakePayout(h):{grossPot:h*2,winnerPayout:h*2};!r&&typeof setMyLiveActivity=="function"&&setMyLiveActivity({type:"playing",gameId:"number_match",gameName:"Number Match",roomCode:x,mode:g});let e=l.createBoard(C),i=null,v=null,m=0,L=0,p=0,F=0,A=0,O=0,B=l.MAX_ADD_USES,V=[],k=!1,K=g==="duel"?60:0,tt=0,et=0,nt=0,Z=0,D=null,Q=null,ot=-1,q=0;try{q=Number(localStorage.getItem("sg_nm_best")||0)}catch{}const P=typeof openFullScreenGameView=="function"?openFullScreenGameView({gameId:"number_match",title:"Number Match",subMeta:g==="duel"?`1v1 Duel \xB7 Room ${x}`:`Stage ${C} \xB7 Room ${x}`,statusText:r?"Spectating":g==="duel"?"60s Duel":`Stage ${C}`,statusTone:"turn",themeClass:"gfs-theme-number-match",html:`
           <div class="nm-stage" id="nmStage" data-testid="number-match-stage">
-            ${isSpectating ? `
+            ${r?`
               <div class="sg-spectate-banner" data-testid="nm-spectate-banner">
-                <span>👁️ Spectating <b>${esc(spectateHost?.name || 'Player')}</b> · Room ${esc(roomCode)}</span>
+                <span>\u{1F441}\uFE0F Spectating <b>${esc(E?.name||"Player")}</b> \xB7 Room ${esc(x)}</span>
                 <button type="button" class="btn sm ghost" id="nmSpecExit">Exit View</button>
               </div>
-            ` : ''}
+            `:""}
 
             <div class="ld-top-bar nm-top-bar">
               <div class="ld-tl">
                 <div class="ld-id-block">
-                  <small>${stake > 0 ? `🪙 ${fmtNum(pay.winnerPayout || pay.grossPot)} Pot · Room ${esc(roomCode)}` : `Room ${esc(roomCode)} · Same or Sum 10`}</small>
+                  <small>${h>0?`\u{1FA99} ${fmtNum(M.winnerPayout||M.grossPot)} Pot \xB7 Room ${esc(x)}`:`Room ${esc(x)} \xB7 Same or Sum 10`}</small>
                 </div>
               </div>
               <div class="ld-tr">
-                <button type="button" class="jk-mini-pill" id="nmRulesBtn" title="Rules" aria-label="Number Match Rules">📖</button>
+                <button type="button" class="jk-mini-pill" id="nmRulesBtn" title="Rules" aria-label="Number Match Rules">\u{1F4D6}</button>
                 <button type="button" class="jk-invite-pill" id="nmInviteBtn" aria-label="Invite Friends">+ Invite</button>
-                <button type="button" class="jk-mini-pill" id="nmQvBtn" title="Quick Voice" aria-label="Quick Voice">🗣️</button>
+                <button type="button" class="jk-mini-pill" id="nmQvBtn" title="Quick Voice" aria-label="Quick Voice">\u{1F5E3}\uFE0F</button>
               </div>
             </div>
 
@@ -420,23 +114,23 @@ function launchNumberMatch(opts) {
                 <small>SCORE</small>
                 <b id="nmScoreVal" data-testid="nm-score">0</b>
               </div>
-              ${mode === 'duel' ? `
+              ${g==="duel"?`
                 <div class="nm-stat-pill timer">
                   <small>TIME</small>
                   <b id="nmTimeVal">60s</b>
                 </div>
                 <div class="nm-stat-pill rival">
-                  <small>${esc(oppName.slice(0, 10).toUpperCase())}</small>
+                  <small>${esc(W.slice(0,10).toUpperCase())}</small>
                   <b id="nmRivalVal">0</b>
                 </div>
-              ` : `
+              `:`
                 <div class="nm-stat-pill combo">
                   <small>COMBO</small>
-                  <b id="nmComboVal">×1</b>
+                  <b id="nmComboVal">\xD71</b>
                 </div>
                 <div class="nm-stat-pill rem">
                   <small>LEFT</small>
-                  <b id="nmRemVal">${Rules.countRemaining(grid)}</b>
+                  <b id="nmRemVal">${l.countRemaining(e)}</b>
                 </div>
               `}
             </div>
@@ -454,492 +148,39 @@ function launchNumberMatch(opts) {
             </div>
 
             <div class="nm-dock" id="nmDock">
-              <button type="button" class="nm-act-btn" id="nmUndoBtn" data-testid="nm-undo-btn" ${isSpectating ? 'disabled' : ''}>
-                <span class="nm-act-ico">↩️</span>
+              <button type="button" class="nm-act-btn" id="nmUndoBtn" data-testid="nm-undo-btn" ${r?"disabled":""}>
+                <span class="nm-act-ico">\u21A9\uFE0F</span>
                 <b>Undo</b>
               </button>
-              <button type="button" class="nm-act-btn primary" id="nmAddRowsBtn" data-testid="nm-add-rows-btn" ${isSpectating ? 'disabled' : ''}>
-                <span class="nm-act-ico">➕</span>
-                <b>Add Rows <i id="nmAddBadge">${addUsesLeft}</i></b>
+              <button type="button" class="nm-act-btn primary" id="nmAddRowsBtn" data-testid="nm-add-rows-btn" ${r?"disabled":""}>
+                <span class="nm-act-ico">\u2795</span>
+                <b>Add Rows <i id="nmAddBadge">${B}</i></b>
               </button>
-              <button type="button" class="nm-act-btn gold" id="nmHintBtn" data-testid="nm-hint-btn" ${isSpectating ? 'disabled' : ''}>
-                <span class="nm-act-ico">💡</span>
+              <button type="button" class="nm-act-btn gold" id="nmHintBtn" data-testid="nm-hint-btn" ${r?"disabled":""}>
+                <span class="nm-act-ico">\u{1F4A1}</span>
                 <b>Hint</b>
               </button>
             </div>
 
             <div class="ld-chat-host" id="nmChatHost"></div>
           </div>
-        `
-      })
-    : modal('🔢 Number Match', '<div id="nmStage"></div>');
-
-  const rootEl = view.root || view;
-
-  const stopTimers = () => {
-    clearInterval(duelTimer);
-    clearInterval(rivalTimer);
-    clearInterval(specTimer);
-    clearTimeout(beamTimeout);
-  };
-
-  const spawnFloatText = (text, tone = 'gold') => {
-    const layer = $('#nmFloatLayer', rootEl);
-    if (!layer) return;
-    const el = document.createElement('div');
-    el.className = `nm-floater ${tone}`;
-    el.textContent = text;
-    layer.appendChild(el);
-    setTimeout(() => { if (el.parentNode) el.remove(); }, 1050);
-  };
-
-  const flashConnectorBeam = (r1, c1, r2, c2, color = '#fde047') => {
-    const svg = $('#nmBeamSvg', rootEl);
-    const vp = $('#nmGridViewport', rootEl);
-    if (!svg || !vp) return;
-    const cellA = vp.querySelector(`[data-nm-cell="${r1},${c1}"]`);
-    const cellB = vp.querySelector(`[data-nm-cell="${r2},${c2}"]`);
-    if (!cellA || !cellB) return;
-    const vpRect = vp.getBoundingClientRect();
-    const aRect = cellA.getBoundingClientRect();
-    const bRect = cellB.getBoundingClientRect();
-    const x1 = aRect.left - vpRect.left + aRect.width / 2 + vp.scrollLeft;
-    const y1 = aRect.top - vpRect.top + aRect.height / 2 + vp.scrollTop;
-    const x2 = bRect.left - vpRect.left + bRect.width / 2 + vp.scrollLeft;
-    const y2 = bRect.top - vpRect.top + bRect.height / 2 + vp.scrollTop;
-    svg.setAttribute('width', String(vp.scrollWidth));
-    svg.setAttribute('height', String(vp.scrollHeight));
-    svg.innerHTML = `
-      <line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${color}" stroke-width="5" stroke-linecap="round" opacity="0.92"/>
-      <circle cx="${x1}" cy="${y1}" r="8" fill="#ffffff" stroke="${color}" stroke-width="3"/>
-      <circle cx="${x2}" cy="${y2}" r="8" fill="#ffffff" stroke="${color}" stroke-width="3"/>
-    `;
-    clearTimeout(beamTimeout);
-    beamTimeout = setTimeout(() => { if (svg) svg.innerHTML = ''; }, 340);
-  };
-
-  const syncHud = () => {
-    const scoreEl = $('#nmScoreVal', rootEl);
-    if (scoreEl) scoreEl.textContent = String(score);
-    const comboEl = $('#nmComboVal', rootEl);
-    if (comboEl) comboEl.textContent = `×${Math.max(1, combo)}`;
-    const remEl = $('#nmRemVal', rootEl);
-    if (remEl) remEl.textContent = String(Rules.countRemaining(grid));
-    const rivalEl = $('#nmRivalVal', rootEl);
-    if (rivalEl) rivalEl.textContent = String(rivalScore);
-    const timeEl = $('#nmTimeVal', rootEl);
-    if (timeEl) timeEl.textContent = `${Math.max(0, timeLeft)}s`;
-    const pairsEl = $('#nmPairsChip', rootEl);
-    if (pairsEl) pairsEl.textContent = `Pairs: ${pairsCleared}${rowsCleared > 0 ? ` · Rows: ${rowsCleared}` : ''}`;
-    const addBadge = $('#nmAddBadge', rootEl);
-    if (addBadge) addBadge.textContent = String(addUsesLeft);
-    const addBtn = $('#nmAddRowsBtn', rootEl);
-    if (addBtn) addBtn.disabled = isSpectating || over || addUsesLeft <= 0 || Rules.countRemaining(grid) === 0;
-    const undoBtn = $('#nmUndoBtn', rootEl);
-    if (undoBtn) undoBtn.disabled = isSpectating || over || undoStack.length === 0;
-    const hintBtn = $('#nmHintBtn', rootEl);
-    if (hintBtn) hintBtn.disabled = isSpectating || over;
-  };
-
-  const renderGrid = () => {
-    const gridEl = $('#nmGrid', rootEl);
-    if (!gridEl) return;
-    const hSet = new Set();
-    if (hintPair) {
-      hSet.add(`${hintPair[0]},${hintPair[1]}`);
-      hSet.add(`${hintPair[2]},${hintPair[3]}`);
-    }
-    let html = '';
-    for (let r = 0; r < grid.length; r++) {
-      for (let c = 0; c < Rules.COLS; c++) {
-        const val = Number(grid[r]?.[c]) || 0;
-        const key = `${r},${c}`;
-        if (val <= 0) {
-          html += `<div class="nm-cell empty" data-nm-cell="${key}" aria-hidden="true"></div>`;
-          continue;
-        }
-        const pal = NM_TILE_PALETTE[val] || NM_TILE_PALETTE[1];
-        const isSel = selected && selected.r === r && selected.c === c;
-        const isHint = hSet.has(key);
-        html += `<button type="button" class="nm-cell filled ${isSel ? 'is-selected' : ''} ${isHint ? 'is-hint' : ''}" data-nm-cell="${key}" data-val="${val}" style="--nm-top:${pal.top};--nm-bot:${pal.bot};--nm-glow:${pal.glow}" aria-label="Row ${r + 1} Column ${c + 1} number ${val}" aria-pressed="${isSel ? 'true' : 'false'}"><span>${val}</span></button>`;
-      }
-    }
-    gridEl.innerHTML = html;
-    syncHud();
-  };
-
-  const finishGame = (outcome, reasonText) => {
-    if (over) return;
-    over = true;
-    stopTimers();
-    if (score > bestScore) {
-      bestScore = score;
-      try { localStorage.setItem('sg_nm_best', String(bestScore)); } catch {}
-    }
-
-    let res = {
-      headline: outcome === 'win' ? '🏆 STAGE CLEARED!' : (outcome === 'tie' ? '🤝 CLOSE DRAW!' : '⏱️ MATCH COMPLETE'),
-      detail: reasonText || `Score ${score}`
-    };
-
-    if (!isSpectating) {
-      if (typeof settleArenaMatchOutcome === 'function') {
-        res = settleArenaMatchOutcome(outcome, stake, mode === 'duel' ? 46 : 38, 36, 12);
-      } else if (typeof playSfx === 'function') {
-        playSfx(outcome === 'win' ? 'duelWin' : 'matchLose');
-      }
-    } else if (outcome === 'win' && typeof playSfx === 'function') {
-      playSfx('duelWin');
-    }
-
-    if (outcome === 'win' && typeof spawnArenaSparks === 'function') {
-      spawnArenaSparks($('#nmStage', rootEl), '#fde047', 18);
-      setTimeout(() => {
-        if (rootEl && rootEl.isConnected) spawnArenaSparks($('#nmStage', rootEl), '#38bdf8', 14);
-      }, 220);
-    }
-
-    if (typeof view.setStatus === 'function') {
-      view.setStatus(outcome === 'win' ? 'Victory!' : 'Finished', outcome === 'win' ? 'ok' : 'bot');
-    }
-
-    const host = document.createElement('div');
-    host.className = 'uno-go-overlay';
-    host.setAttribute('data-testid', 'nm-gameover-overlay');
-    host.innerHTML = `
+        `}):modal("\u{1F522} Number Match",'<div id="nmStage"></div>'),n=P.root||P,at=()=>{clearInterval(tt),clearInterval(et),clearInterval(nt),clearTimeout(Z)},G=(t,o="gold")=>{const u=$("#nmFloatLayer",n);if(!u)return;const s=document.createElement("div");s.className=`nm-floater ${o}`,s.textContent=t,u.appendChild(s),setTimeout(()=>{s.parentNode&&s.remove()},1050)},vt=(t,o,u,s,w="#fde047")=>{const y=$("#nmBeamSvg",n),b=$("#nmGridViewport",n);if(!y||!b)return;const f=b.querySelector(`[data-nm-cell="${t},${o}"]`),T=b.querySelector(`[data-nm-cell="${u},${s}"]`);if(!f||!T)return;const N=b.getBoundingClientRect(),X=f.getBoundingClientRect(),Y=T.getBoundingClientRect(),ut=X.left-N.left+X.width/2+b.scrollLeft,ft=X.top-N.top+X.height/2+b.scrollTop,pt=Y.left-N.left+Y.width/2+b.scrollLeft,bt=Y.top-N.top+Y.height/2+b.scrollTop;y.setAttribute("width",String(b.scrollWidth)),y.setAttribute("height",String(b.scrollHeight)),y.innerHTML=`
+      <line x1="${ut}" y1="${ft}" x2="${pt}" y2="${bt}" stroke="${w}" stroke-width="5" stroke-linecap="round" opacity="0.92"/>
+      <circle cx="${ut}" cy="${ft}" r="8" fill="#ffffff" stroke="${w}" stroke-width="3"/>
+      <circle cx="${pt}" cy="${bt}" r="8" fill="#ffffff" stroke="${w}" stroke-width="3"/>
+    `,clearTimeout(Z),Z=setTimeout(()=>{y&&(y.innerHTML="")},340)},z=()=>{const t=$("#nmScoreVal",n);t&&(t.textContent=String(m));const o=$("#nmComboVal",n);o&&(o.textContent=`\xD7${Math.max(1,p)}`);const u=$("#nmRemVal",n);u&&(u.textContent=String(l.countRemaining(e)));const s=$("#nmRivalVal",n);s&&(s.textContent=String(L));const w=$("#nmTimeVal",n);w&&(w.textContent=`${Math.max(0,K)}s`);const y=$("#nmPairsChip",n);y&&(y.textContent=`Pairs: ${A}${O>0?` \xB7 Rows: ${O}`:""}`);const b=$("#nmAddBadge",n);b&&(b.textContent=String(B));const f=$("#nmAddRowsBtn",n);f&&(f.disabled=r||k||B<=0||l.countRemaining(e)===0);const T=$("#nmUndoBtn",n);T&&(T.disabled=r||k||V.length===0);const N=$("#nmHintBtn",n);N&&(N.disabled=r||k)},I=()=>{const t=$("#nmGrid",n);if(!t)return;const o=new Set;v&&(o.add(`${v[0]},${v[1]}`),o.add(`${v[2]},${v[3]}`));let u="";for(let s=0;s<e.length;s++)for(let w=0;w<l.COLS;w++){const y=Number(e[s]?.[w])||0,b=`${s},${w}`;if(y<=0){u+=`<div class="nm-cell empty" data-nm-cell="${b}" aria-hidden="true"></div>`;continue}const f=NM_TILE_PALETTE[y]||NM_TILE_PALETTE[1],T=i&&i.r===s&&i.c===w,N=o.has(b);u+=`<button type="button" class="nm-cell filled ${T?"is-selected":""} ${N?"is-hint":""}" data-nm-cell="${b}" data-val="${y}" style="--nm-top:${f.top};--nm-bot:${f.bot};--nm-glow:${f.glow}" aria-label="Row ${s+1} Column ${w+1} number ${y}" aria-pressed="${T?"true":"false"}"><span>${y}</span></button>`}t.innerHTML=u,z()},J=(t,o)=>{if(k)return;if(k=!0,at(),m>q){q=m;try{localStorage.setItem("sg_nm_best",String(q))}catch{}}let u={headline:t==="win"?"\u{1F3C6} STAGE CLEARED!":t==="tie"?"\u{1F91D} CLOSE DRAW!":"\u23F1\uFE0F MATCH COMPLETE",detail:o||`Score ${m}`};r?t==="win"&&typeof playSfx=="function"&&playSfx("duelWin"):typeof settleArenaMatchOutcome=="function"?u=settleArenaMatchOutcome(t,h,g==="duel"?46:38,36,12):typeof playSfx=="function"&&playSfx(t==="win"?"duelWin":"matchLose"),t==="win"&&typeof spawnArenaSparks=="function"&&(spawnArenaSparks($("#nmStage",n),"#fde047",18),setTimeout(()=>{n&&n.isConnected&&spawnArenaSparks($("#nmStage",n),"#38bdf8",14)},220)),typeof P.setStatus=="function"&&P.setStatus(t==="win"?"Victory!":"Finished",t==="win"?"ok":"bot");const s=document.createElement("div");s.className="uno-go-overlay",s.setAttribute("data-testid","nm-gameover-overlay"),s.innerHTML=`
       <div class="uno-go-card nm-go-card">
-        <div class="nm-go-trophy" aria-hidden="true">${outcome === 'win' ? '🏆' : (outcome === 'tie' ? '🤝' : '🔢')}</div>
-        <h3 class="uno-go-h">${esc(res.headline)}</h3>
-        <p class="uno-go-sub">${esc(reasonText || res.detail)}</p>
+        <div class="nm-go-trophy" aria-hidden="true">${t==="win"?"\u{1F3C6}":t==="tie"?"\u{1F91D}":"\u{1F522}"}</div>
+        <h3 class="uno-go-h">${esc(u.headline)}</h3>
+        <p class="uno-go-sub">${esc(o||u.detail)}</p>
         <div class="nm-go-stats">
-          <div><small>Score</small><b>${score}</b></div>
-          <div><small>Pairs</small><b>${pairsCleared}</b></div>
-          <div><small>Best Combo</small><b>×${Math.max(1, maxCombo)}</b></div>
+          <div><small>Score</small><b>${m}</b></div>
+          <div><small>Pairs</small><b>${A}</b></div>
+          <div><small>Best Combo</small><b>\xD7${Math.max(1,F)}</b></div>
         </div>
         <div class="uno-go-actions" style="margin-top:14px">
           <button type="button" class="uno-go-exit" id="nmGoExit">Exit</button>
-          <button type="button" class="uno-go-again" id="nmGoAgain">${outcome === 'win' && mode === 'classic' ? `Stage ${stage + 1} →` : 'Play Again'}</button>
+          <button type="button" class="uno-go-again" id="nmGoAgain">${t==="win"&&g==="classic"?`Stage ${C+1} \u2192`:"Play Again"}</button>
         </div>
       </div>
-    `;
-    rootEl.appendChild(host);
-    $('#nmGoExit', host).onclick = () => view.close();
-    $('#nmGoAgain', host).onclick = () => {
-      view.close();
-      launchNumberMatch({
-        mode,
-        stake: 0,
-        stage: outcome === 'win' && mode === 'classic' ? stage + 1 : stage,
-        roomCode,
-        rival: o.rival
-      });
-    };
-  };
-
-  const checkStalemate = () => {
-    if (over) return;
-    const rem = Rules.countRemaining(grid);
-    if (rem === 0) {
-      if (mode === 'classic') {
-        finishGame('win', `Cleared Stage ${stage} with ${score} pts!`);
-      } else {
-        // In 1v1 Duel, clearing a board gives a huge +120 bonus and deals a fresh board!
-        score += 120;
-        spawnFloatText('BOARD CLEAR! +120 ✨', 'ok');
-        if (typeof playSfx === 'function') playSfx('rowClear');
-        if (typeof spawnArenaSparks === 'function') spawnArenaSparks($('#nmStage', rootEl), '#34d399', 14);
-        grid = Rules.createBoard(stage + 1);
-        addUsesLeft = Rules.MAX_ADD_USES;
-        selected = null;
-        hintPair = null;
-        renderGrid();
-      }
-      return;
-    }
-    const anyPair = Rules.findHintPair(grid);
-    if (!anyPair) {
-      if (addUsesLeft > 0) {
-        spawnFloatText('No pairs left — tap + Add Rows!', 'info');
-      } else if (mode === 'classic') {
-        // Player cleared substantial progress -> treat >= 60% cleared as victory? No, real puzzle end:
-        finishGame(pairsCleared >= 12 ? 'win' : 'lose', pairsCleared >= 12 ? `Great run! Cleared ${pairsCleared} pairs (${score} pts)` : `No moves left · Score ${score}`);
-      }
-    }
-  };
-
-  const executePairMatch = (r1, c1, r2, c2) => {
-    const valA = grid[r1]?.[c1];
-    const valB = grid[r2]?.[c2];
-    const prevSnapshot = { grid: Rules.cloneGrid(grid), score, combo, pairsCleared, rowsCleared };
-
-    const res = Rules.applyMatch(grid, r1, c1, r2, c2, combo + 1);
-    if (!res.ok) return false;
-
-    const beamColor = res.matchType === 'sum10' ? '#34d399' : '#fde047';
-    flashConnectorBeam(r1, c1, r2, c2, beamColor);
-
-    undoStack.push(prevSnapshot);
-    if (undoStack.length > 15) undoStack.shift();
-
-    grid = res.grid;
-    combo++;
-    if (combo > maxCombo) maxCombo = combo;
-    pairsCleared++;
-    rowsCleared += res.clearedRows;
-    score += res.points;
-    selected = null;
-    hintPair = null;
-
-    if (res.clearedRows > 0) {
-      if (typeof playSfx === 'function') playSfx('rowClear');
-      spawnFloatText(`ROW CLEAR! +${res.points} ✨`, 'ok');
-      if (typeof spawnArenaSparks === 'function') spawnArenaSparks($('#nmBoardFrame', rootEl), '#34d399', 14);
-    } else {
-      if (typeof playSfx === 'function') playSfx('pairMatch', { combo });
-      const tag = res.matchType === 'sum10' ? `${valA}+${valB}=10!` : `${valA}=${valB}!`;
-      spawnFloatText(`${tag} +${res.points}${combo >= 3 ? ` · ×${combo}🔥` : ''}`, res.matchType === 'sum10' ? 'ok' : 'gold');
-    }
-
-    renderGrid();
-    setTimeout(checkStalemate, 160);
-    return true;
-  };
-
-  const handleCellTap = (r, c) => {
-    if (over || isSpectating) return;
-    const val = Number(grid[r]?.[c]) || 0;
-    if (val <= 0) return;
-
-    if (!selected) {
-      selected = { r, c };
-      if (typeof playSfx === 'function') playSfx('tap');
-      renderGrid();
-      return;
-    }
-
-    if (selected.r === r && selected.c === c) {
-      selected = null;
-      if (typeof playSfx === 'function') playSfx('tap');
-      renderGrid();
-      return;
-    }
-
-    if (Rules.canMatchPair(grid, selected.r, selected.c, r, c)) {
-      executePairMatch(selected.r, selected.c, r, c);
-      return;
-    }
-
-    // Wrong match feedback: shake both cells + error sound + reset combo
-    const prevR = selected.r, prevC = selected.c;
-    combo = 0;
-    selected = null;
-    if (typeof playSfx === 'function') playSfx('duelWrong');
-    renderGrid();
-    const cellA = rootEl.querySelector(`[data-nm-cell="${prevR},${prevC}"]`);
-    const cellB = rootEl.querySelector(`[data-nm-cell="${r},${c}"]`);
-    [cellA, cellB].forEach(el => {
-      if (!el) return;
-      el.classList.add('is-wrong');
-      setTimeout(() => el.classList.remove('is-wrong'), 340);
-    });
-  };
-
-  // Delegated click handler on puzzle grid
-  const gridEl = $('#nmGrid', rootEl);
-  if (gridEl) {
-    gridEl.onclick = (e) => {
-      const btn = e.target.closest('[data-nm-cell]');
-      if (!btn || btn.classList.contains('empty')) return;
-      const [r, c] = btn.dataset.nmCell.split(',').map(Number);
-      handleCellTap(r, c);
-    };
-  }
-
-  // Dock actions
-  const hintBtn = $('#nmHintBtn', rootEl);
-  if (hintBtn) {
-    hintBtn.onclick = () => {
-      if (over || isSpectating) return;
-      const p = Rules.findHintPair(grid);
-      if (p) {
-        hintPair = p;
-        selected = null;
-        if (typeof playSfx === 'function') playSfx('turnStart');
-        renderGrid();
-        const firstEl = rootEl.querySelector(`[data-nm-cell="${p[0]},${p[1]}"]`);
-        if (firstEl && typeof firstEl.scrollIntoView === 'function') {
-          firstEl.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-        }
-      } else {
-        if (typeof playSfx === 'function') playSfx('duelWrong');
-        spawnFloatText(addUsesLeft > 0 ? 'Tap + Add Rows!' : 'No valid pairs left', 'warn');
-      }
-    };
-  }
-
-  const addRowsBtn = $('#nmAddRowsBtn', rootEl);
-  if (addRowsBtn) {
-    addRowsBtn.onclick = () => {
-      if (over || isSpectating || addUsesLeft <= 0) return;
-      const res = Rules.appendRemainingRows(grid);
-      if (!res.ok) return;
-      undoStack.push({ grid: Rules.cloneGrid(grid), score, combo, pairsCleared, rowsCleared, addUsesLeft });
-      grid = res.grid;
-      addUsesLeft--;
-      selected = null;
-      hintPair = null;
-      if (typeof playSfx === 'function') playSfx('addRows');
-      spawnFloatText(`+${res.addedCount} Tiles Added!`, 'info');
-      renderGrid();
-      const vp = $('#nmGridViewport', rootEl);
-      if (vp) vp.scrollTop = vp.scrollHeight;
-    };
-  }
-
-  const undoBtn = $('#nmUndoBtn', rootEl);
-  if (undoBtn) {
-    undoBtn.onclick = () => {
-      if (over || isSpectating || !undoStack.length) return;
-      const snap = undoStack.pop();
-      grid = snap.grid;
-      score = snap.score;
-      combo = snap.combo;
-      pairsCleared = snap.pairsCleared;
-      rowsCleared = snap.rowsCleared;
-      if (typeof snap.addUsesLeft === 'number') addUsesLeft = snap.addUsesLeft;
-      selected = null;
-      hintPair = null;
-      if (typeof playSfx === 'function') playSfx('tap');
-      renderGrid();
-    };
-  }
-
-  // Top bar buttons
-  if ($('#nmExitBtn', rootEl)) $('#nmExitBtn', rootEl).onclick = () => view.close();
-  if ($('#nmSpecExit', rootEl)) $('#nmSpecExit', rootEl).onclick = () => view.close();
-  if ($('#nmRulesBtn', rootEl)) $('#nmRulesBtn', rootEl).onclick = () => { if (typeof playSfx === 'function') playSfx('tap'); openNumberMatchRulesModal(); };
-  if ($('#nmInviteBtn', rootEl)) $('#nmInviteBtn', rootEl).onclick = () => { if (typeof playSfx === 'function') playSfx('tap'); openNumberMatchInviteModal({ mode, stake, roomCode }); };
-  if ($('#nmQvBtn', rootEl)) {
-    $('#nmQvBtn', rootEl).onclick = (e) => {
-      e.stopPropagation();
-      if (typeof QuickVoice !== 'undefined') {
-        QuickVoice.openPanel($('#nmQvBtn', rootEl), 'squad_arena', (text, ico) => {
-          spawnFloatText(`${ico} ${text}`, 'info');
-          if (chatWidget) chatWidget.pushMessage(me?.name || 'You', `${ico} ${text}`, { spectate: isSpectating });
-        });
-      }
-    };
-  }
-
-  // Live PvP score sync (replaces simulated bot ticks whenever real friend is connected)
-  const pushMyDuelScore = () => {
-    if (!isLiveOnline || !liveSync || score === lastPushedScore) return;
-    lastPushedScore = score;
-    liveSync.pushState({
-      uid: myUid,
-      score,
-      pairsCleared,
-      over
-    });
-  };
-
-  if (isLiveOnline && typeof window.createLiveMatchSync === 'function') {
-    liveSync = window.createLiveMatchSync({
-      roomId,
-      roomCode,
-      gameId: 'number_match',
-      myUid,
-      myName: meProfile.name,
-      oppUids: [control.oppUid],
-      onLeaveRequest: () => view.close(),
-      onState: (remote) => {
-        if (over || !remote || typeof remote !== 'object') return;
-        if (remote.uid && remote.uid !== myUid && Number.isFinite(Number(remote.score))) {
-          rivalScore = Math.max(0, Math.floor(Number(remote.score)));
-          syncHud();
-        }
-      }
-    });
-    liveSync.mountConnectionBanner($('#nmStage', rootEl));
-  }
-
-  // 1v1 Duel timers (60s countdown; simulated rival score ticks ONLY in explicit Bot mode)
-  if (mode === 'duel' && !isSpectating) {
-    duelTimer = setInterval(() => {
-      if (over) return;
-      timeLeft--;
-      if (isLiveOnline) pushMyDuelScore();
-      syncHud();
-      if (timeLeft <= 0) {
-        const outcome = score > rivalScore ? 'win' : (score === rivalScore ? 'tie' : 'lose');
-        finishGame(outcome, `Final Score: You ${score} vs ${oppName} ${rivalScore}`);
-      }
-    }, 1000);
-
-    if (botAllowed && !isLiveOnline) {
-      rivalTimer = setInterval(() => {
-        if (over || !botAllowed || isLiveOnline) return;
-        const stepPts = stake > 0 ? (15 + Math.floor(Math.random() * 18)) : (10 + Math.floor(Math.random() * 14));
-        rivalScore += stepPts;
-        syncHud();
-      }, stake > 0 ? 3200 : 4100);
-    }
-  }
-
-  // Spectate auto-play loop so spectators watch live matches clear pairs
-  if (isSpectating) {
-    specTimer = setInterval(() => {
-      if (over) return;
-      const p = Rules.findHintPair(grid);
-      if (p) {
-        executePairMatch(p[0], p[1], p[2], p[3]);
-      } else if (addUsesLeft > 0) {
-        const res = Rules.appendRemainingRows(grid);
-        if (res.ok) {
-          grid = res.grid;
-          addUsesLeft--;
-          if (typeof playSfx === 'function') playSfx('addRows');
-          renderGrid();
-        }
-      } else {
-        finishGame('win', `${spectateHost?.name || 'Host'} finished with ${score} pts!`);
-      }
-    }, 1400);
-  }
-
-  // In-game chat widget
-  const chatHost = $('#nmChatHost', rootEl);
-  if (chatHost && typeof createInGameChatWidget === 'function') {
-    chatWidget = createInGameChatWidget({
-      roomCode,
-      gameId: 'number_match',
-      spectate: isSpectating,
-      quickLines: ['Sum 10! 🔥', 'Row cleared! ✨', 'Nice combo! ⚡', 'Good game! 👏', 'So close! 😎']
-    });
-    chatWidget.mount(chatHost);
-  }
-
-  // Expose controlled test helper on active stage for clean automated win-flow inspection
-  const stageEl = $('#nmStage', rootEl);
-  if (stageEl) {
-    stageEl.__nmTestClearBoard = () => {
-      if (over) return;
-      grid = [[5, 5, 0, 0, 0, 0, 0, 0, 0]];
-      selected = null;
-      hintPair = null;
-      renderGrid();
-    };
-  }
-
-  view.onclose = () => {
-    over = true;
-    stopTimers();
-    if (liveSync) liveSync.destroy();
-    if (chatWidget) chatWidget.destroy();
-    if (!isSpectating && typeof setMyLiveActivity === 'function') setMyLiveActivity({ type: 'online' });
-    if (typeof QuickVoice !== 'undefined') QuickVoice.closePanel();
-  };
-
-  renderGrid();
-}
-window.launchNumberMatch = launchNumberMatch;
+    `,n.appendChild(s),$("#nmGoExit",s).onclick=()=>P.close(),$("#nmGoAgain",s).onclick=()=>{P.close(),launchNumberMatch({mode:g,stake:0,stage:t==="win"&&g==="classic"?C+1:C,roomCode:x,rival:a.rival})}},yt=()=>{if(k)return;if(l.countRemaining(e)===0){g==="classic"?J("win",`Cleared Stage ${C} with ${m} pts!`):(m+=120,G("BOARD CLEAR! +120 \u2728","ok"),typeof playSfx=="function"&&playSfx("rowClear"),typeof spawnArenaSparks=="function"&&spawnArenaSparks($("#nmStage",n),"#34d399",14),e=l.createBoard(C+1),B=l.MAX_ADD_USES,i=null,v=null,I());return}l.findHintPair(e)||(B>0?G("No pairs left \u2014 tap + Add Rows!","info"):g==="classic"&&J(A>=12?"win":"lose",A>=12?`Great run! Cleared ${A} pairs (${m} pts)`:`No moves left \xB7 Score ${m}`))},it=(t,o,u,s)=>{const w=e[t]?.[o],y=e[u]?.[s],b={grid:l.cloneGrid(e),score:m,combo:p,pairsCleared:A,rowsCleared:O},f=l.applyMatch(e,t,o,u,s,p+1);if(!f.ok)return!1;const T=f.matchType==="sum10"?"#34d399":"#fde047";if(vt(t,o,u,s,T),V.push(b),V.length>15&&V.shift(),e=f.grid,p++,p>F&&(F=p),A++,O+=f.clearedRows,m+=f.points,i=null,v=null,f.clearedRows>0)typeof playSfx=="function"&&playSfx("rowClear"),G(`ROW CLEAR! +${f.points} \u2728`,"ok"),typeof spawnArenaSparks=="function"&&spawnArenaSparks($("#nmBoardFrame",n),"#34d399",14);else{typeof playSfx=="function"&&playSfx("pairMatch",{combo:p});const N=f.matchType==="sum10"?`${w}+${y}=10!`:`${w}=${y}!`;G(`${N} +${f.points}${p>=3?` \xB7 \xD7${p}\u{1F525}`:""}`,f.matchType==="sum10"?"ok":"gold")}return I(),setTimeout(yt,160),!0},ht=(t,o)=>{if(k||r||(Number(e[t]?.[o])||0)<=0)return;if(!i){i={r:t,c:o},typeof playSfx=="function"&&playSfx("tap"),I();return}if(i.r===t&&i.c===o){i=null,typeof playSfx=="function"&&playSfx("tap"),I();return}if(l.canMatchPair(e,i.r,i.c,t,o)){it(i.r,i.c,t,o);return}const s=i.r,w=i.c;p=0,i=null,typeof playSfx=="function"&&playSfx("duelWrong"),I();const y=n.querySelector(`[data-nm-cell="${s},${w}"]`),b=n.querySelector(`[data-nm-cell="${t},${o}"]`);[y,b].forEach(f=>{f&&(f.classList.add("is-wrong"),setTimeout(()=>f.classList.remove("is-wrong"),340))})},st=$("#nmGrid",n);st&&(st.onclick=t=>{const o=t.target.closest("[data-nm-cell]");if(!o||o.classList.contains("empty"))return;const[u,s]=o.dataset.nmCell.split(",").map(Number);ht(u,s)});const lt=$("#nmHintBtn",n);lt&&(lt.onclick=()=>{if(k||r)return;const t=l.findHintPair(e);if(t){v=t,i=null,typeof playSfx=="function"&&playSfx("turnStart"),I();const o=n.querySelector(`[data-nm-cell="${t[0]},${t[1]}"]`);o&&typeof o.scrollIntoView=="function"&&o.scrollIntoView({block:"nearest",behavior:"smooth"})}else typeof playSfx=="function"&&playSfx("duelWrong"),G(B>0?"Tap + Add Rows!":"No valid pairs left","warn")});const rt=$("#nmAddRowsBtn",n);rt&&(rt.onclick=()=>{if(k||r||B<=0)return;const t=l.appendRemainingRows(e);if(!t.ok)return;V.push({grid:l.cloneGrid(e),score:m,combo:p,pairsCleared:A,rowsCleared:O,addUsesLeft:B}),e=t.grid,B--,i=null,v=null,typeof playSfx=="function"&&playSfx("addRows"),G(`+${t.addedCount} Tiles Added!`,"info"),I();const o=$("#nmGridViewport",n);o&&(o.scrollTop=o.scrollHeight)});const ct=$("#nmUndoBtn",n);ct&&(ct.onclick=()=>{if(k||r||!V.length)return;const t=V.pop();e=t.grid,m=t.score,p=t.combo,A=t.pairsCleared,O=t.rowsCleared,typeof t.addUsesLeft=="number"&&(B=t.addUsesLeft),i=null,v=null,typeof playSfx=="function"&&playSfx("tap"),I()}),$("#nmExitBtn",n)&&($("#nmExitBtn",n).onclick=()=>P.close()),$("#nmSpecExit",n)&&($("#nmSpecExit",n).onclick=()=>P.close()),$("#nmRulesBtn",n)&&($("#nmRulesBtn",n).onclick=()=>{typeof playSfx=="function"&&playSfx("tap"),openNumberMatchRulesModal()}),$("#nmInviteBtn",n)&&($("#nmInviteBtn",n).onclick=()=>{typeof playSfx=="function"&&playSfx("tap"),openNumberMatchInviteModal({mode:g,stake:h,roomCode:x})}),$("#nmQvBtn",n)&&($("#nmQvBtn",n).onclick=t=>{t.stopPropagation(),typeof QuickVoice<"u"&&QuickVoice.openPanel($("#nmQvBtn",n),"squad_arena",(o,u)=>{G(`${u} ${o}`,"info"),D&&D.pushMessage(me?.name||"You",`${u} ${o}`,{spectate:r})})});const gt=()=>{!R||!Q||m===ot||(ot=m,Q.pushState({uid:d,score:m,pairsCleared:A,over:k}))};R&&typeof window.createLiveMatchSync=="function"&&(Q=window.createLiveMatchSync({roomId:H,roomCode:x,gameId:"number_match",myUid:d,myName:U.name,oppUids:[_.oppUid],onLeaveRequest:()=>P.close(),onState:t=>{k||!t||typeof t!="object"||t.uid&&t.uid!==d&&Number.isFinite(Number(t.score))&&(L=Math.max(0,Math.floor(Number(t.score))),z())}}),Q.mountConnectionBanner($("#nmStage",n))),g==="duel"&&!r&&(tt=setInterval(()=>{if(!k&&(K--,R&&gt(),z(),K<=0)){const t=m>L?"win":m===L?"tie":"lose";J(t,`Final Score: You ${m} vs ${W} ${L}`)}},1e3),S&&!R&&(et=setInterval(()=>{if(k||!S||R)return;const t=h>0?15+Math.floor(Math.random()*18):10+Math.floor(Math.random()*14);L+=t,z()},h>0?3200:4100))),r&&(nt=setInterval(()=>{if(k)return;const t=l.findHintPair(e);if(t)it(t[0],t[1],t[2],t[3]);else if(B>0){const o=l.appendRemainingRows(e);o.ok&&(e=o.grid,B--,typeof playSfx=="function"&&playSfx("addRows"),I())}else J("win",`${E?.name||"Host"} finished with ${m} pts!`)},1400));const dt=$("#nmChatHost",n);dt&&typeof createInGameChatWidget=="function"&&(D=createInGameChatWidget({roomCode:x,gameId:"number_match",spectate:r,quickLines:["Sum 10! \u{1F525}","Row cleared! \u2728","Nice combo! \u26A1","Good game! \u{1F44F}","So close! \u{1F60E}"]}),D.mount(dt));const mt=$("#nmStage",n);mt&&(mt.__nmTestClearBoard=()=>{k||(e=[[5,5,0,0,0,0,0,0,0]],i=null,v=null,I())}),P.onclose=()=>{k=!0,at(),Q&&Q.destroy(),D&&D.destroy(),!r&&typeof setMyLiveActivity=="function"&&setMyLiveActivity({type:"online"}),typeof QuickVoice<"u"&&QuickVoice.closePanel()},I()}window.launchNumberMatch=launchNumberMatch;

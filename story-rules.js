@@ -1,65 +1,4 @@
-"use strict";
-/* =====================================================================
-   COUPLE CHRONICLES — PURE STORY ENGINE, SVG SCENE ART, ROOM STATE & PDF
-   · Pure, deterministic rules (zero DOM / Firestore side effects)
-   · Exposed on window.StoryRules & module.exports for node:test
-   · Lightweight layered SVG scene generator (zero heavy .jpg files)
-   · Supports Split Openings & Split Chapters, Dual Choices, Reunion
-     echoes, 4-factor romantic drama scoring (Trust / Courage / Sacrifice /
-     Family Status), 4 distinct endings, EN/HI/BN localization, and
-     spec-compliant multi-page PDF 1.4 JPEG-stream compilation.
-   ===================================================================== */
-(function (global) {
-  const DEFAULT_STORY_ID = 'velvet_and_rain_love_divided';
-
-  function clone(obj) {
-    return JSON.parse(JSON.stringify(obj));
-  }
-
-  function sanitizeName(raw, fallback) {
-    const s = String(raw || '').trim().slice(0, 28);
-    return s || fallback;
-  }
-
-  function interpolateNames(text, nameA, nameB) {
-    const a = sanitizeName(nameA, 'Aarav');
-    const b = sanitizeName(nameB, 'Meera');
-    return String(text || '')
-      .replace(/\{A\}/g, a)
-      .replace(/\{B\}/g, b);
-  }
-
-  function pickLangText(localized, lang, nameA, nameB) {
-    if (!localized) return '';
-    if (typeof localized === 'string') return interpolateNames(localized, nameA, nameB);
-    const l = lang === 'hi' || lang === 'bn' ? lang : 'en';
-    const raw = localized[l] || localized.en || localized.hi || localized.bn || '';
-    return interpolateNames(raw, nameA, nameB);
-  }
-
-  function escapeSvgText(str) {
-    return String(str || '')
-      .slice(0, 48)
-      .replace(/&/g, '&amp;')
-      .replace(/[<>"']/g, '');
-  }
-
-  /* ===================================================================
-     LIGHTWEIGHT ATMOSPHERIC SVG SCENE ARTWORK (ZERO HEAVY .JPG ASSETS)
-     6 bespoke multi-layered romance/drama vistas:
-     - cover_divided     : Split twilight — rainy lane left, grand kothi right
-     - rain_lane         : Narrow monsoon lane, tin roof, warm workshop lamp
-     - kothi_balcony     : Grand mansion arches, chandelier glow, balcony moon
-     - midnight_call     : Two distant glowing windows linked across city rain
-     - reunion_bridge    : Rainy railway footbridge, single amber lamp, 2 silhouettes
-     - courtyard_climax  : Dawn iron mansion gates, lantern garlands, rose-gold sky
-     =================================================================== */
-  function buildChronicleSceneSvg(themeKey, labelText) {
-    const key = String(themeKey || 'cover_divided');
-    const safeLabel = escapeSvgText(labelText || '');
-
-    if (key === 'rain_lane') {
-      return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 720" preserveAspectRatio="xMidYMid slice">
+"use strict";(function(P){const A="velvet_and_rain_love_divided";function R(o){return JSON.parse(JSON.stringify(o))}function x(o,e){return String(o||"").trim().slice(0,28)||e}function N(o,e,r){const i=x(e,"Aarav"),t=x(r,"Meera");return String(o||"").replace(/\{A\}/g,i).replace(/\{B\}/g,t)}function h(o,e,r,i){if(!o)return"";if(typeof o=="string")return N(o,r,i);const n=o[e==="hi"||e==="bn"?e:"en"]||o.en||o.hi||o.bn||"";return N(n,r,i)}function H(o){return String(o||"").slice(0,48).replace(/&/g,"&amp;").replace(/[<>"']/g,"")}function $(o,e){const r=String(o||"cover_divided"),i=H(e||"");return r==="rain_lane"?`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 720" preserveAspectRatio="xMidYMid slice">
         <defs>
           <linearGradient id="rlSky" x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" stop-color="#0b1326"/>
@@ -116,12 +55,8 @@
           <line x1="820" y1="50" x2="775" y2="250"/><line x1="1030" y1="90" x2="985" y2="300"/>
           <line x1="185" y1="290" x2="145" y2="490"/><line x1="690" y1="270" x2="650" y2="465"/>
         </g>
-        ${safeLabel ? `<text x="600" y="684" text-anchor="middle" font-family="Georgia,serif" font-size="18" letter-spacing="3.5" fill="#fde68a" opacity="0.5">${safeLabel}</text>` : ''}
-      </svg>`;
-    }
-
-    if (key === 'kothi_balcony') {
-      return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 720" preserveAspectRatio="xMidYMid slice">
+        ${i?`<text x="600" y="684" text-anchor="middle" font-family="Georgia,serif" font-size="18" letter-spacing="3.5" fill="#fde68a" opacity="0.5">${i}</text>`:""}
+      </svg>`:r==="kothi_balcony"?`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 720" preserveAspectRatio="xMidYMid slice">
         <defs>
           <linearGradient id="kbSky" x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" stop-color="#1c0d24"/>
@@ -171,12 +106,8 @@
           <line x1="840" y1="522" x2="840" y2="618"/><line x1="960" y1="522" x2="960" y2="618"/>
           <line x1="1080" y1="522" x2="1080" y2="618"/>
         </g>
-        ${safeLabel ? `<text x="600" y="684" text-anchor="middle" font-family="Georgia,serif" font-size="18" letter-spacing="3.5" fill="#f6d598" opacity="0.52">${safeLabel}</text>` : ''}
-      </svg>`;
-    }
-
-    if (key === 'midnight_call') {
-      return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 720" preserveAspectRatio="xMidYMid slice">
+        ${i?`<text x="600" y="684" text-anchor="middle" font-family="Georgia,serif" font-size="18" letter-spacing="3.5" fill="#f6d598" opacity="0.52">${i}</text>`:""}
+      </svg>`:r==="midnight_call"?`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 720" preserveAspectRatio="xMidYMid slice">
         <defs>
           <linearGradient id="mcLeft" x1="0" y1="0" x2="1" y2="1">
             <stop offset="0%" stop-color="#0c192c"/>
@@ -220,12 +151,8 @@
         <!-- Glowing heart pulse at midpoint of call arc -->
         <circle cx="600" cy="296" r="26" fill="#f43f5e" opacity="0.22"/>
         <circle cx="600" cy="296" r="11" fill="#fde68a" opacity="0.88"/>
-        ${safeLabel ? `<text x="600" y="684" text-anchor="middle" font-family="Georgia,serif" font-size="18" letter-spacing="3.5" fill="#f6d598" opacity="0.52">${safeLabel}</text>` : ''}
-      </svg>`;
-    }
-
-    if (key === 'reunion_bridge') {
-      return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 720" preserveAspectRatio="xMidYMid slice">
+        ${i?`<text x="600" y="684" text-anchor="middle" font-family="Georgia,serif" font-size="18" letter-spacing="3.5" fill="#f6d598" opacity="0.52">${i}</text>`:""}
+      </svg>`:r==="reunion_bridge"?`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 720" preserveAspectRatio="xMidYMid slice">
         <defs>
           <linearGradient id="rbSky" x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" stop-color="#17122b"/>
@@ -271,12 +198,8 @@
         </g>
         <!-- Wet bridge reflection -->
         <ellipse cx="600" cy="594" rx="190" ry="22" fill="#fbbf24" opacity="0.22"/>
-        ${safeLabel ? `<text x="600" y="684" text-anchor="middle" font-family="Georgia,serif" font-size="18" letter-spacing="3.5" fill="#fef08a" opacity="0.52">${safeLabel}</text>` : ''}
-      </svg>`;
-    }
-
-    if (key === 'courtyard_climax') {
-      return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 720" preserveAspectRatio="xMidYMid slice">
+        ${i?`<text x="600" y="684" text-anchor="middle" font-family="Georgia,serif" font-size="18" letter-spacing="3.5" fill="#fef08a" opacity="0.52">${i}</text>`:""}
+      </svg>`:r==="courtyard_climax"?`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 720" preserveAspectRatio="xMidYMid slice">
         <defs>
           <linearGradient id="ccDawn" x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" stop-color="#1e1535"/>
@@ -319,12 +242,8 @@
           <circle cx="634" cy="446" r="15"/>
           <path d="M614 470 Q634 460 654 470 L664 560 L606 560 Z"/>
         </g>
-        ${safeLabel ? `<text x="600" y="684" text-anchor="middle" font-family="Georgia,serif" font-size="18" letter-spacing="3.5" fill="#fef08a" opacity="0.58">${safeLabel}</text>` : ''}
-      </svg>`;
-    }
-
-    /* Default: `cover_divided` — Rich Girl (Velvet Kothi) vs Poor Boy (Monsoon Lane) */
-    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 720" preserveAspectRatio="xMidYMid slice">
+        ${i?`<text x="600" y="684" text-anchor="middle" font-family="Georgia,serif" font-size="18" letter-spacing="3.5" fill="#fef08a" opacity="0.58">${i}</text>`:""}
+      </svg>`:`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 720" preserveAspectRatio="xMidYMid slice">
       <defs>
         <linearGradient id="cvLeft" x1="0" y1="0" x2="0" y2="1">
           <stop offset="0%" stop-color="#0b152a"/>
@@ -380,616 +299,40 @@
         <line x1="480" y1="60" x2="440" y2="240"/><line x1="740" y1="45" x2="700" y2="225"/>
         <line x1="940" y1="70" x2="900" y2="250"/><line x1="1110" y1="40" x2="1070" y2="220"/>
       </g>
-      ${safeLabel ? `<text x="600" y="684" text-anchor="middle" font-family="Georgia,serif" font-size="18" letter-spacing="3.5" fill="#f6d598" opacity="0.55">${safeLabel}</text>` : ''}
-    </svg>`;
-  }
-
-  function buildChronicleSceneDataUri(themeKey, labelText) {
-    return 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(buildChronicleSceneSvg(themeKey, labelText));
-  }
-
-  function buildFallbackArtworkDataUri(themeKey, labelText) {
-    return buildChronicleSceneDataUri(themeKey, labelText);
-  }
-
-  /* ===================================================================
-     2-SEAT COUPLE WAITING ROOM LIFECYCLE (ZERO BOTS)
-     =================================================================== */
-  function generateStoryRoomCode() {
-    return 'CC' + String(Math.floor(1000 + Math.random() * 9000));
-  }
-
-  function createEmptyPartnerSeat() {
-    return {
-      uid: '',
-      name: '',
-      avatar: '',
-      frame: 'none',
-      kind: 'empty',
-      role: 'B',
-      ready: false,
-      isBot: false
-    };
-  }
-
-  function createCoupleWaitingRoom(story, hostProfile, opts) {
-    const o = opts || {};
-    const now = Date.now();
-    const code = String(o.roomCode || generateStoryRoomCode()).trim().toUpperCase();
-    const hostUid = String((hostProfile && hostProfile.uid) || 'local_host');
-    const hostName = sanitizeName(hostProfile && hostProfile.name, 'Aarav');
-    const id = String(o.roomId || ('room_' + code.toLowerCase() + '_' + Math.random().toString(36).slice(2, 8)));
-
-    const seatA = {
-      uid: hostUid,
-      name: hostName,
-      avatar: String((hostProfile && hostProfile.avatar) || 'av_b1'),
-      frame: String((hostProfile && hostProfile.frame) || 'none'),
-      kind: 'host',
-      role: 'A',
-      ready: true,
-      isBot: false,
-      joinedAt: now
-    };
-    const seatB = createEmptyPartnerSeat();
-
-    return {
-      id,
-      code,
-      mode: 'couple_chronicles',
-      subMode: String((story && story.id) || DEFAULT_STORY_ID),
-      storyId: String((story && story.id) || DEFAULT_STORY_ID),
-      tierLabel: String((story && story.title) || 'Velvet & Rain: A Love Divided'),
-      entryCoins: 0,
-      maxPlayers: 2,
-      hostUid,
-      hostName,
-      status: 'waiting',
-      seats: [seatA, seatB],
-      players: [{ uid: hostUid, name: hostName, avatar: seatA.avatar, frame: seatA.frame, score: 0 }],
-      storyState: null,
-      chat: [
-        {
-          id: 'sys_' + now,
-          type: 'sys',
-          text: `${hostName} opened "${(story && story.title) || 'Couple Chronicles'}" (${code})`,
-          ts: now
-        }
-      ],
-      createdAt: now,
-      updatedAt: now
-    };
-  }
-
-  function normalizeCoupleRoom(rawRoom) {
-    if (!rawRoom || typeof rawRoom !== 'object') return null;
-    const room = clone(rawRoom);
-    room.mode = 'couple_chronicles';
-    room.maxPlayers = 2;
-    room.entryCoins = 0;
-    if (!Array.isArray(room.seats) || room.seats.length !== 2) {
-      const existing = Array.isArray(room.seats) ? room.seats : [];
-      const s0 = existing[0] && existing[0].uid ? { ...existing[0], role: 'A', kind: 'host', ready: true, isBot: false } : createEmptyPartnerSeat();
-      const s1 = existing[1] && existing[1].uid ? { ...existing[1], role: 'B', isBot: false } : createEmptyPartnerSeat();
-      room.seats = [s0, s1];
-    } else {
-      room.seats[0] = room.seats[0] && room.seats[0].uid
-        ? { ...room.seats[0], role: 'A', kind: 'host', ready: true, isBot: false }
-        : createEmptyPartnerSeat();
-      room.seats[1] = room.seats[1] && room.seats[1].uid
-        ? { ...room.seats[1], role: 'B', kind: 'guest', isBot: false }
-        : createEmptyPartnerSeat();
-    }
-    if (!Array.isArray(room.chat)) room.chat = [];
-    return room;
-  }
-
-  function joinCoupleRoom(rawRoom, guestProfile) {
-    const room = normalizeCoupleRoom(rawRoom);
-    if (!room) return { ok: false, reason: 'not_found', message: 'Story room not found.' };
-    if (room.status === 'closed' || room.status === 'finished') {
-      return { ok: false, reason: 'closed', message: 'This story room has ended.' };
-    }
-    const gUid = String((guestProfile && guestProfile.uid) || '').trim();
-    if (!gUid) return { ok: false, reason: 'invalid', message: 'Player profile not ready.' };
-
-    const existingIdx = room.seats.findIndex(s => s && s.uid === gUid);
-    if (existingIdx >= 0) {
-      return { ok: true, alreadySeated: true, seatIndex: existingIdx, role: existingIdx === 0 ? 'A' : 'B', room };
-    }
-
-    if (room.status !== 'waiting') {
-      return { ok: false, reason: 'started', message: 'This story has already started.' };
-    }
-    if (room.seats[1] && room.seats[1].kind !== 'empty' && room.seats[1].uid) {
-      return { ok: false, reason: 'full', message: 'Both partner seats are already full.' };
-    }
-
-    const now = Date.now();
-    const gName = sanitizeName(guestProfile && guestProfile.name, 'Meera');
-    room.seats[1] = {
-      uid: gUid,
-      name: gName,
-      avatar: String((guestProfile && guestProfile.avatar) || 'av_g2'),
-      frame: String((guestProfile && guestProfile.frame) || 'none'),
-      kind: 'guest',
-      role: 'B',
-      ready: false,
-      isBot: false,
-      joinedAt: now
-    };
-    room.players = room.seats
-      .filter(s => s && s.uid)
-      .map(s => ({ uid: s.uid, name: s.name, avatar: s.avatar, frame: s.frame, score: 0 }));
-    room.chat.push({
-      id: 'sys_j_' + now,
-      type: 'sys',
-      text: `${gName} joined as Partner B`,
-      ts: now
-    });
-    room.updatedAt = now;
-    return { ok: true, alreadySeated: false, seatIndex: 1, role: 'B', room };
-  }
-
-  function togglePartnerReady(rawRoom, targetUid) {
-    const room = normalizeCoupleRoom(rawRoom);
-    if (!room || room.status !== 'waiting') return { ok: false, reason: 'invalid' };
-    const seat = room.seats[1];
-    if (!seat || seat.kind === 'empty' || seat.uid !== String(targetUid || '')) {
-      return { ok: false, reason: 'not_partner_b' };
-    }
-    seat.ready = !seat.ready;
-    room.updatedAt = Date.now();
-    return { ok: true, ready: seat.ready, room };
-  }
-
-  function leaveCoupleSeat(rawRoom, targetUid) {
-    const room = normalizeCoupleRoom(rawRoom);
-    if (!room) return { ok: false };
-    const tUid = String(targetUid || '');
-    if (room.seats[1] && room.seats[1].uid === tUid) {
-      const leftName = room.seats[1].name || 'Partner B';
-      room.seats[1] = createEmptyPartnerSeat();
-      room.players = room.seats.filter(s => s && s.uid).map(s => ({ uid: s.uid, name: s.name, avatar: s.avatar, frame: s.frame, score: 0 }));
-      room.chat.push({ id: 'sys_l_' + Date.now(), type: 'sys', text: `${leftName} left the room`, ts: Date.now() });
-      room.updatedAt = Date.now();
-      return { ok: true, room };
-    }
-    return { ok: false };
-  }
-
-  function canStartCoupleStory(rawRoom) {
-    const room = normalizeCoupleRoom(rawRoom);
-    if (!room) return { ok: false, reason: 'not_found', message: 'Room not found' };
-    if (room.status !== 'waiting') return { ok: false, reason: 'not_waiting', message: 'Story already started' };
-    const seatA = room.seats[0];
-    const seatB = room.seats[1];
-    if (!seatA || !seatA.uid) return { ok: false, reason: 'no_host', message: 'Host missing' };
-    if (!seatB || seatB.kind === 'empty' || !seatB.uid) {
-      return { ok: false, reason: 'waiting_partner', message: 'Invite Partner B to Seat 2 to begin' };
-    }
-    if (!seatB.ready) {
-      return { ok: false, reason: 'not_ready', message: `Waiting for ${seatB.name || 'Partner B'} to tap Ready…` };
-    }
-    return { ok: true, reason: 'ready', message: 'Both partners ready — Start Story!' };
-  }
-
-  /* ===================================================================
-     STORY SESSION STATE, DUAL CHOICES, SPLIT / REUNION & 4-ENDING LOGIC
-     =================================================================== */
-  function createStorySessionState(story, opts) {
-    const o = opts || {};
-    const partnerA = sanitizeName(o.partnerAName, 'Aarav');
-    const partnerB = sanitizeName(o.partnerBName, 'Meera');
-    const startA = (story && (story.startSceneIdA || story.startSceneId)) || 's1a_rain_lane';
-    const startB = (story && (story.startSceneIdB || story.startSceneId)) || startA;
-    return {
-      storyId: story ? story.id : DEFAULT_STORY_ID,
-      playMode: o.playMode === 'solo_duo' ? 'solo_duo' : 'coop',
-      partnerAName: partnerA,
-      partnerBName: partnerB,
-      sceneIdA: startA,
-      sceneIdB: startB,
-      stepIndex: 0,
-      trustScore: 3,
-      courageScore: 2,
-      sacrificeScore: 1,
-      statusScore: 1,
-      memoriesFound: [],
-      cluesFound: [],
-      pendingChoices: { A: null, B: null },
-      lastOutcome: null,
-      history: [],
-      completed: false,
-      endingId: null,
-      startedAt: Date.now(),
-      completedAt: null
-    };
-  }
-
-  function startCoupleStoryRoom(rawRoom, story, actorUid) {
-    const room = normalizeCoupleRoom(rawRoom);
-    if (!room) return { ok: false, message: 'Room not found' };
-    if (room.hostUid !== String(actorUid || '')) {
-      return { ok: false, message: 'Only Partner A (Host) can start the story' };
-    }
-    const check = canStartCoupleStory(room);
-    if (!check.ok) return { ok: false, message: check.message };
-    const now = Date.now();
-    room.status = 'playing';
-    room.startedAt = now;
-    room.updatedAt = now;
-    room.storyState = createStorySessionState(story, {
-      playMode: 'coop',
-      partnerAName: room.seats[0].name,
-      partnerBName: room.seats[1].name
-    });
-    return { ok: true, room };
-  }
-
-  function getSceneForRole(story, state, role) {
-    if (!story || !story.scenes || !state) return null;
-    const sid = role === 'B' ? state.sceneIdB : state.sceneIdA;
-    return story.scenes[sid] || null;
-  }
-
-  function getChoicesForRole(scene, role) {
-    if (!scene) return [];
-    if (scene.isSplit) {
-      return Array.isArray(scene.choices) ? scene.choices : [];
-    }
-    if (role === 'B') return Array.isArray(scene.choicesB) ? scene.choicesB : [];
-    return Array.isArray(scene.choicesA) ? scene.choicesA : [];
-  }
-
-  function evaluateStoryEnding(story, state) {
-    const endings = (story && story.endings) || {};
-    const trust = Number(state.trustScore || 0);
-    const courage = Number(state.courageScore || 0);
-    const sacrifice = Number(state.sacrificeScore || 0);
-    const status = Number(state.statusScore || 0);
-    const history = Array.isArray(state.history) ? state.history : [];
-    const lastEntry = history.length ? history[history.length - 1] : null;
-    const lastChoiceA = lastEntry ? lastEntry.choiceAId : '';
-    const lastChoiceB = lastEntry ? lastEntry.choiceBId : '';
-
-    // 1. Bold / New Beginning Ending: Breaking velvet walls together for a fearless new start
-    if (
-      endings.bold_new_dawn &&
-      (
-        (lastChoiceA === 'a_run_new_city' && lastChoiceB === 'b_break_chains') ||
-        ((lastChoiceA === 'a_run_new_city' || lastChoiceB === 'b_break_chains') && courage >= 9 && trust >= 7) ||
-        (courage >= 11 && status <= 4 && lastChoiceA !== 'a_silent_step_back' && lastChoiceB !== 'b_family_compromise')
-      )
-    ) {
-      return 'bold_new_dawn';
-    }
-
-    // 2. Bittersweet / Separation Ending: Silent step back, heavy sacrifice with low courage, or low trust
-    if (
-      endings.bittersweet_rain &&
-      (
-        lastChoiceA === 'a_silent_step_back' ||
-        (sacrifice >= 9 && courage <= 6 && lastChoiceB !== 'b_family_compromise') ||
-        (trust <= 5 && lastChoiceB !== 'b_family_compromise')
-      )
-    ) {
-      return 'bittersweet_rain';
-    }
-
-    // 3. Dramatic Twist / Compromise Ending: A solemn vow / family pact with sacrifice & status pressure
-    if (
-      endings.dramatic_compromise &&
-      (
-        lastChoiceB === 'b_family_compromise' ||
-        (status >= 7 && sacrifice >= 6 && courage < 10)
-      )
-    ) {
-      return 'dramatic_compromise';
-    }
-
-    // 4. Happy / Together Ending: Trust, self-respect, and standing together win both love & dignity
-    if (endings.together_horizon) {
-      return 'together_horizon';
-    }
-
-    const keys = Object.keys(endings);
-    return keys[0] || 'together_horizon';
-  }
-
-  function lockPartnerChoice(story, rawState, role, choiceId) {
-    if (!story || !rawState) return { ok: false, reason: 'invalid' };
-    const state = clone(rawState);
-    if (state.completed) return { ok: false, reason: 'completed', state };
-
-    const r = role === 'B' ? 'B' : 'A';
-    const sceneForRole = getSceneForRole(story, state, r);
-    if (!sceneForRole) return { ok: false, reason: 'missing_scene', state };
-
-    const validChoices = getChoicesForRole(sceneForRole, r);
-    const picked = validChoices.find(c => c.id === choiceId);
-    if (!picked) return { ok: false, reason: 'invalid_choice', state };
-
-    state.pendingChoices = state.pendingChoices || { A: null, B: null };
-    state.pendingChoices[r] = choiceId;
-
-    if (!state.pendingChoices.A || !state.pendingChoices.B) {
-      return {
-        ok: true,
-        resolved: false,
-        waitingFor: r === 'A' ? 'B' : 'A',
-        state
-      };
-    }
-
-    const sceneA = story.scenes[state.sceneIdA];
-    const sceneB = story.scenes[state.sceneIdB];
-    const choiceA = getChoicesForRole(sceneA, 'A').find(c => c.id === state.pendingChoices.A);
-    const choiceB = getChoicesForRole(sceneB, 'B').find(c => c.id === state.pendingChoices.B);
-    if (!choiceA || !choiceB) {
-      state.pendingChoices = { A: null, B: null };
-      return { ok: false, reason: 'mismatch', state };
-    }
-
-    const comboKey = `${choiceA.id}+${choiceB.id}`;
-    const pairTable = (sceneA && sceneA.outcomes) || {};
-    const pairOutcome = pairTable[comboKey] || pairTable.default || null;
-
-    const deltaTrust = Number(choiceA.trust || 0) + Number(choiceB.trust || 0) + Number((pairOutcome && pairOutcome.trust) || 0);
-    const deltaCourage = Number(choiceA.courage || 0) + Number(choiceB.courage || 0) + Number((pairOutcome && pairOutcome.courage) || 0);
-    const deltaSacrifice = Number(choiceA.sacrifice || 0) + Number(choiceB.sacrifice || 0) + Number((pairOutcome && pairOutcome.sacrifice) || 0);
-    const deltaStatus = Number(choiceA.status || 0) + Number(choiceB.status || 0) + Number((pairOutcome && pairOutcome.status) || 0);
-
-    state.trustScore = Math.max(0, Math.min(16, Number(state.trustScore || 0) + deltaTrust));
-    state.courageScore = Math.max(0, Math.min(16, Number(state.courageScore || 0) + deltaCourage));
-    state.sacrificeScore = Math.max(0, Math.min(16, Number(state.sacrificeScore || 0) + deltaSacrifice));
-    state.statusScore = Math.max(0, Math.min(16, Number(state.statusScore || 0) + deltaStatus));
-
-    if (!Array.isArray(state.memoriesFound)) state.memoriesFound = [];
-    if (!Array.isArray(state.cluesFound)) state.cluesFound = [];
-
-    const newMemories = [];
-    const memCandidates = [
-      choiceA.memory || choiceA.clue,
-      choiceB.memory || choiceB.clue,
-      pairOutcome && (pairOutcome.memory || pairOutcome.clue)
-    ].filter(Boolean);
-
-    memCandidates.forEach(mem => {
-      if (!state.memoriesFound.includes(mem)) {
-        state.memoriesFound.push(mem);
-        newMemories.push(mem);
-      }
-      if (!state.cluesFound.includes(mem)) {
-        state.cluesFound.push(mem);
-      }
-    });
-
-    const outcomeText = (pairOutcome && pairOutcome.text) || {
-      en: `{A} and {B} carry the weight of their choices across the monsoon night.`,
-      hi: `{A} और {B} के फैसले बारिश भरी रात में दोनों की कहानी को नए मोड़ पर ले आते हैं।`,
-      bn: `{A} এবং {B}-এর সিদ্ধান্ত বৃষ্টির রাতে তাদের গল্পকে নতুন মোড়ে নিয়ে যায়।`
-    };
-
-    state.history = Array.isArray(state.history) ? state.history : [];
-    state.history.push({
-      step: state.stepIndex + 1,
-      sceneIdA: state.sceneIdA,
-      sceneIdB: state.sceneIdB,
-      isSplit: Boolean(sceneA && sceneA.isSplit),
-      chapterTitleA: sceneA ? sceneA.title : null,
-      chapterTitleB: sceneB ? sceneB.title : null,
-      choiceAId: choiceA.id,
-      choiceBId: choiceB.id,
-      choiceALabel: choiceA.label,
-      choiceBLabel: choiceB.label,
-      outcomeText,
-      newMemories,
-      trustAfter: state.trustScore,
-      courageAfter: state.courageScore,
-      sacrificeAfter: state.sacrificeScore,
-      statusAfter: state.statusScore,
-      ts: Date.now()
-    });
-
-    state.lastOutcome = {
-      comboKey,
-      text: outcomeText,
-      sfx: (pairOutcome && pairOutcome.sfx) || (newMemories.length ? 'clueFound' : 'choiceLock'),
-      deltaTrust,
-      deltaCourage,
-      deltaSacrifice,
-      deltaStatus,
-      newMemories,
-      ts: Date.now()
-    };
-
-    state.pendingChoices = { A: null, B: null };
-    state.stepIndex = Number(state.stepIndex || 0) + 1;
-
-    const nextSpec = (pairOutcome && pairOutcome.next) || (sceneA && sceneA.next) || 'ENDING';
-
-    if (nextSpec === 'ENDING') {
-      const endingId = evaluateStoryEnding(story, state);
-      state.completed = true;
-      state.endingId = endingId;
-      state.completedAt = Date.now();
-      return { ok: true, resolved: true, finished: true, endingId, state };
-    }
-
-    if (typeof nextSpec === 'object' && nextSpec.A && nextSpec.B) {
-      state.sceneIdA = nextSpec.A;
-      state.sceneIdB = nextSpec.B;
-    } else if (typeof nextSpec === 'string') {
-      state.sceneIdA = nextSpec;
-      state.sceneIdB = nextSpec;
-    }
-
-    return { ok: true, resolved: true, finished: false, state };
-  }
-
-  function buildStoryBookData(story, state, lang) {
-    const l = lang === 'hi' || lang === 'bn' ? lang : 'en';
-    const nameA = sanitizeName(state && state.partnerAName, 'Aarav');
-    const nameB = sanitizeName(state && state.partnerBName, 'Meera');
-    const endingObj = (story && story.endings && state && state.endingId && story.endings[state.endingId]) || null;
-    const completedDate = new Date((state && state.completedAt) || Date.now()).toLocaleDateString('en-IN', {
-      day: '2-digit',
-      month: 'long',
-      year: 'numeric'
-    });
-
-    const chapters = ((state && state.history) || []).map((h, idx) => ({
-      index: idx + 1,
-      title: pickLangText(h.chapterTitleA, l, nameA, nameB) || `Chapter ${idx + 1}`,
-      splitPartnerBTitle: h.isSplit ? pickLangText(h.chapterTitleB, l, nameA, nameB) : '',
-      choiceA: pickLangText(h.choiceALabel, l, nameA, nameB),
-      choiceB: pickLangText(h.choiceBLabel, l, nameA, nameB),
-      outcome: pickLangText(h.outcomeText, l, nameA, nameB),
-      memories: Array.isArray(h.newMemories) ? h.newMemories : []
-    }));
-
-    return {
-      storyId: story ? story.id : DEFAULT_STORY_ID,
-      storyTitle: pickLangText(story && story.titleLocalized ? story.titleLocalized : (story && story.title), l, nameA, nameB),
-      tagline: pickLangText(story && story.taglineLocalized ? story.taglineLocalized : (story && story.tagline), l, nameA, nameB),
-      genre: (story && story.genre) || 'Romantic Drama',
-      artTheme: (story && story.artTheme) || 'cover_divided',
-      endingArtTheme: (endingObj && endingObj.artTheme) || 'courtyard_climax',
-      partnerAName: nameA,
-      partnerBName: nameB,
-      completedDate,
-      trustScore: Number((state && state.trustScore) || 0),
-      courageScore: Number((state && state.courageScore) || 0),
-      sacrificeScore: Number((state && state.sacrificeScore) || 0),
-      statusScore: Number((state && state.statusScore) || 0),
-      memoriesFound: Array.isArray(state && state.memoriesFound) ? state.memoriesFound.slice() : [],
-      endingId: (state && state.endingId) || '',
-      endingBadge: endingObj ? pickLangText(endingObj.badge, l, nameA, nameB) : 'Story Complete',
-      endingTitle: endingObj ? pickLangText(endingObj.title, l, nameA, nameB) : 'The Final Chapter',
-      endingSummary: endingObj ? pickLangText(endingObj.epilogue, l, nameA, nameB) : '',
-      chapters
-    };
-  }
-
-  /* ===== Pure Zero-Dependency Binary PDF 1.4 Compiler (A4 Multi-Page JPEG Streams) ===== */
-  function concatUint8Arrays(chunks) {
-    let total = 0;
-    for (let i = 0; i < chunks.length; i++) total += chunks[i].length;
-    const out = new Uint8Array(total);
-    let offset = 0;
-    for (let i = 0; i < chunks.length; i++) {
-      out.set(chunks[i], offset);
-      offset += chunks[i].length;
-    }
-    return out;
-  }
-
-  function asciiBytes(str) {
-    const arr = new Uint8Array(str.length);
-    for (let i = 0; i < str.length; i++) arr[i] = str.charCodeAt(i) & 0xff;
-    return arr;
-  }
-
-  function base64ToUint8(b64) {
-    const clean = String(b64 || '').replace(/^data:image\/jpeg;base64,/i, '');
-    if (typeof Buffer !== 'undefined' && typeof Buffer.from === 'function') {
-      return new Uint8Array(Buffer.from(clean, 'base64'));
-    }
-    const bin = atob(clean);
-    const out = new Uint8Array(bin.length);
-    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i) & 0xff;
-    return out;
-  }
-
-  function buildPdfFromJpegPages(pages) {
-    if (!Array.isArray(pages) || !pages.length) {
-      throw new Error('At least one page is required to build a PDF');
-    }
-    const pageW = 595.28;
-    const pageH = 841.89;
-    const objects = [];
-    const pageIds = [];
-
-    for (let i = 0; i < pages.length; i++) {
-      const p = pages[i];
-      const jpegBytes = p.jpegBytes instanceof Uint8Array ? p.jpegBytes : base64ToUint8(p.dataUrl);
-      const imgW = Math.max(1, Math.round(Number(p.width) || 1240));
-      const imgH = Math.max(1, Math.round(Number(p.height) || 1754));
-      const imgId = 3 + i * 3;
-      const contentId = 4 + i * 3;
-      const pageId = 5 + i * 3;
-      pageIds.push(pageId);
-
-      const imgHeader = `${imgId} 0 obj\n<< /Type /XObject /Subtype /Image /Width ${imgW} /Height ${imgH} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpegBytes.length} >>\nstream\n`;
-      const imgFooter = `\nendstream\nendobj\n`;
-      objects.push({ id: imgId, bytes: concatUint8Arrays([asciiBytes(imgHeader), jpegBytes, asciiBytes(imgFooter)]) });
-
-      const drawCmd = `q\n${pageW.toFixed(2)} 0 0 ${pageH.toFixed(2)} 0 0 cm\n/Im${i} Do\nQ\n`;
-      const contentObj = `${contentId} 0 obj\n<< /Length ${drawCmd.length} >>\nstream\n${drawCmd}endstream\nendobj\n`;
-      objects.push({ id: contentId, bytes: asciiBytes(contentObj) });
-
-      const pageObj = `${pageId} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pageW.toFixed(2)} ${pageH.toFixed(2)}] /Resources << /XObject << /Im${i} ${imgId} 0 R >> >> /Contents ${contentId} 0 R >>\nendobj\n`;
-      objects.push({ id: pageId, bytes: asciiBytes(pageObj) });
-    }
-
-    const catalogObj = asciiBytes(`1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n`);
-    const pagesObj = asciiBytes(`2 0 obj\n<< /Type /Pages /Kids [${pageIds.map(id => `${id} 0 R`).join(' ')}] /Count ${pageIds.length} >>\nendobj\n`);
-
-    const ordered = [
-      { id: 1, bytes: catalogObj },
-      { id: 2, bytes: pagesObj },
-      ...objects.sort((a, b) => a.id - b.id)
-    ];
-
-    const header = asciiBytes('%PDF-1.4\n%\xE2\xE3\xCF\xD3\n');
-    const chunks = [header];
-    const offsets = [0];
-    let cursor = header.length;
-
-    for (let i = 0; i < ordered.length; i++) {
-      offsets.push(cursor);
-      chunks.push(ordered[i].bytes);
-      cursor += ordered[i].bytes.length;
-    }
-
-    const xrefStart = cursor;
-    let xref = `xref\n0 ${ordered.length + 1}\n0000000000 65535 f \n`;
-    for (let i = 1; i < offsets.length; i++) {
-      xref += String(offsets[i]).padStart(10, '0') + ' 00000 n \n';
-    }
-    const trailer = `trailer\n<< /Size ${ordered.length + 1} /Root 1 0 R >>\nstartxref\n${xrefStart}\n%%EOF\n`;
-    chunks.push(asciiBytes(xref + trailer));
-
-    return concatUint8Arrays(chunks);
-  }
-
-  const api = {
-    DEFAULT_STORY_ID,
-    interpolateNames,
-    pickLangText,
-    buildChronicleSceneSvg,
-    buildChronicleSceneDataUri,
-    buildFallbackArtworkDataUri,
-    generateStoryRoomCode,
-    createCoupleWaitingRoom,
-    normalizeCoupleRoom,
-    joinCoupleRoom,
-    togglePartnerReady,
-    leaveCoupleSeat,
-    canStartCoupleStory,
-    createStorySessionState,
-    startCoupleStoryRoom,
-    getSceneForRole,
-    getChoicesForRole,
-    evaluateStoryEnding,
-    lockPartnerChoice,
-    buildStoryBookData,
-    buildPdfFromJpegPages
-  };
-
-  global.StoryRules = api;
-  if (typeof module !== 'undefined' && module.exports) {
-    module.exports = api;
-  }
-})(typeof window !== 'undefined' ? window : globalThis);
+      ${i?`<text x="600" y="684" text-anchor="middle" font-family="Georgia,serif" font-size="18" letter-spacing="3.5" fill="#f6d598" opacity="0.55">${i}</text>`:""}
+    </svg>`}function D(o,e){return"data:image/svg+xml;charset=UTF-8,"+encodeURIComponent($(o,e))}function z(o,e){return D(o,e)}function F(){return"CC"+String(Math.floor(1e3+Math.random()*9e3))}function k(){return{uid:"",name:"",avatar:"",frame:"none",kind:"empty",role:"B",ready:!1,isBot:!1}}function E(o,e,r){const i=r||{},t=Date.now(),n=String(i.roomCode||F()).trim().toUpperCase(),l=String(e&&e.uid||"local_host"),c=x(e&&e.name,"Aarav"),y=String(i.roomId||"room_"+n.toLowerCase()+"_"+Math.random().toString(36).slice(2,8)),s={uid:l,name:c,avatar:String(e&&e.avatar||"av_b1"),frame:String(e&&e.frame||"none"),kind:"host",role:"A",ready:!0,isBot:!1,joinedAt:t},d=k();return{id:y,code:n,mode:"couple_chronicles",subMode:String(o&&o.id||A),storyId:String(o&&o.id||A),tierLabel:String(o&&o.title||"Velvet & Rain: A Love Divided"),entryCoins:0,maxPlayers:2,hostUid:l,hostName:c,status:"waiting",seats:[s,d],players:[{uid:l,name:c,avatar:s.avatar,frame:s.frame,score:0}],storyState:null,chat:[{id:"sys_"+t,type:"sys",text:`${c} opened "${o&&o.title||"Couple Chronicles"}" (${n})`,ts:t}],createdAt:t,updatedAt:t}}function L(o){if(!o||typeof o!="object")return null;const e=R(o);if(e.mode="couple_chronicles",e.maxPlayers=2,e.entryCoins=0,!Array.isArray(e.seats)||e.seats.length!==2){const r=Array.isArray(e.seats)?e.seats:[],i=r[0]&&r[0].uid?{...r[0],role:"A",kind:"host",ready:!0,isBot:!1}:k(),t=r[1]&&r[1].uid?{...r[1],role:"B",isBot:!1}:k();e.seats=[i,t]}else e.seats[0]=e.seats[0]&&e.seats[0].uid?{...e.seats[0],role:"A",kind:"host",ready:!0,isBot:!1}:k(),e.seats[1]=e.seats[1]&&e.seats[1].uid?{...e.seats[1],role:"B",kind:"guest",isBot:!1}:k();return Array.isArray(e.chat)||(e.chat=[]),e}function Y(o,e){const r=L(o);if(!r)return{ok:!1,reason:"not_found",message:"Story room not found."};if(r.status==="closed"||r.status==="finished")return{ok:!1,reason:"closed",message:"This story room has ended."};const i=String(e&&e.uid||"").trim();if(!i)return{ok:!1,reason:"invalid",message:"Player profile not ready."};const t=r.seats.findIndex(c=>c&&c.uid===i);if(t>=0)return{ok:!0,alreadySeated:!0,seatIndex:t,role:t===0?"A":"B",room:r};if(r.status!=="waiting")return{ok:!1,reason:"started",message:"This story has already started."};if(r.seats[1]&&r.seats[1].kind!=="empty"&&r.seats[1].uid)return{ok:!1,reason:"full",message:"Both partner seats are already full."};const n=Date.now(),l=x(e&&e.name,"Meera");return r.seats[1]={uid:i,name:l,avatar:String(e&&e.avatar||"av_g2"),frame:String(e&&e.frame||"none"),kind:"guest",role:"B",ready:!1,isBot:!1,joinedAt:n},r.players=r.seats.filter(c=>c&&c.uid).map(c=>({uid:c.uid,name:c.name,avatar:c.avatar,frame:c.frame,score:0})),r.chat.push({id:"sys_j_"+n,type:"sys",text:`${l} joined as Partner B`,ts:n}),r.updatedAt=n,{ok:!0,alreadySeated:!1,seatIndex:1,role:"B",room:r}}function K(o,e){const r=L(o);if(!r||r.status!=="waiting")return{ok:!1,reason:"invalid"};const i=r.seats[1];return!i||i.kind==="empty"||i.uid!==String(e||"")?{ok:!1,reason:"not_partner_b"}:(i.ready=!i.ready,r.updatedAt=Date.now(),{ok:!0,ready:i.ready,room:r})}function J(o,e){const r=L(o);if(!r)return{ok:!1};const i=String(e||"");if(r.seats[1]&&r.seats[1].uid===i){const t=r.seats[1].name||"Partner B";return r.seats[1]=k(),r.players=r.seats.filter(n=>n&&n.uid).map(n=>({uid:n.uid,name:n.name,avatar:n.avatar,frame:n.frame,score:0})),r.chat.push({id:"sys_l_"+Date.now(),type:"sys",text:`${t} left the room`,ts:Date.now()}),r.updatedAt=Date.now(),{ok:!0,room:r}}return{ok:!1}}function T(o){const e=L(o);if(!e)return{ok:!1,reason:"not_found",message:"Room not found"};if(e.status!=="waiting")return{ok:!1,reason:"not_waiting",message:"Story already started"};const r=e.seats[0],i=e.seats[1];return!r||!r.uid?{ok:!1,reason:"no_host",message:"Host missing"}:!i||i.kind==="empty"||!i.uid?{ok:!1,reason:"waiting_partner",message:"Invite Partner B to Seat 2 to begin"}:i.ready?{ok:!0,reason:"ready",message:"Both partners ready \u2014 Start Story!"}:{ok:!1,reason:"not_ready",message:`Waiting for ${i.name||"Partner B"} to tap Ready\u2026`}}function j(o,e){const r=e||{},i=x(r.partnerAName,"Aarav"),t=x(r.partnerBName,"Meera"),n=o&&(o.startSceneIdA||o.startSceneId)||"s1a_rain_lane",l=o&&(o.startSceneIdB||o.startSceneId)||n;return{storyId:o?o.id:A,playMode:r.playMode==="solo_duo"?"solo_duo":"coop",partnerAName:i,partnerBName:t,sceneIdA:n,sceneIdB:l,stepIndex:0,trustScore:3,courageScore:2,sacrificeScore:1,statusScore:1,memoriesFound:[],cluesFound:[],pendingChoices:{A:null,B:null},lastOutcome:null,history:[],completed:!1,endingId:null,startedAt:Date.now(),completedAt:null}}function q(o,e,r){const i=L(o);if(!i)return{ok:!1,message:"Room not found"};if(i.hostUid!==String(r||""))return{ok:!1,message:"Only Partner A (Host) can start the story"};const t=T(i);if(!t.ok)return{ok:!1,message:t.message};const n=Date.now();return i.status="playing",i.startedAt=n,i.updatedAt=n,i.storyState=j(e,{playMode:"coop",partnerAName:i.seats[0].name,partnerBName:i.seats[1].name}),{ok:!0,room:i}}function Q(o,e,r){if(!o||!o.scenes||!e)return null;const i=r==="B"?e.sceneIdB:e.sceneIdA;return o.scenes[i]||null}function M(o,e){return o?o.isSplit?Array.isArray(o.choices)?o.choices:[]:e==="B"?Array.isArray(o.choicesB)?o.choicesB:[]:Array.isArray(o.choicesA)?o.choicesA:[]:[]}function Z(o,e){const r=o&&o.endings||{},i=Number(e.trustScore||0),t=Number(e.courageScore||0),n=Number(e.sacrificeScore||0),l=Number(e.statusScore||0),c=Array.isArray(e.history)?e.history:[],y=c.length?c[c.length-1]:null,s=y?y.choiceAId:"",d=y?y.choiceBId:"";return r.bold_new_dawn&&(s==="a_run_new_city"&&d==="b_break_chains"||(s==="a_run_new_city"||d==="b_break_chains")&&t>=9&&i>=7||t>=11&&l<=4&&s!=="a_silent_step_back"&&d!=="b_family_compromise")?"bold_new_dawn":r.bittersweet_rain&&(s==="a_silent_step_back"||n>=9&&t<=6&&d!=="b_family_compromise"||i<=5&&d!=="b_family_compromise")?"bittersweet_rain":r.dramatic_compromise&&(d==="b_family_compromise"||l>=7&&n>=6&&t<10)?"dramatic_compromise":r.together_horizon?"together_horizon":Object.keys(r)[0]||"together_horizon"}function V(o,e,r,i){if(!o||!e)return{ok:!1,reason:"invalid"};const t=R(e);if(t.completed)return{ok:!1,reason:"completed",state:t};const n=r==="B"?"B":"A",l=Q(o,t,n);if(!l)return{ok:!1,reason:"missing_scene",state:t};if(!M(l,n).find(p=>p.id===i))return{ok:!1,reason:"invalid_choice",state:t};if(t.pendingChoices=t.pendingChoices||{A:null,B:null},t.pendingChoices[n]=i,!t.pendingChoices.A||!t.pendingChoices.B)return{ok:!0,resolved:!1,waitingFor:n==="A"?"B":"A",state:t};const s=o.scenes[t.sceneIdA],d=o.scenes[t.sceneIdB],f=M(s,"A").find(p=>p.id===t.pendingChoices.A),u=M(d,"B").find(p=>p.id===t.pendingChoices.B);if(!f||!u)return t.pendingChoices={A:null,B:null},{ok:!1,reason:"mismatch",state:t};const B=`${f.id}+${u.id}`,_=s&&s.outcomes||{},a=_[B]||_.default||null,m=Number(f.trust||0)+Number(u.trust||0)+Number(a&&a.trust||0),v=Number(f.courage||0)+Number(u.courage||0)+Number(a&&a.courage||0),C=Number(f.sacrifice||0)+Number(u.sacrifice||0)+Number(a&&a.sacrifice||0),G=Number(f.status||0)+Number(u.status||0)+Number(a&&a.status||0);t.trustScore=Math.max(0,Math.min(16,Number(t.trustScore||0)+m)),t.courageScore=Math.max(0,Math.min(16,Number(t.courageScore||0)+v)),t.sacrificeScore=Math.max(0,Math.min(16,Number(t.sacrificeScore||0)+C)),t.statusScore=Math.max(0,Math.min(16,Number(t.statusScore||0)+G)),Array.isArray(t.memoriesFound)||(t.memoriesFound=[]),Array.isArray(t.cluesFound)||(t.cluesFound=[]);const w=[];[f.memory||f.clue,u.memory||u.clue,a&&(a.memory||a.clue)].filter(Boolean).forEach(p=>{t.memoriesFound.includes(p)||(t.memoriesFound.push(p),w.push(p)),t.cluesFound.includes(p)||t.cluesFound.push(p)});const S=a&&a.text||{en:"{A} and {B} carry the weight of their choices across the monsoon night.",hi:"{A} \u0914\u0930 {B} \u0915\u0947 \u092B\u0948\u0938\u0932\u0947 \u092C\u093E\u0930\u093F\u0936 \u092D\u0930\u0940 \u0930\u093E\u0924 \u092E\u0947\u0902 \u0926\u094B\u0928\u094B\u0902 \u0915\u0940 \u0915\u0939\u093E\u0928\u0940 \u0915\u094B \u0928\u090F \u092E\u094B\u0921\u093C \u092A\u0930 \u0932\u0947 \u0906\u0924\u0947 \u0939\u0948\u0902\u0964",bn:"{A} \u098F\u09AC\u0982 {B}-\u098F\u09B0 \u09B8\u09BF\u09A6\u09CD\u09A7\u09BE\u09A8\u09CD\u09A4 \u09AC\u09C3\u09B7\u09CD\u099F\u09BF\u09B0 \u09B0\u09BE\u09A4\u09C7 \u09A4\u09BE\u09A6\u09C7\u09B0 \u0997\u09B2\u09CD\u09AA\u0995\u09C7 \u09A8\u09A4\u09C1\u09A8 \u09AE\u09CB\u09A1\u09BC\u09C7 \u09A8\u09BF\u09AF\u09BC\u09C7 \u09AF\u09BE\u09AF\u09BC\u0964"};t.history=Array.isArray(t.history)?t.history:[],t.history.push({step:t.stepIndex+1,sceneIdA:t.sceneIdA,sceneIdB:t.sceneIdB,isSplit:!!(s&&s.isSplit),chapterTitleA:s?s.title:null,chapterTitleB:d?d.title:null,choiceAId:f.id,choiceBId:u.id,choiceALabel:f.label,choiceBLabel:u.label,outcomeText:S,newMemories:w,trustAfter:t.trustScore,courageAfter:t.courageScore,sacrificeAfter:t.sacrificeScore,statusAfter:t.statusScore,ts:Date.now()}),t.lastOutcome={comboKey:B,text:S,sfx:a&&a.sfx||(w.length?"clueFound":"choiceLock"),deltaTrust:m,deltaCourage:v,deltaSacrifice:C,deltaStatus:G,newMemories:w,ts:Date.now()},t.pendingChoices={A:null,B:null},t.stepIndex=Number(t.stepIndex||0)+1;const g=a&&a.next||s&&s.next||"ENDING";if(g==="ENDING"){const p=Z(o,t);return t.completed=!0,t.endingId=p,t.completedAt=Date.now(),{ok:!0,resolved:!0,finished:!0,endingId:p,state:t}}return typeof g=="object"&&g.A&&g.B?(t.sceneIdA=g.A,t.sceneIdB=g.B):typeof g=="string"&&(t.sceneIdA=g,t.sceneIdB=g),{ok:!0,resolved:!0,finished:!1,state:t}}function X(o,e,r){const i=r==="hi"||r==="bn"?r:"en",t=x(e&&e.partnerAName,"Aarav"),n=x(e&&e.partnerBName,"Meera"),l=o&&o.endings&&e&&e.endingId&&o.endings[e.endingId]||null,c=new Date(e&&e.completedAt||Date.now()).toLocaleDateString("en-IN",{day:"2-digit",month:"long",year:"numeric"}),y=(e&&e.history||[]).map((s,d)=>({index:d+1,title:h(s.chapterTitleA,i,t,n)||`Chapter ${d+1}`,splitPartnerBTitle:s.isSplit?h(s.chapterTitleB,i,t,n):"",choiceA:h(s.choiceALabel,i,t,n),choiceB:h(s.choiceBLabel,i,t,n),outcome:h(s.outcomeText,i,t,n),memories:Array.isArray(s.newMemories)?s.newMemories:[]}));return{storyId:o?o.id:A,storyTitle:h(o&&o.titleLocalized?o.titleLocalized:o&&o.title,i,t,n),tagline:h(o&&o.taglineLocalized?o.taglineLocalized:o&&o.tagline,i,t,n),genre:o&&o.genre||"Romantic Drama",artTheme:o&&o.artTheme||"cover_divided",endingArtTheme:l&&l.artTheme||"courtyard_climax",partnerAName:t,partnerBName:n,completedDate:c,trustScore:Number(e&&e.trustScore||0),courageScore:Number(e&&e.courageScore||0),sacrificeScore:Number(e&&e.sacrificeScore||0),statusScore:Number(e&&e.statusScore||0),memoriesFound:Array.isArray(e&&e.memoriesFound)?e.memoriesFound.slice():[],endingId:e&&e.endingId||"",endingBadge:l?h(l.badge,i,t,n):"Story Complete",endingTitle:l?h(l.title,i,t,n):"The Final Chapter",endingSummary:l?h(l.epilogue,i,t,n):"",chapters:y}}function O(o){let e=0;for(let t=0;t<o.length;t++)e+=o[t].length;const r=new Uint8Array(e);let i=0;for(let t=0;t<o.length;t++)r.set(o[t],i),i+=o[t].length;return r}function b(o){const e=new Uint8Array(o.length);for(let r=0;r<o.length;r++)e[r]=o.charCodeAt(r)&255;return e}function ee(o){const e=String(o||"").replace(/^data:image\/jpeg;base64,/i,"");if(typeof Buffer<"u"&&typeof Buffer.from=="function")return new Uint8Array(Buffer.from(e,"base64"));const r=atob(e),i=new Uint8Array(r.length);for(let t=0;t<r.length;t++)i[t]=r.charCodeAt(t)&255;return i}function te(o){if(!Array.isArray(o)||!o.length)throw new Error("At least one page is required to build a PDF");const e=595.28,r=841.89,i=[],t=[];for(let a=0;a<o.length;a++){const m=o[a],v=m.jpegBytes instanceof Uint8Array?m.jpegBytes:ee(m.dataUrl),C=Math.max(1,Math.round(Number(m.width)||1240)),G=Math.max(1,Math.round(Number(m.height)||1754)),w=3+a*3,I=4+a*3,S=5+a*3;t.push(S);const g=`${w} 0 obj
+<< /Type /XObject /Subtype /Image /Width ${C} /Height ${G} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${v.length} >>
+stream
+`;i.push({id:w,bytes:O([b(g),v,b(`
+endstream
+endobj
+`)])});const U=`q
+${e.toFixed(2)} 0 0 ${r.toFixed(2)} 0 0 cm
+/Im${a} Do
+Q
+`,oe=`${I} 0 obj
+<< /Length ${U.length} >>
+stream
+${U}endstream
+endobj
+`;i.push({id:I,bytes:b(oe)});const re=`${S} 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${e.toFixed(2)} ${r.toFixed(2)}] /Resources << /XObject << /Im${a} ${w} 0 R >> >> /Contents ${I} 0 R >>
+endobj
+`;i.push({id:S,bytes:b(re)})}const n=b(`1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+`),l=b(`2 0 obj
+<< /Type /Pages /Kids [${t.map(a=>`${a} 0 R`).join(" ")}] /Count ${t.length} >>
+endobj
+`),c=[{id:1,bytes:n},{id:2,bytes:l},...i.sort((a,m)=>a.id-m.id)],y=b(`%PDF-1.4
+%\xE2\xE3\xCF\xD3
+`),s=[y],d=[0];let f=y.length;for(let a=0;a<c.length;a++)d.push(f),s.push(c[a].bytes),f+=c[a].bytes.length;const u=f;let B=`xref
+0 ${c.length+1}
+0000000000 65535 f 
+`;for(let a=1;a<d.length;a++)B+=String(d[a]).padStart(10,"0")+` 00000 n 
+`;const _=`trailer
+<< /Size ${c.length+1} /Root 1 0 R >>
+startxref
+${u}
+%%EOF
+`;return s.push(b(B+_)),O(s)}const W={DEFAULT_STORY_ID:A,interpolateNames:N,pickLangText:h,buildChronicleSceneSvg:$,buildChronicleSceneDataUri:D,buildFallbackArtworkDataUri:z,generateStoryRoomCode:F,createCoupleWaitingRoom:E,normalizeCoupleRoom:L,joinCoupleRoom:Y,togglePartnerReady:K,leaveCoupleSeat:J,canStartCoupleStory:T,createStorySessionState:j,startCoupleStoryRoom:q,getSceneForRole:Q,getChoicesForRole:M,evaluateStoryEnding:Z,lockPartnerChoice:V,buildStoryBookData:X,buildPdfFromJpegPages:te};P.StoryRules=W,typeof module<"u"&&module.exports&&(module.exports=W)})(typeof window<"u"?window:globalThis);

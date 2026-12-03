@@ -1,0 +1,12 @@
+Hataayi gayi files (app mein kahin load/use nahi ho rahi thi):
+- frames/ folder (poora)  -> root wali webp files ka duplicate
+- avatar-frame-animated*.webp (5 files) -> sirf download-name ke roop mein likhi thi, app inhe load nahi karta
+- party-media.js          -> index.html / sw.js / kisi bhi file se load nahi hoti (party.js mein PartyAudioPlayer pehle se hai)
+- media-search-and-pause-v78.js -> kahin load nahi hoti
+- layout-fixes.css        -> index.html mein link nahi hai
+- chess-blitz.html        -> koi link nahi (game chess-arena.js se chalta hai)
+- fx-preview.html         -> sirf developer preview page
+- vr-changes.patch        -> purana patch file
+
+Sirf min version se hataayi gayi (developer-only):
+- *.test.ts / *.test.cjs / *.test.js, firestore_rules_add.txt, tsconfig.json, main.tsx, index.css
