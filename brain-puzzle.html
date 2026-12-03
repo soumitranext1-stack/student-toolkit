@@ -9,99 +9,21 @@
 </head>
 <body>
 <div id="app">
-  <header><button class="ib" id="back">←</button><b class="ttl">🧩 Brain Puzzle</b><div class="coin">🪙 <span id="coins">0</span></div></header>
-  <main id="main"></main>
+<header><button class="ib" id="back">←</button><b class="ttl">🧩 Brain Puzzle</b><div class="coin">🪙 <span id="coins">0</span></div></header>
+<main id="main"></main>
 </div>
 <script src="gamekit.js"></script>
-<script>
-"use strict";
-const main=$('#main');
-let token=0;   // cancels pending timeouts when leaving a game
-
-function menu(){
-  token++;
-  main.innerHTML=`<div class="card"><h3>🔢 Number Series <span class="tag">FREE</span></h3>
+<script>"use strict";const main=$("#main");let token=0;function menu(){token++,main.innerHTML=`<div class="card"><h3>\u{1F522} Number Series <span class="tag">FREE</span></h3>
     <p class="mu">10 patterns. Agla number dhundo. Har sahi jawab +10.</p>
-    <p class="mu" style="margin-top:6px">🏆 Best: <b>${bestGet('bp_series')}</b>/100</p>
+    <p class="mu" style="margin-top:6px">\u{1F3C6} Best: <b>${bestGet("bp_series")}</b>/100</p>
     <button class="btn full" id="m1">Start</button></div>
-    <div class="card"><h3>🧠 Pattern Memory <span class="tag">FREE</span></h3>
+    <div class="card"><h3>\u{1F9E0} Pattern Memory <span class="tag">FREE</span></h3>
     <p class="mu">Tiles ka order yaad rakho aur wahi dohrao. Har level me ek tile badhti hai.</p>
-    <p class="mu" style="margin-top:6px">🏆 Best level: <b>${bestGet('bp_mem')}</b></p>
+    <p class="mu" style="margin-top:6px">\u{1F3C6} Best level: <b>${bestGet("bp_mem")}</b></p>
     <button class="btn full" id="m2">Start</button></div>
-    <div class="card"><p class="mu">Coins: max 20 🪙 per din, sirf registered players ko.</p></div>`;
-  $('#m1').onclick=series;$('#m2').onclick=memory;
-}
-
-/* ---------- Number series ---------- */
-function makeSeries(){
-  const t=rnd(6);let seq=[],why='';
-  if(t===0){const s=rnd(10)+1,d=rnd(7)+2*(rnd(2)?1:1);const sign=rnd(3)?1:-1;seq=Array.from({length:6},(_,i)=>s+(sign===1?d*i:100-d*i-s*0));why=sign===1?`Har baar +${d}`:`Har baar −${d}`;
-    if(sign===-1){seq=Array.from({length:6},(_,i)=>100-d*i)}}
-  else if(t===1){const s=rnd(3)+1,q=rnd(2)+2;seq=Array.from({length:6},(_,i)=>s*q**i);why=`Har baar ×${q}`}
-  else if(t===2){const n=rnd(5)+1,k=rnd(4);seq=Array.from({length:6},(_,i)=>(n+i)**2+k);why=k?`Squares + ${k}`:'Perfect squares'}
-  else if(t===3){const s=rnd(10)+5,a=rnd(6)+4,b=rnd(3)+1;seq=[s];for(let i=1;i<6;i++)seq.push(seq[i-1]+(i%2?a:-b));why=`Ek baar +${a}, ek baar −${b}`}
-  else if(t===4){const s=rnd(8)+1;seq=[s];for(let i=1;i<6;i++)seq.push(seq[i-1]+i);why='Difference 1, 2, 3, 4… badhta hai'}
-  else{const a=rnd(4)+1,b=rnd(4)+2;seq=[a,b];for(let i=2;i<6;i++)seq.push(seq[i-1]+seq[i-2]);why='Pichhle do numbers ka sum'}
-  const ans=seq[5],set=new Set([ans]);let g=0;
-  while(set.size<4&&g++<60){const v=ans+(rnd(9)+1)*(rnd(2)?1:-1);if(v>0)set.add(v)}
-  while(set.size<4)set.add(ans+set.size*3);
-  return {shown:seq.slice(0,5),ans,why,opts:shuffle([...set])};
-}
-function series(){
-  token++;let n=0,score=0,lock=false,q;
-  const next=()=>{
-    if(n>=10)return finish();
-    q=makeSeries();lock=false;n++;
-    main.innerHTML=`<div class="hud"><span class="pill">Q ${n}/10</span><span class="pill">Score ${score}</span></div>
-      <div class="qbox sm">${q.shown.join(' , ')} , ?</div>
-      <div class="opts2" id="o">${q.opts.map(v=>`<button class="opt" data-v="${v}">${v}</button>`).join('')}</div><div class="fb" id="fb"></div>`;
-    $('#o').onclick=e=>{
-      const b=e.target.closest('.opt');if(!b||lock)return;lock=true;
-      const ok=+b.dataset.v===q.ans;
-      if(ok)score+=10;
-      b.classList.add(ok?'good':'bad');
-      if(!ok)$$('.opt').forEach(x=>{if(+x.dataset.v===q.ans)x.classList.add('good')});
-      $('#fb').textContent=(ok?'✅ Sahi! ':'❌ Jawab '+q.ans+'. ')+q.why;
-      const my=token;setTimeout(()=>{if(my===token)next()},1500);
-    };
-  };
-  async function finish(){
-    const nb=bestSet('bp_series',score);
-    const r=await award('brain_series',Math.floor(score/12),score/5);
-    result({emoji:score>=80?'🏆':'🧩',title:`Score: ${score}/100`,lines:[nb&&score>0?'🎉 Naya best!':`Best: ${bestGet('bp_series')}`],r,again:series,menu});
-  }
-  next();
-}
-
-/* ---------- Pattern memory ---------- */
-function memory(){
-  token++;const my=token;
-  let seq=[],pos=0,level=0,accept=false;
-  main.innerHTML=`<div class="hud"><span class="pill">Level <b id="lv">1</b></span><span class="pill" id="msg">Dekho…</span></div>
-    <div class="grid3" id="g">${Array.from({length:9},(_,i)=>`<div class="tile" data-i="${i}"></div>`).join('')}</div>`;
-  const tiles=$$('.tile'),msg=t=>$('#msg').textContent=t;
-  const wait=ms=>new Promise(r=>setTimeout(r,ms));
-  async function show(){
-    accept=false;msg('Dekho…');await wait(600);
-    for(const i of seq){if(my!==token)return;tiles[i].classList.add('lit');await wait(450);tiles[i].classList.remove('lit');await wait(180)}
-    if(my!==token)return;pos=0;accept=true;msg('Ab tumhari baari');
-  }
-  function up(){level++;$('#lv').textContent=level;seq.push(rnd(9));show()}
-  $('#g').onclick=async e=>{
-    const t=e.target.closest('.tile');if(!t||!accept)return;
-    const i=+t.dataset.i;t.classList.add('lit');setTimeout(()=>t.classList.remove('lit'),150);
-    if(i!==seq[pos]){accept=false;t.classList.add('bad');return fail()}
-    pos++;if(pos===seq.length){accept=false;msg('✅ Sahi!');await wait(700);if(my===token)up()}
-  };
-  async function fail(){
-    const done=level-1;
-    const nb=bestSet('bp_mem',done);
-    const r=await award('brain_mem',Math.floor(done/2),done*3);
-    result({emoji:'🧠',title:`Level ${done} complete`,lines:[nb&&done>0?'🎉 Naya best!':`Best level: ${bestGet('bp_mem')}`],r,again:memory,menu});
-  }
-  up();
-}
-menu();
-</script>
+    <div class="card"><p class="mu">Coins: max 20 \u{1FA99} per din, sirf registered players ko.</p></div>`,$("#m1").onclick=series,$("#m2").onclick=memory}function makeSeries(){const c=rnd(6);let t=[],n="";if(c===0){const e=rnd(10)+1,s=rnd(7)+2*(rnd(2),1),a=rnd(3)?1:-1;t=Array.from({length:6},(l,f)=>e+(a===1?s*f:100-s*f-e*0)),n=a===1?`Har baar +${s}`:`Har baar \u2212${s}`,a===-1&&(t=Array.from({length:6},(l,f)=>100-s*f))}else if(c===1){const e=rnd(3)+1,s=rnd(2)+2;t=Array.from({length:6},(a,l)=>e*s**l),n=`Har baar \xD7${s}`}else if(c===2){const e=rnd(5)+1,s=rnd(4);t=Array.from({length:6},(a,l)=>(e+l)**2+s),n=s?`Squares + ${s}`:"Perfect squares"}else if(c===3){const e=rnd(10)+5,s=rnd(6)+4,a=rnd(3)+1;t=[e];for(let l=1;l<6;l++)t.push(t[l-1]+(l%2?s:-a));n=`Ek baar +${s}, ek baar \u2212${a}`}else if(c===4){t=[rnd(8)+1];for(let s=1;s<6;s++)t.push(t[s-1]+s);n="Difference 1, 2, 3, 4\u2026 badhta hai"}else{const e=rnd(4)+1,s=rnd(4)+2;t=[e,s];for(let a=2;a<6;a++)t.push(t[a-1]+t[a-2]);n="Pichhle do numbers ka sum"}const i=t[5],r=new Set([i]);let b=0;for(;r.size<4&&b++<60;){const e=i+(rnd(9)+1)*(rnd(2)?1:-1);e>0&&r.add(e)}for(;r.size<4;)r.add(i+r.size*3);return{shown:t.slice(0,5),ans:i,why:n,opts:shuffle([...r])}}function series(){token++;let c=0,t=0,n=!1,i;const r=()=>{if(c>=10)return b();i=makeSeries(),n=!1,c++,main.innerHTML=`<div class="hud"><span class="pill">Q ${c}/10</span><span class="pill">Score ${t}</span></div>
+      <div class="qbox sm">${i.shown.join(" , ")} , ?</div>
+      <div class="opts2" id="o">${i.opts.map(e=>`<button class="opt" data-v="${e}">${e}</button>`).join("")}</div><div class="fb" id="fb"></div>`,$("#o").onclick=e=>{const s=e.target.closest(".opt");if(!s||n)return;n=!0;const a=+s.dataset.v===i.ans;a&&(t+=10),s.classList.add(a?"good":"bad"),a||$$(".opt").forEach(f=>{+f.dataset.v===i.ans&&f.classList.add("good")}),$("#fb").textContent=(a?"\u2705 Sahi! ":"\u274C Jawab "+i.ans+". ")+i.why;const l=token;setTimeout(()=>{l===token&&r()},1500)}};async function b(){const e=bestSet("bp_series",t),s=await award("brain_series",Math.floor(t/12),t/5);result({emoji:t>=80?"\u{1F3C6}":"\u{1F9E9}",title:`Score: ${t}/100`,lines:[e&&t>0?"\u{1F389} Naya best!":`Best: ${bestGet("bp_series")}`],r:s,again:series,menu})}r()}function memory(){token++;const c=token;let t=[],n=0,i=0,r=!1;main.innerHTML=`<div class="hud"><span class="pill">Level <b id="lv">1</b></span><span class="pill" id="msg">Dekho\u2026</span></div>
+    <div class="grid3" id="g">${Array.from({length:9},(o,d)=>`<div class="tile" data-i="${d}"></div>`).join("")}</div>`;const b=$$(".tile"),e=o=>$("#msg").textContent=o,s=o=>new Promise(d=>setTimeout(d,o));async function a(){r=!1,e("Dekho\u2026"),await s(600);for(const o of t){if(c!==token)return;b[o].classList.add("lit"),await s(450),b[o].classList.remove("lit"),await s(180)}c===token&&(n=0,r=!0,e("Ab tumhari baari"))}function l(){i++,$("#lv").textContent=i,t.push(rnd(9)),a()}$("#g").onclick=async o=>{const d=o.target.closest(".tile");if(!d||!r)return;const m=+d.dataset.i;if(d.classList.add("lit"),setTimeout(()=>d.classList.remove("lit"),150),m!==t[n])return r=!1,d.classList.add("bad"),f();n++,n===t.length&&(r=!1,e("\u2705 Sahi!"),await s(700),c===token&&l())};async function f(){const o=i-1,d=bestSet("bp_mem",o),m=await award("brain_mem",Math.floor(o/2),o*3);result({emoji:"\u{1F9E0}",title:`Level ${o} complete`,lines:[d&&o>0?"\u{1F389} Naya best!":`Best level: ${bestGet("bp_mem")}`],r:m,again:memory,menu})}l()}menu();</script>
 </body>
 </html>

@@ -1,223 +1,4 @@
-"use strict";
-/* =====================================================================
-   COMPETITIVE ARENA GAMES (v16) · FULL-SCREEN VIEW + FREE & STAKE MODES
-   · JACKAROO ROYAL & UNO CLASH + 5 CLASSICS · SMART BOT AI
-   · 1v1 COIN STAKE MATCHES (10% FEE) · ANTI-FARMING CAP · QUICK VOICE
-   ===================================================================== */
-
-const ARENA_GAMES = [
-  {
-    id: 'budget_clash',
-    name: 'Budget Clash',
-    accent: '#f59e0b',
-    accent2: '#7c2d12',
-    modes: [
-      { id: 'ten_vs_cr', label: '₹10 vs ₹1 Cr' },
-      { id: 'asli_nakli', label: 'Asli vs Nakli' },
-      { id: 'sasta_mehnga', label: 'Sasta ya Mehnga' },
-      { id: 'closest_guess', label: 'Closest Guess' }
-    ]
-  },
-  {
-    id: 'couple_arena',
-    name: 'Couple & Bestie Arena',
-    accent: '#ec4899',
-    accent2: '#4c0519',
-    modes: [
-      { id: 'mind_sync', label: 'Mind Sync' },
-      { id: 'truth_dare', label: 'Truth / Dare Wheel' },
-      { id: 'most_likely', label: 'Most Likely To' },
-      { id: 'love_meter', label: 'Love & Vibe Meter' }
-    ]
-  },
-  {
-    id: 'pool_8ball',
-    name: '8-Ball Pool',
-    accent: '#10b981',
-    accent2: '#064e3b'
-  },
-  {
-    id: 'jackaroo',
-    name: 'Jackaroo',
-    accent: '#d97706',
-    accent2: '#7c2d12',
-    modes: [
-      { id: '1v1', label: '1v1 Duel' },
-      { id: '2v2', label: '2v2 Squad' }
-    ]
-  },
-  {
-    id: 'uno',
-    name: 'UNO',
-    accent: '#ef4444',
-    accent2: '#1d4ed8',
-    modes: [
-      { id: 'classic', label: 'Classic' },
-      { id: 'fun', label: 'Fun +Stack' },
-      { id: '1v1', label: '1v1' }
-    ]
-  },
-  {
-    id: 'chess_blitz',
-    name: 'Chess Blitz',
-    accent: '#f59e0b',
-    accent2: '#312e81'
-  },
-  {
-    id: 'tile_race',
-    name: '60-Second Tile Race',
-    accent: '#06b6d4',
-    accent2: '#1e3a8a'
-  },
-  {
-    id: 'trap_door',
-    name: 'Trap Door Duel',
-    accent: '#f43f5e',
-    accent2: '#4c1d95'
-  },
-  {
-    id: 'mind_clash',
-    name: 'Mind Clash 1v1',
-    accent: '#8b5cf6',
-    accent2: '#0f172a'
-  },
-  {
-    id: 'pocket_territory',
-    name: 'Pocket Territory',
-    accent: '#3b82f6',
-    accent2: '#065f46'
-  },
-  {
-    id: 'ludo',
-    name: 'Ludo Royal 3D',
-    accent: '#ef4444',
-    accent2: '#7c2d12',
-    modes: [
-      { id: '4p', label: '4 Players' },
-      { id: '1v1', label: '1v1 Duel' }
-    ]
-  },
-  {
-    id: 'number_match',
-    name: 'Number Match',
-    accent: '#6366f1',
-    accent2: '#0f172a',
-    modes: [
-      { id: 'classic', label: 'Classic' },
-      { id: 'duel', label: '1v1 Duel' }
-    ]
-  }
-];
-
-const ARENA_STAKES = [0, 25, 50, 100, 250];
-const ARENA_FEE_RATE = 0.10;
-const BOT_DAILY_WIN_CAP = 6;
-const BOT_DAILY_COIN_CAP = 240;
-const BOT_COOLDOWN_MS = 30000;
-
-function calcArenaStakePayout(stakeRaw) {
-  const stake = Math.max(0, Math.floor(Number(stakeRaw) || 0));
-  if (stake <= 0) return { stake: 0, grossPot: 0, platformFee: 0, winnerPayout: 0, feePercent: 0 };
-  const grossPot = stake * 2;
-  const platformFee = Math.max(1, Math.round(grossPot * ARENA_FEE_RATE));
-  const winnerPayout = Math.max(stake, grossPot - platformFee);
-  return { stake, grossPot, platformFee, winnerPayout, feePercent: Math.round(ARENA_FEE_RATE * 100) };
-}
-
-function getBotFarmState() {
-  const d = today();
-  const cur = me.botFarmCap && typeof me.botFarmCap === 'object' ? me.botFarmCap : {};
-  if (cur.dayKey !== d) {
-    return { dayKey: d, winsToday: 0, coinsToday: 0, lastRewardAt: 0 };
-  }
-  return {
-    dayKey: d,
-    winsToday: Math.max(0, Number(cur.winsToday || 0)),
-    coinsToday: Math.max(0, Number(cur.coinsToday || 0)),
-    lastRewardAt: Math.max(0, Number(cur.lastRewardAt || 0))
-  };
-}
-
-function previewBotCapStatus() {
-  const st = getBotFarmState();
-  const now = Date.now();
-  const cdMs = st.lastRewardAt > 0 && (now - st.lastRewardAt) < BOT_COOLDOWN_MS
-    ? BOT_COOLDOWN_MS - (now - st.lastRewardAt)
-    : 0;
-  const remWins = Math.max(0, BOT_DAILY_WIN_CAP - st.winsToday);
-  const remCoins = Math.max(0, BOT_DAILY_COIN_CAP - st.coinsToday);
-  return { ...st, cdMs, remWins, remCoins };
-}
-
-function awardFreeBotCoins(baseCoins, expReward) {
-  // Strict Coin Economy: Free / Bot / Practice rounds award 0 Coins (EXP & Streak only)
-  const xp = Math.max(0, Math.round(Number(expReward) || 0));
-  addReward(0, xp, null, false, { silentSfx: true });
-  return { grantedCoins: 0, capNote: `Free Mode · +${xp} EXP (0 🪙)` };
-}
-
-function settleArenaMatchOutcome(outcome, stake, baseFreeCoins, expWin, expLose) {
-  if (typeof bumpStat === 'function') bumpStat('games_played');
-  const pay = calcArenaStakePayout(stake);
-  if (stake > 0) {
-    if (outcome === 'win') {
-      if (typeof bumpStat === 'function') bumpStat('duel_win');
-      addReward(pay.winnerPayout, expWin, null, false, { silentSfx: true });
-      if (typeof addClanGlory === 'function') addClanGlory(Math.max(20, Math.round(stake * 0.4)));
-      if (typeof playSfx === 'function') playSfx('duelWin');
-      return { headline: `🏆 Victory! +${fmtNum(pay.winnerPayout)} 🪙`, detail: `Pot ${fmtNum(pay.grossPot)} − ${pay.feePercent}% fee (${fmtNum(pay.platformFee)} 🪙)` };
-    }
-    if (outcome === 'tie') {
-      addReward(stake, Math.round(expWin * 0.6), null, true, { silentSfx: true });
-      if (typeof playSfx === 'function') playSfx('coin');
-      return { headline: `🤝 Draw · ${fmtNum(stake)} 🪙 Refunded`, detail: 'Full stake returned' };
-    }
-    addReward(0, expLose, null, false, { silentSfx: true });
-    if (typeof playSfx === 'function') playSfx('matchLose');
-    return { headline: `Defeat · −${fmtNum(stake)} 🪙`, detail: `Stake lost · +${expLose} EXP` };
-  }
-
-  // Free / Practice / Bot Mode: strictly 0 Coins (XP / Score / Streak only)
-  if (outcome === 'win') {
-    if (typeof bumpStat === 'function') bumpStat('duel_win');
-    awardFreeBotCoins(0, expWin);
-    if (typeof addClanGlory === 'function') addClanGlory(15);
-    if (typeof playSfx === 'function') playSfx('duelWin');
-    return { headline: `🏆 Victory! +${expWin} EXP`, detail: `Free Practice (0 🪙) · Stake coins in Coin Match to win 🪙` };
-  }
-  if (outcome === 'tie') {
-    awardFreeBotCoins(0, Math.round(expWin * 0.6));
-    if (typeof playSfx === 'function') playSfx('coin');
-    return { headline: `🤝 Draw! +${Math.round(expWin * 0.6)} EXP`, detail: `Free Practice (0 🪙)` };
-  }
-  addReward(0, expLose, null, false, { silentSfx: true });
-  if (typeof playSfx === 'function') playSfx('matchLose');
-  return { headline: `Bot Wins`, detail: `+${expLose} EXP · Free Practice (0 🪙)` };
-}
-
-function spawnArenaSparks(hostEl, color = '#ffd36b', count = 10) {
-  if (!hostEl) return;
-  const wrap = document.createElement('div');
-  wrap.className = 'arena-sparks-burst';
-  wrap.setAttribute('aria-hidden', 'true');
-  let html = '';
-  for (let i = 0; i < count; i++) {
-    const ang = Math.round((360 / count) * i);
-    const dist = 30 + (i % 3) * 14;
-    html += `<i style="--ang:${ang}deg;--dist:${dist}px;--sp-c:${color}"></i>`;
-  }
-  wrap.innerHTML = html;
-  hostEl.appendChild(wrap);
-  setTimeout(() => { if (wrap.parentNode) wrap.remove(); }, 760);
-}
-
-function renderArenaBannerArt(g) {
-  if ((g.id === 'budget_clash' || g.id === 'couple_arena') && typeof renderShowGameArtSvg === 'function') {
-    return renderShowGameArtSvg(g.id, g.accent, g.accent2);
-  }
-  const id = esc(g.id);
-  const icons = {
-    pool_8ball: `<g transform="translate(86,16)">
+"use strict";const ARENA_GAMES=[{id:"budget_clash",name:"Budget Clash",accent:"#f59e0b",accent2:"#7c2d12",modes:[{id:"ten_vs_cr",label:"\u20B910 vs \u20B91 Cr"},{id:"asli_nakli",label:"Asli vs Nakli"},{id:"sasta_mehnga",label:"Sasta ya Mehnga"},{id:"closest_guess",label:"Closest Guess"}]},{id:"couple_arena",name:"Couple & Bestie Arena",accent:"#ec4899",accent2:"#4c0519",modes:[{id:"mind_sync",label:"Mind Sync"},{id:"truth_dare",label:"Truth / Dare Wheel"},{id:"most_likely",label:"Most Likely To"},{id:"love_meter",label:"Love & Vibe Meter"}]},{id:"pool_8ball",name:"8-Ball Pool",accent:"#10b981",accent2:"#064e3b"},{id:"jackaroo",name:"Jackaroo",accent:"#d97706",accent2:"#7c2d12",modes:[{id:"1v1",label:"1v1 Duel"},{id:"2v2",label:"2v2 Squad"}]},{id:"uno",name:"UNO",accent:"#ef4444",accent2:"#1d4ed8",modes:[{id:"classic",label:"Classic"},{id:"fun",label:"Fun +Stack"},{id:"1v1",label:"1v1"}]},{id:"chess_blitz",name:"Chess Blitz",accent:"#f59e0b",accent2:"#312e81"},{id:"tile_race",name:"60-Second Tile Race",accent:"#06b6d4",accent2:"#1e3a8a"},{id:"trap_door",name:"Trap Door Duel",accent:"#f43f5e",accent2:"#4c1d95"},{id:"mind_clash",name:"Mind Clash 1v1",accent:"#8b5cf6",accent2:"#0f172a"},{id:"pocket_territory",name:"Pocket Territory",accent:"#3b82f6",accent2:"#065f46"},{id:"ludo",name:"Ludo Royal 3D",accent:"#ef4444",accent2:"#7c2d12",modes:[{id:"4p",label:"4 Players"},{id:"1v1",label:"1v1 Duel"}]},{id:"number_match",name:"Number Match",accent:"#6366f1",accent2:"#0f172a",modes:[{id:"classic",label:"Classic"},{id:"duel",label:"1v1 Duel"}]}],ARENA_STAKES=[0,25,50,100,250],ARENA_FEE_RATE=.1,BOT_DAILY_WIN_CAP=6,BOT_DAILY_COIN_CAP=240,BOT_COOLDOWN_MS=3e4;function calcArenaStakePayout(i){const c=Math.max(0,Math.floor(Number(i)||0));if(c<=0)return{stake:0,grossPot:0,platformFee:0,winnerPayout:0,feePercent:0};const v=c*2,h=Math.max(1,Math.round(v*ARENA_FEE_RATE)),b=Math.max(c,v-h);return{stake:c,grossPot:v,platformFee:h,winnerPayout:b,feePercent:Math.round(ARENA_FEE_RATE*100)}}function getBotFarmState(){const i=today(),c=me.botFarmCap&&typeof me.botFarmCap=="object"?me.botFarmCap:{};return c.dayKey!==i?{dayKey:i,winsToday:0,coinsToday:0,lastRewardAt:0}:{dayKey:i,winsToday:Math.max(0,Number(c.winsToday||0)),coinsToday:Math.max(0,Number(c.coinsToday||0)),lastRewardAt:Math.max(0,Number(c.lastRewardAt||0))}}function previewBotCapStatus(){const i=getBotFarmState(),c=Date.now(),v=i.lastRewardAt>0&&c-i.lastRewardAt<BOT_COOLDOWN_MS?BOT_COOLDOWN_MS-(c-i.lastRewardAt):0,h=Math.max(0,BOT_DAILY_WIN_CAP-i.winsToday),b=Math.max(0,BOT_DAILY_COIN_CAP-i.coinsToday);return{...i,cdMs:v,remWins:h,remCoins:b}}function awardFreeBotCoins(i,c){const v=Math.max(0,Math.round(Number(c)||0));return addReward(0,v,null,!1,{silentSfx:!0}),{grantedCoins:0,capNote:`Free Mode \xB7 +${v} EXP (0 \u{1FA99})`}}function settleArenaMatchOutcome(i,c,v,h,b){typeof bumpStat=="function"&&bumpStat("games_played");const p=calcArenaStakePayout(c);return c>0?i==="win"?(typeof bumpStat=="function"&&bumpStat("duel_win"),addReward(p.winnerPayout,h,null,!1,{silentSfx:!0}),typeof addClanGlory=="function"&&addClanGlory(Math.max(20,Math.round(c*.4))),typeof playSfx=="function"&&playSfx("duelWin"),{headline:`\u{1F3C6} Victory! +${fmtNum(p.winnerPayout)} \u{1FA99}`,detail:`Pot ${fmtNum(p.grossPot)} \u2212 ${p.feePercent}% fee (${fmtNum(p.platformFee)} \u{1FA99})`}):i==="tie"?(addReward(c,Math.round(h*.6),null,!0,{silentSfx:!0}),typeof playSfx=="function"&&playSfx("coin"),{headline:`\u{1F91D} Draw \xB7 ${fmtNum(c)} \u{1FA99} Refunded`,detail:"Full stake returned"}):(addReward(0,b,null,!1,{silentSfx:!0}),typeof playSfx=="function"&&playSfx("matchLose"),{headline:`Defeat \xB7 \u2212${fmtNum(c)} \u{1FA99}`,detail:`Stake lost \xB7 +${b} EXP`}):i==="win"?(typeof bumpStat=="function"&&bumpStat("duel_win"),awardFreeBotCoins(0,h),typeof addClanGlory=="function"&&addClanGlory(15),typeof playSfx=="function"&&playSfx("duelWin"),{headline:`\u{1F3C6} Victory! +${h} EXP`,detail:"Free Practice (0 \u{1FA99}) \xB7 Stake coins in Coin Match to win \u{1FA99}"}):i==="tie"?(awardFreeBotCoins(0,Math.round(h*.6)),typeof playSfx=="function"&&playSfx("coin"),{headline:`\u{1F91D} Draw! +${Math.round(h*.6)} EXP`,detail:"Free Practice (0 \u{1FA99})"}):(addReward(0,b,null,!1,{silentSfx:!0}),typeof playSfx=="function"&&playSfx("matchLose"),{headline:"Bot Wins",detail:`+${b} EXP \xB7 Free Practice (0 \u{1FA99})`})}function spawnArenaSparks(i,c="#ffd36b",v=10){if(!i)return;const h=document.createElement("div");h.className="arena-sparks-burst",h.setAttribute("aria-hidden","true");let b="";for(let p=0;p<v;p++){const m=Math.round(360/v*p),L=30+p%3*14;b+=`<i style="--ang:${m}deg;--dist:${L}px;--sp-c:${c}"></i>`}h.innerHTML=b,i.appendChild(h),setTimeout(()=>{h.parentNode&&h.remove()},760)}function renderArenaBannerArt(i){if((i.id==="budget_clash"||i.id==="couple_arena")&&typeof renderShowGameArtSvg=="function")return renderShowGameArtSvg(i.id,i.accent,i.accent2);const c=esc(i.id),v={pool_8ball:`<g transform="translate(86,16)">
       <rect x="0" y="6" width="148" height="92" rx="18" fill="#065f46" stroke="#92400e" stroke-width="7"/>
       <circle cx="8" cy="14" r="6" fill="#030712"/><circle cx="74" cy="10" r="6" fill="#030712"/><circle cx="140" cy="14" r="6" fill="#030712"/>
       <circle cx="8" cy="90" r="6" fill="#030712"/><circle cx="74" cy="94" r="6" fill="#030712"/><circle cx="140" cy="90" r="6" fill="#030712"/>
@@ -228,31 +9,27 @@ function renderArenaBannerArt(g) {
       <text x="96" y="55" text-anchor="middle" font-size="9" font-weight="900" fill="#0f172a">8</text>
       <circle cx="118" cy="36" r="10" fill="#ef4444" stroke="#fff" stroke-width="1.4"/>
       <circle cx="118" cy="68" r="10" fill="#f59e0b" stroke="#fff" stroke-width="1.4"/>
-    </g>`,
-    jackaroo: `<g transform="translate(94,14)">
+    </g>`,jackaroo:`<g transform="translate(94,14)">
       <rect x="4" y="4" width="132" height="98" rx="22" fill="#3e1c0a" stroke="#fbbf24" stroke-width="3.5"/>
       <circle cx="70" cy="53" r="35" fill="#0f5132" stroke="#f59e0b" stroke-width="2.6"/>
       <circle cx="50" cy="43" r="10" fill="#38bdf8" stroke="#fff" stroke-width="1.6"/>
       <circle cx="90" cy="43" r="10" fill="#f43f5e" stroke="#fff" stroke-width="1.6"/>
       <circle cx="70" cy="69" r="10" fill="#10b981" stroke="#fff" stroke-width="1.6"/>
       <rect x="96" y="52" width="32" height="44" rx="6" transform="rotate(14 112 74)" fill="#fff" stroke="#fbbf24" stroke-width="2"/>
-      <text x="112" y="80" text-anchor="middle" font-size="14" font-weight="900" fill="#dc2626" transform="rotate(14 112 74)">A♥</text>
-    </g>`,
-    uno: `<g transform="translate(94,12)">
+      <text x="112" y="80" text-anchor="middle" font-size="14" font-weight="900" fill="#dc2626" transform="rotate(14 112 74)">A\u2665</text>
+    </g>`,uno:`<g transform="translate(94,12)">
       <rect x="12" y="16" width="54" height="78" rx="12" transform="rotate(-14 39 55)" fill="#ef4444" stroke="#fff" stroke-width="3"/>
       <text x="39" y="63" text-anchor="middle" font-size="22" font-weight="900" fill="#fff" transform="rotate(-14 39 55)">+2</text>
       <rect x="64" y="12" width="56" height="82" rx="12" transform="rotate(12 92 53)" fill="#111827" stroke="#fef08a" stroke-width="3"/>
       <circle cx="92" cy="46" r="14" fill="none" stroke="#38bdf8" stroke-width="3.5"/>
       <text x="92" y="80" text-anchor="middle" font-size="14" font-weight="900" fill="#fef08a" transform="rotate(12 92 53)">+4</text>
-    </g>`,
-    chess_blitz: `<g transform="translate(102,12)">
+    </g>`,chess_blitz:`<g transform="translate(102,12)">
       <rect x="10" y="10" width="96" height="92" rx="16" fill="#1e1b4b" stroke="#fbbf24" stroke-width="3"/>
       <rect x="20" y="20" width="25" height="24" fill="#eeeed2"/><rect x="45" y="20" width="25" height="24" fill="#769656"/><rect x="70" y="20" width="25" height="24" fill="#eeeed2"/>
       <rect x="20" y="44" width="25" height="24" fill="#769656"/><rect x="45" y="44" width="25" height="24" fill="#eeeed2"/><rect x="70" y="44" width="25" height="24" fill="#769656"/>
       <rect x="20" y="68" width="25" height="24" fill="#eeeed2"/><rect x="45" y="68" width="25" height="24" fill="#769656"/><rect x="70" y="68" width="25" height="24" fill="#eeeed2"/>
-      <text x="58" y="66" text-anchor="middle" font-size="44" fill="#fef08a" stroke="#78350f" stroke-width="1.5">♞</text>
-    </g>`,
-    tile_race: `<g transform="translate(94,14)">
+      <text x="58" y="66" text-anchor="middle" font-size="44" fill="#fef08a" stroke="#78350f" stroke-width="1.5">\u265E</text>
+    </g>`,tile_race:`<g transform="translate(94,14)">
       <rect x="6" y="4" width="120" height="96" rx="18" fill="#0f172a" stroke="#38bdf8" stroke-width="3"/>
       <rect x="16" y="14" width="30" height="34" rx="8" fill="#06b6d4" stroke="#cffafe" stroke-width="1.6"/>
       <text x="31" y="37" text-anchor="middle" font-size="18" font-weight="900" fill="#fff">1</text>
@@ -263,9 +40,8 @@ function renderArenaBannerArt(g) {
       <rect x="16" y="54" width="30" height="34" rx="8" fill="#10b981" stroke="#d1fae5" stroke-width="1.6"/>
       <text x="31" y="77" text-anchor="middle" font-size="18" font-weight="900" fill="#fff">4</text>
       <rect x="52" y="54" width="66" height="34" rx="8" fill="#1e293b" stroke="#fde047" stroke-width="1.8"/>
-      <text x="85" y="76" text-anchor="middle" font-size="14" font-weight="900" fill="#fde047">⚡ 60s</text>
-    </g>`,
-    trap_door: `<g transform="translate(94,14)">
+      <text x="85" y="76" text-anchor="middle" font-size="14" font-weight="900" fill="#fde047">\u26A1 60s</text>
+    </g>`,trap_door:`<g transform="translate(94,14)">
       <rect x="6" y="6" width="120" height="94" rx="18" fill="#1e1b4b" stroke="#f43f5e" stroke-width="3"/>
       <rect x="18" y="18" width="42" height="70" rx="8" fill="#312e81" stroke="#a78bfa" stroke-width="2"/>
       <polygon points="39,34 50,48 39,66 28,48" fill="#38bdf8" stroke="#e0f2fe" stroke-width="1.6" stroke-linejoin="round"/>
@@ -275,14 +51,12 @@ function renderArenaBannerArt(g) {
       <ellipse cx="93" cy="54" rx="14" ry="20" fill="#450a0a" stroke="#f43f5e" stroke-width="2"/>
       <ellipse cx="93" cy="56" rx="8" ry="12" fill="#020617"/>
       <path d="M87 48l12 12M99 48l-12 12" stroke="#fb7185" stroke-width="2.4" stroke-linecap="round"/>
-    </g>`,
-    mind_clash: `<g transform="translate(96,14)">
+    </g>`,mind_clash:`<g transform="translate(96,14)">
       <circle cx="64" cy="52" r="44" fill="#1e1b4b" stroke="#a855f7" stroke-width="3.2"/>
       <path d="M56 24L38 56h18l-4 24 28-36H62l6-20z" fill="#fde047" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/>
       <circle cx="96" cy="28" r="10" fill="#38bdf8" stroke="#fff" stroke-width="1.6"/>
       <circle cx="30" cy="76" r="9" fill="#f43f5e" stroke="#fff" stroke-width="1.6"/>
-    </g>`,
-    pocket_territory: `<g transform="translate(98,14)">
+    </g>`,pocket_territory:`<g transform="translate(98,14)">
       <rect x="8" y="4" width="104" height="96" rx="18" fill="#0f172a" stroke="#34d399" stroke-width="3"/>
       <rect x="18" y="14" width="26" height="24" rx="6" fill="#38bdf8"/>
       <rect x="48" y="14" width="26" height="24" rx="6" fill="#38bdf8"/>
@@ -293,16 +67,14 @@ function renderArenaBannerArt(g) {
       <rect x="18" y="70" width="26" height="22" rx="6" fill="#334155"/>
       <rect x="48" y="70" width="26" height="22" rx="6" fill="#f43f5e"/>
       <rect x="78" y="70" width="24" height="22" rx="6" fill="#f43f5e"/>
-    </g>`,
-    ludo: `<g transform="translate(104,12)">
+    </g>`,ludo:`<g transform="translate(104,12)">
       <rect x="4" y="4" width="100" height="100" rx="18" fill="#451a03" stroke="#fbbf24" stroke-width="3.5"/>
       <rect x="12" y="12" width="38" height="38" rx="8" fill="#10b981"/>
       <rect x="58" y="12" width="38" height="38" rx="8" fill="#f59e0b"/>
       <rect x="12" y="58" width="38" height="38" rx="8" fill="#ef4444"/>
       <rect x="58" y="58" width="38" height="38" rx="8" fill="#3b82f6"/>
       <circle cx="54" cy="54" r="14" fill="#fef08a" stroke="#b45309" stroke-width="2.2"/>
-    </g>`,
-    number_match: `<g transform="translate(96,14)">
+    </g>`,number_match:`<g transform="translate(96,14)">
       <rect x="4" y="4" width="118" height="96" rx="18" fill="#1e1b4b" stroke="#fbbf24" stroke-width="3"/>
       <rect x="14" y="14" width="30" height="34" rx="8" fill="#38bdf8"/><text x="29" y="38" text-anchor="middle" font-size="18" font-weight="900" fill="#fff">3</text>
       <rect x="50" y="14" width="30" height="34" rx="8" fill="#f97316"/><text x="65" y="38" text-anchor="middle" font-size="18" font-weight="900" fill="#fff">7</text>
@@ -310,228 +82,69 @@ function renderArenaBannerArt(g) {
       <rect x="14" y="54" width="30" height="34" rx="8" fill="#10b981"/><text x="29" y="78" text-anchor="middle" font-size="18" font-weight="900" fill="#fff">5</text>
       <rect x="50" y="54" width="30" height="34" rx="8" fill="#a855f7"/><text x="65" y="78" text-anchor="middle" font-size="18" font-weight="900" fill="#fff">5</text>
       <rect x="86" y="54" width="26" height="34" rx="8" fill="#ec4899"/><text x="99" y="77" text-anchor="middle" font-size="15" font-weight="900" fill="#fff">10</text>
-    </g>`
-  };
-  const gradId = `gpBg_${id}_${Math.random().toString(36).slice(2, 7)}`;
-  return `<svg class="gp-svg" viewBox="0 0 320 142" preserveAspectRatio="xMidYMid slice" fill="none" aria-hidden="true">
+    </g>`},h=`gpBg_${c}_${Math.random().toString(36).slice(2,7)}`;return`<svg class="gp-svg" viewBox="0 0 320 142" preserveAspectRatio="xMidYMid slice" fill="none" aria-hidden="true">
     <defs>
-      <linearGradient id="${gradId}" x1="0" y1="0" x2="320" y2="142" gradientUnits="userSpaceOnUse">
-        <stop offset="0%" stop-color="${g.accent}"/>
-        <stop offset="58%" stop-color="${g.accent2}"/>
+      <linearGradient id="${h}" x1="0" y1="0" x2="320" y2="142" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stop-color="${i.accent}"/>
+        <stop offset="58%" stop-color="${i.accent2}"/>
         <stop offset="100%" stop-color="#0b1024"/>
       </linearGradient>
     </defs>
-    <rect width="320" height="142" fill="url(#${gradId})"/>
-    ${icons[g.id] || ''}
-  </svg>`;
-}
-
-function renderArenaPostersGrid(container) {
-  if (!container) return;
-  if (container.dataset.arenaMounted === '2' && container.children.length === ARENA_GAMES.length) return;
-  container.dataset.arenaMounted = '2';
-  container.innerHTML = ARENA_GAMES.map(g => `
-    <button type="button" class="arena-poster-card arena-visual-card" data-arenagame="${esc(g.id)}" data-testid="game-card-${esc(g.id)}" aria-label="${esc(g.name)}">
+    <rect width="320" height="142" fill="url(#${h})"/>
+    ${v[i.id]||""}
+  </svg>`}function renderArenaPostersGrid(i){i&&(i.dataset.arenaMounted==="2"&&i.children.length===ARENA_GAMES.length||(i.dataset.arenaMounted="2",i.innerHTML=ARENA_GAMES.map(c=>`
+    <button type="button" class="arena-poster-card arena-visual-card" data-arenagame="${esc(c.id)}" data-testid="game-card-${esc(c.id)}" aria-label="${esc(c.name)}">
       <div class="arena-poster-art">
-        ${renderArenaBannerArt(g)}
+        ${renderArenaBannerArt(c)}
         <div class="ap-clean-scrim">
-          <b class="ap-clean-title">${esc(g.name)}</b>
+          <b class="ap-clean-title">${esc(c.name)}</b>
         </div>
       </div>
     </button>
-  `).join('');
-
-  container.onclick = e => {
-    const card = e.target.closest('[data-arenagame]');
-    if (card && card.dataset.arenagame) {
-      if (typeof playSfx === 'function') playSfx('tap');
-      openArenaGame(card.dataset.arenagame);
-    }
-  };
-}
-
-function openRivalChallenge(targetUid) {
-  const rival = allUsers().find(u => u.uid === targetUid);
-  const m = modal(`⚔️ Challenge ${esc(rival?.name || 'Rival')}`, `
+  `).join(""),i.onclick=c=>{const v=c.target.closest("[data-arenagame]");v&&v.dataset.arenagame&&(typeof playSfx=="function"&&playSfx("tap"),openArenaGame(v.dataset.arenagame))}))}function openRivalChallenge(i){const c=allUsers().find(h=>h.uid===i),v=modal(`\u2694\uFE0F Challenge ${esc(c?.name||"Rival")}`,`
     <div class="list" style="gap:8px">
-      ${ARENA_GAMES.map(g => `<button type="button" class="btn ghost full" data-rvg="${esc(g.id)}" style="justify-content:space-between"><span>${esc(g.name)}</span><span>›</span></button>`).join('')}
+      ${ARENA_GAMES.map(h=>`<button type="button" class="btn ghost full" data-rvg="${esc(h.id)}" style="justify-content:space-between"><span>${esc(h.name)}</span><span>\u203A</span></button>`).join("")}
     </div>
-  `);
-  $$('[data-rvg]', m).forEach(b => {
-    b.onclick = () => {
-      const gid = b.dataset.rvg;
-      m.close();
-      openArenaGame(gid, targetUid);
-    };
-  });
-}
-
-/* =====================================================================
-   DEDICATED FULL-SCREEN GAME VIEW ENGINE
-   ===================================================================== */
-let activeFullScreenGame = null;
-
-function closeFullScreenGameView(opts) {
-  const o = opts || {};
-  const prev = activeFullScreenGame;
-  activeFullScreenGame = null;
-  if (prev && typeof prev.onclose === 'function' && !o.skipCallback) {
-    try { prev.onclose(); } catch {}
-  }
-  const root = document.getElementById('gameFsRoot');
-  if (root) {
-    root.classList.remove('open');
-    root.hidden = true;
-    root.innerHTML = '';
-    root.removeAttribute('data-game-id');
-  }
-  document.body.classList.remove('game-fs-lock');
-  if (typeof QuickVoice !== 'undefined' && typeof QuickVoice.closePanel === 'function') {
-    QuickVoice.closePanel();
-  }
-}
-window.closeFullScreenGameView = closeFullScreenGameView;
-
-function openFullScreenGameView(opts) {
-  const o = opts || {};
-  if (activeFullScreenGame) {
-    closeFullScreenGameView();
-  }
-  const root = document.getElementById('gameFsRoot');
-  if (!root) {
-    return modal(o.title || 'Game', o.html || '', o.className || '');
-  }
-
-  const sfxMuted = typeof SFX !== 'undefined' && typeof SFX.isMuted === 'function' ? SFX.isMuted() : false;
-  const sfxIcon = typeof SFX !== 'undefined' && typeof SFX.iconSvg === 'function'
-    ? SFX.iconSvg(sfxMuted)
-    : (sfxMuted ? '🔇' : '🔊');
-
-  root.dataset.gameId = o.gameId || 'game';
-  root.innerHTML = `
-    <div class="gfs-shell ${esc(o.themeClass || '')} ${esc(o.className || '')}" data-testid="game-fullscreen" data-game-id="${esc(o.gameId || 'game')}">
+  `);$$("[data-rvg]",v).forEach(h=>{h.onclick=()=>{const b=h.dataset.rvg;v.close(),openArenaGame(b,i)}})}let activeFullScreenGame=null;function closeFullScreenGameView(i){const c=i||{},v=activeFullScreenGame;if(activeFullScreenGame=null,v&&typeof v.onclose=="function"&&!c.skipCallback)try{v.onclose()}catch{}const h=document.getElementById("gameFsRoot");h&&(h.classList.remove("open"),h.hidden=!0,h.innerHTML="",h.removeAttribute("data-game-id")),document.body.classList.remove("game-fs-lock"),typeof QuickVoice<"u"&&typeof QuickVoice.closePanel=="function"&&QuickVoice.closePanel()}window.closeFullScreenGameView=closeFullScreenGameView;function openFullScreenGameView(i){const c=i||{};activeFullScreenGame&&closeFullScreenGameView();const v=document.getElementById("gameFsRoot");if(!v)return modal(c.title||"Game",c.html||"",c.className||"");const h=typeof SFX<"u"&&typeof SFX.isMuted=="function"?SFX.isMuted():!1,b=typeof SFX<"u"&&typeof SFX.iconSvg=="function"?SFX.iconSvg(h):h?"\u{1F507}":"\u{1F50A}";v.dataset.gameId=c.gameId||"game",v.innerHTML=`
+    <div class="gfs-shell ${esc(c.themeClass||"")} ${esc(c.className||"")}" data-testid="game-fullscreen" data-game-id="${esc(c.gameId||"game")}">
       <header class="gfs-header">
         <div class="gfs-h-left">
           <button type="button" class="gfs-icon-btn" id="gfsBackBtn" aria-label="Exit game">
             <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
           </button>
           <div class="gfs-h-titles">
-            <b class="gfs-title">${esc(o.title || 'Game')}</b>
-            <small class="gfs-sub" id="gfsSubMeta">${esc(o.subMeta || '')}</small>
+            <b class="gfs-title">${esc(c.title||"Game")}</b>
+            <small class="gfs-sub" id="gfsSubMeta">${esc(c.subMeta||"")}</small>
           </div>
         </div>
         <div class="gfs-h-right">
-          <span class="gfs-status-pill ${esc(o.statusTone || 'turn')}" id="gfsStatusPill">${esc(o.statusText || 'Ready')}</span>
-          <button type="button" class="gfs-icon-btn ${sfxMuted ? 'is-muted' : ''}" id="gfsSfxBtn" data-sfx-toggle="1" aria-pressed="${sfxMuted ? 'true' : 'false'}" aria-label="${sfxMuted ? 'Unmute Sound FX' : 'Mute Sound FX'}" title="Toggle Sound FX">
-            <span class="sfx-ico" data-sfx-ico="1">${sfxIcon}</span>
+          <span class="gfs-status-pill ${esc(c.statusTone||"turn")}" id="gfsStatusPill">${esc(c.statusText||"Ready")}</span>
+          <button type="button" class="gfs-icon-btn ${h?"is-muted":""}" id="gfsSfxBtn" data-sfx-toggle="1" aria-pressed="${h?"true":"false"}" aria-label="${h?"Unmute Sound FX":"Mute Sound FX"}" title="Toggle Sound FX">
+            <span class="sfx-ico" data-sfx-ico="1">${b}</span>
           </button>
-          <button type="button" class="gfs-icon-btn gfs-exit-x" id="gfsExitBtn" aria-label="Close game">✕</button>
+          <button type="button" class="gfs-icon-btn gfs-exit-x" id="gfsExitBtn" aria-label="Close game">\u2715</button>
         </div>
       </header>
       <div class="gfs-stage-scroll">
-        <div class="gfs-stage-inner" id="gfsStageInner">${o.html || ''}</div>
+        <div class="gfs-stage-inner" id="gfsStageInner">${c.html||""}</div>
       </div>
     </div>
-  `;
-
-  root.hidden = false;
-  document.body.classList.add('game-fs-lock');
-  requestAnimationFrame(() => root.classList.add('open'));
-  if (typeof pushBackGuardState === 'function') pushBackGuardState('game:' + (o.gameId || 'play'));
-
-  const shell = root.firstElementChild;
-  const ctrl = shell;
-  ctrl.root = root;
-  ctrl.body = root.querySelector('#gfsStageInner');
-  ctrl.onclose = null;
-  ctrl.close = () => {
-    if (activeFullScreenGame === ctrl) closeFullScreenGameView();
-  };
-  ctrl.setStatus = (text, tone) => {
-    const pill = root.querySelector('#gfsStatusPill');
-    if (!pill) return;
-    pill.textContent = text;
-    pill.className = `gfs-status-pill ${tone || 'turn'}`;
-  };
-  ctrl.setSubMeta = (text) => {
-    const sub = root.querySelector('#gfsSubMeta');
-    if (sub) sub.textContent = text || '';
-  };
-
-  const exitAction = () => {
-    if (typeof playSfx === 'function') playSfx('tap');
-    ctrl.close();
-  };
-  root.querySelector('#gfsBackBtn').onclick = exitAction;
-  root.querySelector('#gfsExitBtn').onclick = exitAction;
-  root.querySelector('#gfsSfxBtn').onclick = () => {
-    if (typeof SFX !== 'undefined' && typeof SFX.toggle === 'function') {
-      const off = SFX.toggle();
-      const btn = root.querySelector('#gfsSfxBtn');
-      if (btn) {
-        btn.classList.toggle('is-muted', off);
-        btn.setAttribute('aria-pressed', off ? 'true' : 'false');
-        const ico = btn.querySelector('.sfx-ico');
-        if (ico && typeof SFX.iconSvg === 'function') ico.innerHTML = SFX.iconSvg(off);
-      }
-      toast(off ? 'Sound muted' : 'Sound on');
-    }
-  };
-
-  activeFullScreenGame = ctrl;
-  return ctrl;
-}
-window.openFullScreenGameView = openFullScreenGameView;
-
-/* Pre-Match Full-Screen Launch View: Always open Dedicated Visual Mode Selection */
-function openArenaGame(gameId, rivalUid, extraOpts) {
-  const gMeta = (typeof ARENA_GAMES !== 'undefined' ? ARENA_GAMES.find(x => x.id === gameId) : null);
-  const gameLabel = (gMeta && gMeta.name) || String(gameId || 'Game');
-  if (typeof window.guardVrBeforeGameLaunch === 'function') {
-    const blocked = window.guardVrBeforeGameLaunch(gameLabel, () => {
-      openArenaGame(gameId, rivalUid, { ...(extraOpts || {}), bypassVrGuard: true });
-    }, extraOpts);
-    if (blocked) return;
-  }
-  if (typeof openVisualModeSelect === 'function') {
-    openVisualModeSelect(gameId, rivalUid, extraOpts);
-    return;
-  }
-  const g = ARENA_GAMES.find(x => x.id === gameId) || ARENA_GAMES[0];
-  const rival = rivalUid ? allUsers().find(u => u.uid === rivalUid) : null;
-  const cap = previewBotCapStatus();
-  let playType = 'free';
-  let selectedStake = 0;
-  let lastPaidStake = 50;
-  let selectedMode = g.modes ? g.modes[0].id : '1v1';
-
-  const modeHtml = g.modes
-    ? `<div class="gfs-setup-block">
+  `,v.hidden=!1,document.body.classList.add("game-fs-lock"),requestAnimationFrame(()=>v.classList.add("open")),typeof pushBackGuardState=="function"&&pushBackGuardState("game:"+(c.gameId||"play"));const m=v.firstElementChild;m.root=v,m.body=v.querySelector("#gfsStageInner"),m.onclose=null,m.close=()=>{activeFullScreenGame===m&&closeFullScreenGameView()},m.setStatus=(e,d)=>{const n=v.querySelector("#gfsStatusPill");n&&(n.textContent=e,n.className=`gfs-status-pill ${d||"turn"}`)},m.setSubMeta=e=>{const d=v.querySelector("#gfsSubMeta");d&&(d.textContent=e||"")};const L=()=>{typeof playSfx=="function"&&playSfx("tap"),m.close()};return v.querySelector("#gfsBackBtn").onclick=L,v.querySelector("#gfsExitBtn").onclick=L,v.querySelector("#gfsSfxBtn").onclick=()=>{if(typeof SFX<"u"&&typeof SFX.toggle=="function"){const e=SFX.toggle(),d=v.querySelector("#gfsSfxBtn");if(d){d.classList.toggle("is-muted",e),d.setAttribute("aria-pressed",e?"true":"false");const n=d.querySelector(".sfx-ico");n&&typeof SFX.iconSvg=="function"&&(n.innerHTML=SFX.iconSvg(e))}toast(e?"Sound muted":"Sound on")}},activeFullScreenGame=m,m}window.openFullScreenGameView=openFullScreenGameView;function openArenaGame(i,c,v){const h=typeof ARENA_GAMES<"u"?ARENA_GAMES.find(r=>r.id===i):null,b=h&&h.name||String(i||"Game");if(typeof window.guardVrBeforeGameLaunch=="function"&&window.guardVrBeforeGameLaunch(b,()=>{openArenaGame(i,c,{...v||{},bypassVrGuard:!0})},v))return;if(typeof openVisualModeSelect=="function"){openVisualModeSelect(i,c,v);return}const p=ARENA_GAMES.find(r=>r.id===i)||ARENA_GAMES[0],m=c?allUsers().find(r=>r.uid===c):null,L=previewBotCapStatus();let e="free",d=0,n=50,u=p.modes?p.modes[0].id:"1v1";const B=p.modes?`<div class="gfs-setup-block">
         <div class="gfs-setup-lbl">Format</div>
         <div class="arena-mode-pills">
-          ${g.modes.map((md, i) => `<button type="button" class="mode-pill ${i === 0 ? 'on' : ''}" data-armode="${esc(md.id)}">${esc(md.label)}</button>`).join('')}
+          ${p.modes.map((r,y)=>`<button type="button" class="mode-pill ${y===0?"on":""}" data-armode="${esc(r.id)}">${esc(r.label)}</button>`).join("")}
         </div>
-      </div>`
-    : '';
-
-  const view = openFullScreenGameView({
-    gameId: g.id + '_lobby',
-    title: g.name,
-    subMeta: rival ? `vs ${rival.name}` : g.badge,
-    statusText: 'Setup',
-    statusTone: 'neutral',
-    themeClass: 'gfs-theme-lobby',
-    html: `
+      </div>`:"",l=openFullScreenGameView({gameId:p.id+"_lobby",title:p.name,subMeta:m?`vs ${m.name}`:p.badge,statusText:"Setup",statusTone:"neutral",themeClass:"gfs-theme-lobby",html:`
       <div class="gfs-lobby-card">
         <div class="gfs-lobby-banner">
-          ${renderArenaBannerArt(g)}
+          ${renderArenaBannerArt(p)}
           <div class="gfs-lobby-title">
-            <h2>${esc(g.name)}</h2>
-            <span>${esc(g.desc)}</span>
+            <h2>${esc(p.name)}</h2>
+            <span>${esc(p.desc)}</span>
           </div>
         </div>
 
-        ${modeHtml}
+        ${B}
 
         <div class="gfs-setup-block">
           <div class="gfs-setup-head">
@@ -541,11 +154,11 @@ function openArenaGame(gameId, rivalUid, extraOpts) {
           <div class="gfs-tier-switch" role="tablist" aria-label="Match Type">
             <button type="button" class="gfs-tier-btn on" data-tier="free">
               <b>Free Bot</b>
-              <small>Standard AI · Cap ${cap.winsToday}/${BOT_DAILY_WIN_CAP}</small>
+              <small>Standard AI \xB7 Cap ${L.winsToday}/${BOT_DAILY_WIN_CAP}</small>
             </button>
             <button type="button" class="gfs-tier-btn" data-tier="paid">
               <b>Smart Bot Stake</b>
-              <small>Pro AI · Win 90% Pot</small>
+              <small>Pro AI \xB7 Win 90% Pot</small>
             </button>
           </div>
         </div>
@@ -556,1478 +169,128 @@ function openArenaGame(gameId, rivalUid, extraOpts) {
             <span class="gfs-fee-tag">10% Cut</span>
           </div>
           <div class="arena-stake-pills gfs-paid-pills" id="arStakePills">
-            ${ARENA_STAKES.filter(s => s > 0).map(s => `<button type="button" class="stake-pill ${s === lastPaidStake ? 'on' : ''}" data-stake="${s}">${s} 🪙</button>`).join('')}
+            ${ARENA_STAKES.filter(r=>r>0).map(r=>`<button type="button" class="stake-pill ${r===n?"on":""}" data-stake="${r}">${r} \u{1FA99}</button>`).join("")}
           </div>
         </div>
 
         <div class="gfs-payout-strip" id="arFeeMeta"></div>
 
         <button type="button" class="btn gold full gfs-start-cta" id="arStartMatchBtn">Play Free Match</button>
-        ${(g.id === 'jackaroo' || g.id === 'uno') ? `
+        ${p.id==="jackaroo"||p.id==="uno"?`
           <div class="gfs-jk-lobby-extras">
-            <button type="button" class="btn ghost sm" id="arExtraInviteBtn">👥 Invite Friend</button>
-            <button type="button" class="btn ghost sm" id="arExtraRulesBtn">📖 Rules &amp; Cards</button>
+            <button type="button" class="btn ghost sm" id="arExtraInviteBtn">\u{1F465} Invite Friend</button>
+            <button type="button" class="btn ghost sm" id="arExtraRulesBtn">\u{1F4D6} Rules &amp; Cards</button>
           </div>
-        ` : ''}
+        `:""}
       </div>
-    `
-  });
-
-  const syncStakeUi = () => {
-    const activeStake = playType === 'paid' ? lastPaidStake : 0;
-    selectedStake = activeStake;
-    const pay = calcArenaStakePayout(activeStake);
-    $$('[data-tier]', view).forEach(b => b.classList.toggle('on', b.dataset.tier === playType));
-    $$('[data-stake]', view).forEach(b => b.classList.toggle('on', Number(b.dataset.stake) === lastPaidStake));
-    $$('[data-armode]', view).forEach(b => b.classList.toggle('on', b.dataset.armode === selectedMode));
-    const stakeWrap = $('#arStakeWrap', view);
-    if (stakeWrap) stakeWrap.hidden = playType !== 'paid';
-
-    const meta = $('#arFeeMeta', view);
-    const btn = $('#arStartMatchBtn', view);
-    if (playType === 'free') {
-      const cdTxt = cap.cdMs > 0 ? ` · Cooldown ${Math.ceil(cap.cdMs / 1000)}s` : '';
-      meta.innerHTML = `<span>Free Bot Play</span> · <b>${cap.remWins}</b> daily wins left (${cap.coinsToday}/${BOT_DAILY_COIN_CAP} 🪙)${cdTxt}`;
-      btn.textContent = `Play Free · ${g.name}`;
-      view.setStatus('Free Bot', 'ok');
-    } else {
-      const enough = me.coins >= activeStake;
-      meta.innerHTML = `Pot <b>${fmtNum(pay.grossPot)} 🪙</b> · Fee <b>−${fmtNum(pay.platformFee)}</b> · Win <b style="color:var(--ok)">+${fmtNum(pay.winnerPayout)} 🪙</b>${enough ? '' : ' · <b style="color:var(--red)">Low coins</b>'}`;
-      btn.textContent = `Stake ${activeStake} 🪙 vs Smart Bot`;
-      view.setStatus(`${activeStake} 🪙 Stake`, 'gold');
-    }
-  };
-  syncStakeUi();
-
-  $$('[data-tier]', view).forEach(b => {
-    b.onclick = () => {
-      playType = b.dataset.tier === 'paid' ? 'paid' : 'free';
-      if (typeof playSfx === 'function') playSfx('tap');
-      syncStakeUi();
-    };
-  });
-
-  $$('[data-stake]', view).forEach(b => {
-    b.onclick = () => {
-      lastPaidStake = Number(b.dataset.stake) || 50;
-      playType = 'paid';
-      if (typeof playSfx === 'function') playSfx('tap');
-      syncStakeUi();
-    };
-  });
-
-  $$('[data-armode]', view).forEach(b => {
-    b.onclick = () => {
-      selectedMode = b.dataset.armode;
-      if (typeof playSfx === 'function') playSfx('tap');
-      syncStakeUi();
-    };
-  });
-
-  $('#arStartMatchBtn', view).onclick = async () => {
-    const botTier = selectedStake > 0 ? 'pro' : 'standard';
-    if (selectedStake > 0) {
-      if (me.coins < selectedStake) return toast(`Need ${selectedStake} coins for this stake`);
-      addReward(-selectedStake, 0, null, true, { silentSfx: true, skipLevelUp: true });
-      if (typeof playSfx === 'function') playSfx('stakeLock');
-    } else if (typeof playSfx === 'function') {
-      playSfx('turnStart');
-    }
-    if (typeof ensureGameModule === 'function') {
-      try { await ensureGameModule(gameId); } catch {}
-    }
-    const activeCode = (typeof activeRoomId !== 'undefined' && activeRoomId && typeof mpRooms !== 'undefined')
-      ? (mpRooms.find(r => r.id === activeRoomId)?.code || '')
-      : '';
-    if (typeof launchStandardizedGame === 'function') {
-      return launchStandardizedGame(gameId, { modeType: selectedStake > 0 ? 'pvp' : 'bot', botTier, stake: selectedStake, stakeDeducted: selectedStake > 0, subMode: selectedMode, roomCode: activeCode || undefined, rival });
-    }
-    if (gameId === 'jackaroo' && typeof launchJackaroo === 'function') launchJackaroo(selectedStake, rival, selectedMode, botTier, activeCode);
-    else if (gameId === 'uno' && typeof launchUnoGame === 'function') launchUnoGame(selectedStake, rival, selectedMode, botTier, activeCode);
-    else if (gameId === 'blitz_dots') launchBlitzDots(selectedStake, rival, botTier);
-    else if (gameId === 'pool_8ball' && typeof launchPool8BallPro === 'function') launchPool8BallPro({ modeType: 'bot', botTier, stake: selectedStake, roomCode: activeCode, rival });
-    else if (gameId === 'undercover') launchUndercoverSpy(selectedStake, botTier);
-    else if (gameId === 'squad_arena') launchSquadTrivia(selectedStake, rival, botTier);
-    else if (gameId === 'ludo_snakes' || gameId === 'ludo_express') launchLudoExpress(selectedStake, rival, botTier);
-    else if (typeof toast === 'function') toast('Could not load game module. Please refresh once.');
-  };
-
-  const extraRulesBtn = $('#arExtraRulesBtn', view);
-  if (extraRulesBtn) {
-    extraRulesBtn.onclick = () => {
-      if (typeof playSfx === 'function') playSfx('tap');
-      if (gameId === 'jackaroo' && typeof openJackarooRulesModal === 'function') openJackarooRulesModal(0);
-      else if (gameId === 'uno' && typeof openUnoRulesModal === 'function') openUnoRulesModal(0);
-    };
-  }
-  const extraInvBtn = $('#arExtraInviteBtn', view);
-  if (extraInvBtn) {
-    extraInvBtn.onclick = () => {
-      if (typeof playSfx === 'function') playSfx('tap');
-      if (gameId === 'jackaroo' && typeof openJackarooInviteModal === 'function') {
-        openJackarooInviteModal({
-          mode: selectedMode,
-          stake: selectedStake,
-          onSwitchMode: (nm) => { selectedMode = nm; syncStakeUi(); },
-          onInviteFriend: (friend) => {
-            if (typeof launchJackaroo === 'function') {
-              launchJackaroo(selectedStake, friend, selectedMode, selectedStake > 0 ? 'pro' : 'standard');
-            }
-          }
-        });
-      } else if (gameId === 'uno' && typeof openUnoInviteModal === 'function') {
-        openUnoInviteModal({
-          mode: selectedMode,
-          stake: selectedStake,
-          onSwitchMode: (nm) => { selectedMode = nm; syncStakeUi(); },
-          onInviteFriend: (friend) => {
-            if (typeof launchUnoGame === 'function') {
-              launchUnoGame(selectedStake, friend, selectedMode, selectedStake > 0 ? 'pro' : 'standard');
-            }
-          }
-        });
-      }
-    };
-  }
-}
-
-/* 1. BLITZ DOTS & BOXES */
-function chooseSmartDotsAiMove(n, h, v) {
-  const countSides = (r, c) =>
-    (r >= 0 && c >= 0 && r < n && c < n)
-      ? (h[r][c] ? 1 : 0) + (h[r + 1][c] ? 1 : 0) + (v[r][c] ? 1 : 0) + (v[r][c + 1] ? 1 : 0)
-      : 0;
-
-  const moves = [];
-  for (let r = 0; r <= n; r++) for (let c = 0; c < n; c++) if (!h[r][c]) moves.push({ type: 'h', r, c });
-  for (let r = 0; r < n; r++) for (let c = 0; c <= n; c++) if (!v[r][c]) moves.push({ type: 'v', r, c });
-  if (!moves.length) return null;
-
-  let bestScore = null;
-  const safe = [];
-  let minRisk = null;
-
-  for (const mv of moves) {
-    const adj = mv.type === 'h'
-      ? [...(mv.r > 0 ? [[mv.r - 1, mv.c]] : []), ...(mv.r < n ? [[mv.r, mv.c]] : [])]
-      : [...(mv.c > 0 ? [[mv.r, mv.c - 1]] : []), ...(mv.c < n ? [[mv.r, mv.c]] : [])];
-    let completes = 0, risks = 0;
-    for (const [br, bc] of adj) {
-      const s = countSides(br, bc);
-      if (s === 3) completes++;
-      else if (s === 2) risks++;
-    }
-    if (completes > 0) {
-      if (!bestScore || completes > bestScore.completes) bestScore = { mv, completes };
-    } else if (risks === 0) {
-      safe.push(mv);
-    } else if (!minRisk || risks < minRisk.risks) {
-      minRisk = { mv, risks };
-    }
-  }
-  if (bestScore) return bestScore.mv;
-  if (safe.length) return safe[Math.floor(Math.random() * safe.length)];
-  return minRisk ? minRisk.mv : moves[0];
-}
-
-function launchBlitzDots(stake, rival, botTierRaw, opts) {
-  const o = opts || {};
-  const Pvp = window.PvpSyncRules;
-  const myUid = (typeof auth !== 'undefined' && auth && auth.currentUser && auth.currentUser.uid) || (typeof me !== 'undefined' && me && me.uid) || 'local_me';
-  const myProfile = { uid: myUid, name: (typeof me !== 'undefined' && me && me.name) || 'You', avatar: (typeof me !== 'undefined' && me && me.avatar) || 'av_b1' };
-  const ctrl = Pvp && typeof Pvp.resolve2PControl === 'function'
-    ? Pvp.resolve2PControl({ ...o, rival: rival || o.rival, botTier: botTierRaw || o.botTier }, myUid, myProfile)
-    : {
-        isLiveOnline: false,
-        isLocalPassAndPlay: false,
-        botAllowed: true,
-        mySide: 'p1',
-        oppSide: 'p2',
-        oppUid: '',
-        oppName: rival?.name || 'Bot'
-      };
-
-  const botTier = botTierRaw || (stake > 0 ? 'pro' : 'standard');
-  const n = 3;
-  let h = Array.from({ length: n + 1 }, () => Array(n).fill(false));
-  let v = Array.from({ length: n }, () => Array(n + 1).fill(false));
-  let hOwner = Array.from({ length: n + 1 }, () => Array(n).fill(''));
-  let vOwner = Array.from({ length: n }, () => Array(n + 1).fill(''));
-  let boxes = Array.from({ length: n }, () => Array(n).fill(''));
-  let p1Score = 0, p2Score = 0, turn = 'p1', over = false, settled = false;
-  let botTimer = 0;
-
-  const mySlot = ctrl.mySide || 'p1';
-  const oppSlot = ctrl.oppSide || 'p2';
-  const oppName = ctrl.oppName || rival?.name || (ctrl.isLiveOnline ? 'Friend' : (botTier === 'pro' ? 'Smart Pro Bot' : 'Bot'));
-  const pay = calcArenaStakePayout(stake);
-
-  const isMyTurnNow = () => {
-    if (over) return false;
-    return Pvp && typeof Pvp.canActOn2PTurn === 'function'
-      ? Pvp.canActOn2PTurn(turn, ctrl)
-      : (turn === mySlot);
-  };
-
-  const m = openFullScreenGameView({
-    gameId: 'blitz_dots',
-    title: 'Blitz Dots 1v1',
-    subMeta: ctrl.isLiveOnline
-      ? `Live PvP · ${o.roomCode || 'Room'}`
-      : (stake > 0 ? `${stake} 🪙 · Smart Bot` : 'Free Bot'),
-    statusText: isMyTurnNow() ? 'Your Turn' : `${oppName}'s Turn`,
-    statusTone: isMyTurnNow() ? 'turn' : 'bot',
-    themeClass: 'gfs-theme-wood',
-    html: `
+    `}),T=()=>{const r=e==="paid"?n:0;d=r;const y=calcArenaStakePayout(r);$$("[data-tier]",l).forEach(C=>C.classList.toggle("on",C.dataset.tier===e)),$$("[data-stake]",l).forEach(C=>C.classList.toggle("on",Number(C.dataset.stake)===n)),$$("[data-armode]",l).forEach(C=>C.classList.toggle("on",C.dataset.armode===u));const M=$("#arStakeWrap",l);M&&(M.hidden=e!=="paid");const R=$("#arFeeMeta",l),I=$("#arStartMatchBtn",l);if(e==="free"){const C=L.cdMs>0?` \xB7 Cooldown ${Math.ceil(L.cdMs/1e3)}s`:"";R.innerHTML=`<span>Free Bot Play</span> \xB7 <b>${L.remWins}</b> daily wins left (${L.coinsToday}/${BOT_DAILY_COIN_CAP} \u{1FA99})${C}`,I.textContent=`Play Free \xB7 ${p.name}`,l.setStatus("Free Bot","ok")}else{const C=me.coins>=r;R.innerHTML=`Pot <b>${fmtNum(y.grossPot)} \u{1FA99}</b> \xB7 Fee <b>\u2212${fmtNum(y.platformFee)}</b> \xB7 Win <b style="color:var(--ok)">+${fmtNum(y.winnerPayout)} \u{1FA99}</b>${C?"":' \xB7 <b style="color:var(--red)">Low coins</b>'}`,I.textContent=`Stake ${r} \u{1FA99} vs Smart Bot`,l.setStatus(`${r} \u{1FA99} Stake`,"gold")}};T(),$$("[data-tier]",l).forEach(r=>{r.onclick=()=>{e=r.dataset.tier==="paid"?"paid":"free",typeof playSfx=="function"&&playSfx("tap"),T()}}),$$("[data-stake]",l).forEach(r=>{r.onclick=()=>{n=Number(r.dataset.stake)||50,e="paid",typeof playSfx=="function"&&playSfx("tap"),T()}}),$$("[data-armode]",l).forEach(r=>{r.onclick=()=>{u=r.dataset.armode,typeof playSfx=="function"&&playSfx("tap"),T()}}),$("#arStartMatchBtn",l).onclick=async()=>{const r=d>0?"pro":"standard";if(d>0){if(me.coins<d)return toast(`Need ${d} coins for this stake`);addReward(-d,0,null,!0,{silentSfx:!0,skipLevelUp:!0}),typeof playSfx=="function"&&playSfx("stakeLock")}else typeof playSfx=="function"&&playSfx("turnStart");if(typeof ensureGameModule=="function")try{await ensureGameModule(i)}catch{}const y=typeof activeRoomId<"u"&&activeRoomId&&typeof mpRooms<"u"&&mpRooms.find(M=>M.id===activeRoomId)?.code||"";if(typeof launchStandardizedGame=="function")return launchStandardizedGame(i,{modeType:d>0?"pvp":"bot",botTier:r,stake:d,stakeDeducted:d>0,subMode:u,roomCode:y||void 0,rival:m});i==="jackaroo"&&typeof launchJackaroo=="function"?launchJackaroo(d,m,u,r,y):i==="uno"&&typeof launchUnoGame=="function"?launchUnoGame(d,m,u,r,y):i==="blitz_dots"?launchBlitzDots(d,m,r):i==="pool_8ball"&&typeof launchPool8BallPro=="function"?launchPool8BallPro({modeType:"bot",botTier:r,stake:d,roomCode:y,rival:m}):i==="undercover"?launchUndercoverSpy(d,r):i==="squad_arena"?launchSquadTrivia(d,m,r):i==="ludo_snakes"||i==="ludo_express"?launchLudoExpress(d,m,r):typeof toast=="function"&&toast("Could not load game module. Please refresh once.")};const P=$("#arExtraRulesBtn",l);P&&(P.onclick=()=>{typeof playSfx=="function"&&playSfx("tap"),i==="jackaroo"&&typeof openJackarooRulesModal=="function"?openJackarooRulesModal(0):i==="uno"&&typeof openUnoRulesModal=="function"&&openUnoRulesModal(0)});const k=$("#arExtraInviteBtn",l);k&&(k.onclick=()=>{typeof playSfx=="function"&&playSfx("tap"),i==="jackaroo"&&typeof openJackarooInviteModal=="function"?openJackarooInviteModal({mode:u,stake:d,onSwitchMode:r=>{u=r,T()},onInviteFriend:r=>{typeof launchJackaroo=="function"&&launchJackaroo(d,r,u,d>0?"pro":"standard")}}):i==="uno"&&typeof openUnoInviteModal=="function"&&openUnoInviteModal({mode:u,stake:d,onSwitchMode:r=>{u=r,T()},onInviteFriend:r=>{typeof launchUnoGame=="function"&&launchUnoGame(d,r,u,d>0?"pro":"standard")}})})}function chooseSmartDotsAiMove(i,c,v){const h=(e,d)=>e>=0&&d>=0&&e<i&&d<i?(c[e][d]?1:0)+(c[e+1][d]?1:0)+(v[e][d]?1:0)+(v[e][d+1]?1:0):0,b=[];for(let e=0;e<=i;e++)for(let d=0;d<i;d++)c[e][d]||b.push({type:"h",r:e,c:d});for(let e=0;e<i;e++)for(let d=0;d<=i;d++)v[e][d]||b.push({type:"v",r:e,c:d});if(!b.length)return null;let p=null;const m=[];let L=null;for(const e of b){const d=e.type==="h"?[...e.r>0?[[e.r-1,e.c]]:[],...e.r<i?[[e.r,e.c]]:[]]:[...e.c>0?[[e.r,e.c-1]]:[],...e.c<i?[[e.r,e.c]]:[]];let n=0,u=0;for(const[B,l]of d){const T=h(B,l);T===3?n++:T===2&&u++}n>0?(!p||n>p.completes)&&(p={mv:e,completes:n}):u===0?m.push(e):(!L||u<L.risks)&&(L={mv:e,risks:u})}return p?p.mv:m.length?m[Math.floor(Math.random()*m.length)]:L?L.mv:b[0]}function launchBlitzDots(i,c,v,h){const b=h||{},p=window.PvpSyncRules,m=typeof auth<"u"&&auth&&auth.currentUser&&auth.currentUser.uid||typeof me<"u"&&me&&me.uid||"local_me",L={uid:m,name:typeof me<"u"&&me&&me.name||"You",avatar:typeof me<"u"&&me&&me.avatar||"av_b1"},e=p&&typeof p.resolve2PControl=="function"?p.resolve2PControl({...b,rival:c||b.rival,botTier:v||b.botTier},m,L):{isLiveOnline:!1,isLocalPassAndPlay:!1,botAllowed:!0,mySide:"p1",oppSide:"p2",oppUid:"",oppName:c?.name||"Bot"},d=v||(i>0?"pro":"standard"),n=3;let u=Array.from({length:n+1},()=>Array(n).fill(!1)),B=Array.from({length:n},()=>Array(n+1).fill(!1)),l=Array.from({length:n+1},()=>Array(n).fill("")),T=Array.from({length:n},()=>Array(n+1).fill("")),P=Array.from({length:n},()=>Array(n).fill("")),k=0,r=0,y="p1",M=!1,R=!1,I=0;const C=e.mySide||"p1",N=e.oppSide||"p2",G=e.oppName||c?.name||(e.isLiveOnline?"Friend":d==="pro"?"Smart Pro Bot":"Bot"),F=calcArenaStakePayout(i),Q=()=>M?!1:p&&typeof p.canActOn2PTurn=="function"?p.canActOn2PTurn(y,e):y===C,q=openFullScreenGameView({gameId:"blitz_dots",title:"Blitz Dots 1v1",subMeta:e.isLiveOnline?`Live PvP \xB7 ${b.roomCode||"Room"}`:i>0?`${i} \u{1FA99} \xB7 Smart Bot`:"Free Bot",statusText:Q()?"Your Turn":`${G}'s Turn`,statusTone:Q()?"turn":"bot",themeClass:"gfs-theme-wood",html:`
       <div class="arena-hud-bar" id="bdHud">
         <span class="hud-pill me active-turn" id="bdMe">You: 0</span>
-        ${stake > 0 ? `<span class="hud-pill gold">Pot ${fmtNum(pay.grossPot)} 🪙</span>` : `<span class="hud-pill neutral">9 Boxes</span>`}
-        <span class="hud-pill bot" id="bdBot">${esc(oppName)}: 0</span>
+        ${i>0?`<span class="hud-pill gold">Pot ${fmtNum(F.grossPot)} \u{1FA99}</span>`:'<span class="hud-pill neutral">9 Boxes</span>'}
+        <span class="hud-pill bot" id="bdBot">${esc(G)}: 0</span>
       </div>
       <div class="dots-wood-frame" id="bdFrame">
         <div class="dots-board" id="bdBoard"></div>
       </div>
-      ${typeof QuickVoice !== 'undefined' ? QuickVoice.renderGameVoiceBar('bd') : ''}
+      ${typeof QuickVoice<"u"?QuickVoice.renderGameVoiceBar("bd"):""}
       <div id="bdFoot" style="margin-top:8px"></div>
-    `
-  });
-
-  if (typeof QuickVoice !== 'undefined') QuickVoice.bindGameVoiceBar(m, 'bd', 'blitz_dots', '#bdFrame');
-
-  let liveSync = null;
-  const pushDotsState = () => {
-    if (!liveSync || !ctrl.isLiveOnline) return;
-    liveSync.pushState({
-      h, v, hOwner, vOwner, boxes, p1Score, p2Score, turn, over
-    });
-  };
-
-  const checkBoxes = (slot) => {
-    let scored = 0;
-    for (let r = 0; r < n; r++) {
-      for (let c = 0; c < n; c++) {
-        if (!boxes[r][c] && h[r][c] && h[r + 1][c] && v[r][c] && v[r][c + 1]) {
-          boxes[r][c] = slot;
-          scored++;
-        }
-      }
-    }
-    if (slot === 'p1') p1Score += scored;
-    else p2Score += scored;
-    if (scored > 0) spawnArenaSparks($('#bdFrame', m), slot === mySlot ? '#38bdf8' : '#f43f5e', 12);
-    return scored;
-  };
-
-  const ownerClass = (slot) => (!slot ? '' : (slot === mySlot ? 'me' : 'bot'));
-
-  const renderBoard = () => {
-    const mySc = mySlot === 'p1' ? p1Score : p2Score;
-    const oppSc = mySlot === 'p1' ? p2Score : p1Score;
-    const canMove = isMyTurnNow();
-
-    const meEl = $('#bdMe', m);
-    const oppEl = $('#bdBot', m);
-    if (meEl) {
-      meEl.textContent = `You: ${mySc}`;
-      meEl.classList.toggle('active-turn', !over && turn === mySlot);
-    }
-    if (oppEl) {
-      oppEl.textContent = `${oppName}: ${oppSc}`;
-      oppEl.classList.toggle('active-turn', !over && turn === oppSlot);
-    }
-    m.setStatus(
-      over ? 'Finished' : (canMove ? 'Your Turn' : `${oppName}…`),
-      over ? 'neutral' : (canMove ? 'turn' : 'bot')
-    );
-
-    let html = '<div class="dots-grid">';
-    for (let r = 0; r <= n; r++) {
-      html += '<div class="dots-row">';
-      for (let c = 0; c < n; c++) {
-        const cls = h[r][c] ? `on ${ownerClass(hOwner[r][c])}` : '';
-        html += `<span class="dot-pt brass-peg"></span><button type="button" class="dot-h ${cls}" data-dh="${r},${c}" ${h[r][c] || over || !canMove ? 'disabled' : ''} aria-label="Horizontal edge ${r}-${c}"></button>`;
-      }
-      html += '<span class="dot-pt brass-peg"></span></div>';
-      if (r < n) {
-        html += '<div class="dots-mid-row">';
-        for (let c = 0; c < n; c++) {
-          const vCls = v[r][c] ? `on ${ownerClass(vOwner[r][c])}` : '';
-          const bCls = ownerClass(boxes[r][c]);
-          html += `<button type="button" class="dot-v ${vCls}" data-dv="${r},${c}" ${v[r][c] || over || !canMove ? 'disabled' : ''} aria-label="Vertical edge ${r}-${c}"></button><div class="dot-box ${bCls}">${bCls === 'me' ? '★' : (bCls === 'bot' ? '⚡' : '')}</div>`;
-        }
-        const vEndCls = v[r][n] ? `on ${ownerClass(vOwner[r][n])}` : '';
-        html += `<button type="button" class="dot-v ${vEndCls}" data-dv="${r},${n}" ${v[r][n] || over || !canMove ? 'disabled' : ''} aria-label="Vertical edge ${r}-${n}"></button></div>`;
-      }
-    }
-    html += '</div>';
-    const boardEl = $('#bdBoard', m);
-    if (boardEl) boardEl.innerHTML = html;
-
-    if (p1Score + p2Score >= n * n && !settled) {
-      over = true;
-      settled = true;
-      const outcome = mySc > oppSc ? 'win' : (mySc === oppSc ? 'tie' : 'lose');
-      const res = settleArenaMatchOutcome(outcome, stake, 45, 30, 12);
-      if (outcome === 'win') spawnArenaSparks($('#bdBoard', m), '#ffd36b', 16);
-      m.setStatus('Finished', outcome === 'win' ? 'ok' : 'bot');
-      const foot = $('#bdFoot', m);
-      if (foot) {
-        foot.innerHTML = `<div class="arena-result-card"><b>${esc(res.headline)}</b><small>${esc(res.detail)}</small><button type="button" class="btn gold sm" id="bdAgain" style="margin-top:8px">Play Again</button></div>`;
-        const ag = $('#bdAgain', m);
-        if (ag) ag.onclick = () => openArenaGame('blitz_dots', rival?.uid);
-      }
-    }
-  };
-
-  const botTurn = () => {
-    const allowBot = Pvp && typeof Pvp.shouldRun2PBot === 'function'
-      ? Pvp.shouldRun2PBot(turn, ctrl)
-      : (!ctrl.isLiveOnline && ctrl.botAllowed && turn === 'p2');
-    if (over || !allowBot) return;
-    clearTimeout(botTimer);
-    botTimer = setTimeout(() => {
-      const stillAllow = Pvp && typeof Pvp.shouldRun2PBot === 'function'
-        ? Pvp.shouldRun2PBot(turn, ctrl)
-        : (!ctrl.isLiveOnline && ctrl.botAllowed && turn === 'p2');
-      if (over || !stillAllow) return;
-      const mv = chooseSmartDotsAiMove(n, h, v);
-      if (!mv) return;
-      if (mv.type === 'h') { h[mv.r][mv.c] = true; hOwner[mv.r][mv.c] = 'p2'; }
-      else { v[mv.r][mv.c] = true; vOwner[mv.r][mv.c] = 'p2'; }
-      const got = checkBoxes('p2');
-      if (typeof playSfx === 'function') playSfx(got > 0 ? 'duelWrong' : 'tap');
-      if (p1Score + p2Score >= n * n) { renderBoard(); return; }
-      if (got > 0) { renderBoard(); botTurn(); }
-      else { turn = 'p1'; renderBoard(); }
-    }, botTier === 'pro' ? 360 : 450);
-  };
-
-  if (ctrl.isLiveOnline && typeof window.createLiveMatchSync === 'function' && (o.roomId || o.roomCode)) {
-    liveSync = window.createLiveMatchSync({
-      roomId: o.roomId || o.roomCode,
-      roomCode: o.roomCode || '',
-      gameId: 'blitz_dots',
-      myUid,
-      myName: myProfile.name,
-      oppUids: ctrl.oppUid ? [ctrl.oppUid] : [],
-      onState: (remote) => {
-        if (!remote || over) return;
-        if (Array.isArray(remote.h)) h = remote.h;
-        if (Array.isArray(remote.v)) v = remote.v;
-        if (Array.isArray(remote.hOwner)) hOwner = remote.hOwner;
-        if (Array.isArray(remote.vOwner)) vOwner = remote.vOwner;
-        if (Array.isArray(remote.boxes)) boxes = remote.boxes;
-        if (typeof remote.p1Score === 'number') p1Score = remote.p1Score;
-        if (typeof remote.p2Score === 'number') p2Score = remote.p2Score;
-        if (remote.turn === 'p1' || remote.turn === 'p2') turn = remote.turn;
-        if (typeof playSfx === 'function') playSfx('tap');
-        renderBoard();
-      },
-      onLeaveRequest: () => { if (typeof m.close === 'function') m.close(); }
-    });
-    liveSync.mountConnectionBanner(m);
-  }
-
-  $('#bdBoard', m).onclick = e => {
-    if (over || !isMyTurnNow()) return;
-    const hb = e.target.closest('[data-dh]');
-    const vb = e.target.closest('[data-dv]');
-    if (!hb && !vb) return;
-    const activeSlot = ctrl.isLocalPassAndPlay ? turn : mySlot;
-    if (hb) {
-      const [r, c] = hb.dataset.dh.split(',').map(Number);
-      if (h[r][c]) return;
-      h[r][c] = true; hOwner[r][c] = activeSlot;
-    } else {
-      const [r, c] = vb.dataset.dv.split(',').map(Number);
-      if (v[r][c]) return;
-      v[r][c] = true; vOwner[r][c] = activeSlot;
-    }
-    const got = checkBoxes(activeSlot);
-    if (typeof playSfx === 'function') playSfx(got > 0 ? 'duelCorrect' : 'tap');
-    if (got === 0 && p1Score + p2Score < n * n) turn = activeSlot === 'p1' ? 'p2' : 'p1';
-    renderBoard();
-    pushDotsState();
-    botTurn();
-  };
-
-  m.onclose = () => {
-    over = true;
-    clearTimeout(botTimer);
-    if (liveSync) { try { liveSync.destroy(); } catch {} liveSync = null; }
-    if (typeof QuickVoice !== 'undefined') QuickVoice.closePanel();
-  };
-  renderBoard();
-}
-
-/* 2. 8-BALL POOL 1v1 */
-function launchPool8Ball(stake, rival, botTierRaw) {
-  if (typeof launchPool8BallPro === 'function') {
-    return launchPool8BallPro({ modeType: 'bot', stake, rival, botTier: botTierRaw });
-  }
-  const botTier = botTierRaw || (stake > 0 ? 'pro' : 'standard');
-  const oppName = rival?.name || (botTier === 'pro' ? 'Pool Pro Bot' : 'Pool Bot');
-  const pay = calcArenaStakePayout(stake);
-  const m = openFullScreenGameView({
-    gameId: 'pool_8ball',
-    title: '8-Ball Pool 1v1',
-    subMeta: stake > 0 ? `${stake} 🪙 · Pro Bot` : 'Free Bot',
-    statusText: 'Your Shot',
-    statusTone: 'turn',
-    themeClass: 'gfs-theme-felt',
-    html: `
+    `});typeof QuickVoice<"u"&&QuickVoice.bindGameVoiceBar(q,"bd","blitz_dots","#bdFrame");let S=null;const V=()=>{!S||!e.isLiveOnline||S.pushState({h:u,v:B,hOwner:l,vOwner:T,boxes:P,p1Score:k,p2Score:r,turn:y,over:M})},D=t=>{let s=0;for(let o=0;o<n;o++)for(let f=0;f<n;f++)!P[o][f]&&u[o][f]&&u[o+1][f]&&B[o][f]&&B[o][f+1]&&(P[o][f]=t,s++);return t==="p1"?k+=s:r+=s,s>0&&spawnArenaSparks($("#bdFrame",q),t===C?"#38bdf8":"#f43f5e",12),s},O=t=>t?t===C?"me":"bot":"",E=()=>{const t=C==="p1"?k:r,s=C==="p1"?r:k,o=Q(),f=$("#bdMe",q),A=$("#bdBot",q);f&&(f.textContent=`You: ${t}`,f.classList.toggle("active-turn",!M&&y===C)),A&&(A.textContent=`${G}: ${s}`,A.classList.toggle("active-turn",!M&&y===N)),q.setStatus(M?"Finished":o?"Your Turn":`${G}\u2026`,M?"neutral":o?"turn":"bot");let x='<div class="dots-grid">';for(let w=0;w<=n;w++){x+='<div class="dots-row">';for(let _=0;_<n;_++){const U=u[w][_]?`on ${O(l[w][_])}`:"";x+=`<span class="dot-pt brass-peg"></span><button type="button" class="dot-h ${U}" data-dh="${w},${_}" ${u[w][_]||M||!o?"disabled":""} aria-label="Horizontal edge ${w}-${_}"></button>`}if(x+='<span class="dot-pt brass-peg"></span></div>',w<n){x+='<div class="dots-mid-row">';for(let U=0;U<n;U++){const z=B[w][U]?`on ${O(T[w][U])}`:"",H=O(P[w][U]);x+=`<button type="button" class="dot-v ${z}" data-dv="${w},${U}" ${B[w][U]||M||!o?"disabled":""} aria-label="Vertical edge ${w}-${U}"></button><div class="dot-box ${H}">${H==="me"?"\u2605":H==="bot"?"\u26A1":""}</div>`}const _=B[w][n]?`on ${O(T[w][n])}`:"";x+=`<button type="button" class="dot-v ${_}" data-dv="${w},${n}" ${B[w][n]||M||!o?"disabled":""} aria-label="Vertical edge ${w}-${n}"></button></div>`}}x+="</div>";const g=$("#bdBoard",q);if(g&&(g.innerHTML=x),k+r>=n*n&&!R){M=!0,R=!0;const w=t>s?"win":t===s?"tie":"lose",_=settleArenaMatchOutcome(w,i,45,30,12);w==="win"&&spawnArenaSparks($("#bdBoard",q),"#ffd36b",16),q.setStatus("Finished",w==="win"?"ok":"bot");const U=$("#bdFoot",q);if(U){U.innerHTML=`<div class="arena-result-card"><b>${esc(_.headline)}</b><small>${esc(_.detail)}</small><button type="button" class="btn gold sm" id="bdAgain" style="margin-top:8px">Play Again</button></div>`;const z=$("#bdAgain",q);z&&(z.onclick=()=>openArenaGame("blitz_dots",c?.uid))}}},a=()=>{const t=p&&typeof p.shouldRun2PBot=="function"?p.shouldRun2PBot(y,e):!e.isLiveOnline&&e.botAllowed&&y==="p2";M||!t||(clearTimeout(I),I=setTimeout(()=>{const s=p&&typeof p.shouldRun2PBot=="function"?p.shouldRun2PBot(y,e):!e.isLiveOnline&&e.botAllowed&&y==="p2";if(M||!s)return;const o=chooseSmartDotsAiMove(n,u,B);if(!o)return;o.type==="h"?(u[o.r][o.c]=!0,l[o.r][o.c]="p2"):(B[o.r][o.c]=!0,T[o.r][o.c]="p2");const f=D("p2");if(typeof playSfx=="function"&&playSfx(f>0?"duelWrong":"tap"),k+r>=n*n){E();return}f>0?(E(),a()):(y="p1",E())},d==="pro"?360:450))};e.isLiveOnline&&typeof window.createLiveMatchSync=="function"&&(b.roomId||b.roomCode)&&(S=window.createLiveMatchSync({roomId:b.roomId||b.roomCode,roomCode:b.roomCode||"",gameId:"blitz_dots",myUid:m,myName:L.name,oppUids:e.oppUid?[e.oppUid]:[],onState:t=>{!t||M||(Array.isArray(t.h)&&(u=t.h),Array.isArray(t.v)&&(B=t.v),Array.isArray(t.hOwner)&&(l=t.hOwner),Array.isArray(t.vOwner)&&(T=t.vOwner),Array.isArray(t.boxes)&&(P=t.boxes),typeof t.p1Score=="number"&&(k=t.p1Score),typeof t.p2Score=="number"&&(r=t.p2Score),(t.turn==="p1"||t.turn==="p2")&&(y=t.turn),typeof playSfx=="function"&&playSfx("tap"),E())},onLeaveRequest:()=>{typeof q.close=="function"&&q.close()}}),S.mountConnectionBanner(q)),$("#bdBoard",q).onclick=t=>{if(M||!Q())return;const s=t.target.closest("[data-dh]"),o=t.target.closest("[data-dv]");if(!s&&!o)return;const f=e.isLocalPassAndPlay?y:C;if(s){const[x,g]=s.dataset.dh.split(",").map(Number);if(u[x][g])return;u[x][g]=!0,l[x][g]=f}else{const[x,g]=o.dataset.dv.split(",").map(Number);if(B[x][g])return;B[x][g]=!0,T[x][g]=f}const A=D(f);typeof playSfx=="function"&&playSfx(A>0?"duelCorrect":"tap"),A===0&&k+r<n*n&&(y=f==="p1"?"p2":"p1"),E(),V(),a()},q.onclose=()=>{if(M=!0,clearTimeout(I),S){try{S.destroy()}catch{}S=null}typeof QuickVoice<"u"&&QuickVoice.closePanel()},E()}function launchPool8Ball(i,c,v){if(typeof launchPool8BallPro=="function")return launchPool8BallPro({modeType:"bot",stake:i,rival:c,botTier:v});const h=v||(i>0?"pro":"standard"),b=c?.name||(h==="pro"?"Pool Pro Bot":"Pool Bot"),p=calcArenaStakePayout(i),m=openFullScreenGameView({gameId:"pool_8ball",title:"8-Ball Pool 1v1",subMeta:i>0?`${i} \u{1FA99} \xB7 Pro Bot`:"Free Bot",statusText:"Your Shot",statusTone:"turn",themeClass:"gfs-theme-felt",html:`
       <div class="arena-hud-bar">
         <span class="hud-pill me active-turn" id="pMy">You: 0/4</span>
-        ${stake > 0 ? `<span class="hud-pill gold">Pot ${fmtNum(pay.grossPot)} 🪙</span>` : `<span class="hud-pill neutral">First to 4</span>`}
-        <span class="hud-pill bot" id="pBot">${esc(oppName)}: 0/4</span>
+        ${i>0?`<span class="hud-pill gold">Pot ${fmtNum(p.grossPot)} \u{1FA99}</span>`:'<span class="hud-pill neutral">First to 4</span>'}
+        <span class="hud-pill bot" id="pBot">${esc(b)}: 0/4</span>
       </div>
       <div class="pool-stage pool-hd-stage" id="poolStage">
         <canvas id="poolCanvas" width="360" height="210" data-testid="pool-canvas" style="width:100%;border-radius:14px;display:block;touch-action:none"></canvas>
         <div class="row" style="margin-top:8px;justify-content:space-between;gap:8px">
           <small style="color:var(--mu);font-weight:700">Tap felt to aim &amp; shoot</small>
-          <button type="button" class="btn ok sm" id="poolAutoShoot">🎯 Quick Shot</button>
+          <button type="button" class="btn ok sm" id="poolAutoShoot">\u{1F3AF} Quick Shot</button>
         </div>
       </div>
-      ${typeof QuickVoice !== 'undefined' ? QuickVoice.renderGameVoiceBar('pool') : ''}
+      ${typeof QuickVoice<"u"?QuickVoice.renderGameVoiceBar("pool"):""}
       <div id="pFoot" style="margin-top:8px"></div>
-    `
-  });
-
-  if (typeof QuickVoice !== 'undefined') QuickVoice.bindGameVoiceBar(m, 'pool', 'pool_8ball', '#poolStage');
-
-  const canvas = $('#poolCanvas', m);
-  const ctx = canvas.getContext('2d');
-  const W = canvas.width, H = canvas.height;
-  const RAIL = 18;
-  const pockets = [
-    [RAIL + 2, RAIL + 2], [W / 2, RAIL - 2], [W - RAIL - 2, RAIL + 2],
-    [RAIL + 2, H - RAIL - 2], [W / 2, H - RAIL + 2], [W - RAIL - 2, H - RAIL - 2]
-  ];
-  const cue = { x: 94, y: H / 2, vx: 0, vy: 0, r: 8, color: '#f8fafc', num: '', stripe: false, alive: true };
-  const balls = [
-    { x: 236, y: H / 2, vx: 0, vy: 0, r: 8, color: '#ef4444', num: '3', stripe: false, alive: true },
-    { x: 252, y: H / 2 - 11, vx: 0, vy: 0, r: 8, color: '#eab308', num: '1', stripe: false, alive: true },
-    { x: 252, y: H / 2 + 11, vx: 0, vy: 0, r: 8, color: '#2563eb', num: '2', stripe: false, alive: true },
-    { x: 268, y: H / 2 - 21, vx: 0, vy: 0, r: 8, color: '#9333ea', num: '4', stripe: true, alive: true },
-    { x: 268, y: H / 2, vx: 0, vy: 0, r: 8, color: '#111827', num: '8', stripe: false, alive: true },
-    { x: 268, y: H / 2 + 21, vx: 0, vy: 0, r: 8, color: '#ea580c', num: '5', stripe: true, alive: true },
-    { x: 284, y: H / 2 - 11, vx: 0, vy: 0, r: 8, color: '#16a34a', num: '6', stripe: false, alive: true }
-  ];
-  const particles = [];
-  let aimPt = { x: 236, y: H / 2 };
-  let myScore = 0, botScore = 0, turn = 'me', moving = false, shotPotted = 0, over = false, rafId = 0;
-
-  const isMoving = () => [cue, ...balls].some(b => b.alive && (Math.abs(b.vx) > 0.08 || Math.abs(b.vy) > 0.08));
-
-  const addPocketParticles = (x, y, col) => {
-    for (let i = 0; i < 14; i++) {
-      const ang = (Math.PI * 2 * i) / 14;
-      const spd = 1.1 + Math.random() * 2.4;
-      particles.push({ x, y, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd, life: 1, col });
-    }
-  };
-
-  const syncHud = () => {
-    if ($('#pMy', m)) {
-      $('#pMy', m).textContent = `You: ${myScore}/4`;
-      $('#pMy', m).classList.toggle('active-turn', !over && turn === 'me');
-    }
-    if ($('#pBot', m)) {
-      $('#pBot', m).textContent = `${oppName}: ${botScore}/4`;
-      $('#pBot', m).classList.toggle('active-turn', !over && turn === 'bot');
-    }
-    m.setStatus(over ? 'Finished' : (turn === 'me' ? 'Your Shot' : `${oppName}…`), over ? (myScore > botScore ? 'ok' : 'bot') : (turn === 'me' ? 'turn' : 'bot'));
-  };
-
-  const finishMatch = () => {
-    if (over) return;
-    over = true;
-    const outcome = myScore > botScore ? 'win' : (myScore === botScore ? 'tie' : 'lose');
-    const res = settleArenaMatchOutcome(outcome, stake, 50, 35, 14);
-    if (outcome === 'win') spawnArenaSparks($('#poolStage', m), '#fde047', 16);
-    syncHud();
-    if ($('#pFoot', m)) {
-      $('#pFoot', m).innerHTML = `<div class="arena-result-card"><b>${esc(res.headline)}</b><small>${esc(res.detail)}</small><button type="button" class="btn gold sm" id="pAgain" style="margin-top:8px">Rematch</button></div>`;
-      $('#pAgain', m).onclick = () => openArenaGame('pool_8ball', rival?.uid);
-    }
-  };
-
-  const shootToward = (tx, ty, power = 8.4) => {
-    if (moving || over) return;
-    const dx = tx - cue.x, dy = ty - cue.y;
-    const d = Math.hypot(dx, dy) || 1;
-    cue.vx = (dx / d) * power;
-    cue.vy = (dy / d) * power;
-    moving = true;
-    shotPotted = 0;
-    if (typeof playSfx === 'function') playSfx('poolHit');
-  };
-
-  const runSmartBotShot = () => {
-    if (over || turn !== 'bot' || moving) return;
-    setTimeout(() => {
-      if (over || turn !== 'bot' || moving) return;
-      const aliveBalls = balls.filter(b => b.alive);
-      if (!aliveBalls.length) { finishMatch(); return; }
-      let bestBall = aliveBalls[0], bestDist = Infinity, bestPocket = pockets[0];
-      aliveBalls.forEach(b => {
-        pockets.forEach(([px, py]) => {
-          const d = Math.hypot(b.x - px, b.y - py);
-          if (d < bestDist) { bestDist = d; bestBall = b; bestPocket = [px, py]; }
-        });
-      });
-      if (botTier === 'pro') {
-        const pdx = bestPocket[0] - bestBall.x, pdy = bestPocket[1] - bestBall.y;
-        const pd = Math.hypot(pdx, pdy) || 1;
-        const gx = bestBall.x - (pdx / pd) * (bestBall.r * 1.45);
-        const gy = bestBall.y - (pdy / pd) * (bestBall.r * 1.45);
-        const jitter = (Math.random() - 0.5) * 4;
-        shootToward(gx + jitter, gy + jitter, 9.0);
-      } else {
-        const jitter = (Math.random() - 0.5) * 14;
-        shootToward(bestBall.x + jitter, bestBall.y + jitter, 8.2);
-      }
-    }, botTier === 'pro' ? 520 : 680);
-  };
-
-  const drawTable = () => {
-    const wood = ctx.createLinearGradient(0, 0, W, H);
-    wood.addColorStop(0, '#78350f');
-    wood.addColorStop(0.5, '#451a03');
-    wood.addColorStop(1, '#5c260a');
-    ctx.fillStyle = wood;
-    ctx.fillRect(0, 0, W, H);
-
-    ctx.fillStyle = '#fbbf24';
-    [[0, 0], [W - 14, 0], [0, H - 14], [W - 14, H - 14]].forEach(([x, y]) => {
-      ctx.fillRect(x, y, 14, 14);
-    });
-
-    const felt = ctx.createRadialGradient(W * 0.5, H * 0.45, 24, W * 0.5, H * 0.5, W * 0.6);
-    felt.addColorStop(0, '#0f766e');
-    felt.addColorStop(0.45, '#065f46');
-    felt.addColorStop(1, '#022c22');
-    ctx.fillStyle = felt;
-    ctx.fillRect(RAIL, RAIL, W - RAIL * 2, H - RAIL * 2);
-
-    ctx.strokeStyle = 'rgba(0,0,0,0.45)';
-    ctx.lineWidth = 3;
-    ctx.strokeRect(RAIL + 1, RAIL + 1, W - RAIL * 2 - 2, H - RAIL * 2 - 2);
-    ctx.strokeStyle = 'rgba(255,255,255,0.14)';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(94, RAIL + 4);
-    ctx.lineTo(94, H - RAIL - 4);
-    ctx.stroke();
-
-    pockets.forEach(([px, py]) => {
-      ctx.beginPath(); ctx.arc(px, py, 13, 0, Math.PI * 2);
-      ctx.fillStyle = '#78350f'; ctx.fill();
-      ctx.beginPath(); ctx.arc(px, py, 11, 0, Math.PI * 2);
-      ctx.fillStyle = '#030712'; ctx.fill();
-    });
-
-    if (!moving && !over && turn === 'me') {
-      const dx = aimPt.x - cue.x, dy = aimPt.y - cue.y;
-      const d = Math.hypot(dx, dy) || 1;
-      const ux = dx / d, uy = dy / d;
-      ctx.save();
-      ctx.setLineDash([4, 5]);
-      ctx.strokeStyle = 'rgba(254, 240, 138, 0.72)';
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.moveTo(cue.x + ux * 10, cue.y + uy * 10);
-      ctx.lineTo(cue.x + ux * 115, cue.y + uy * 115);
-      ctx.stroke();
-      ctx.setLineDash([]);
-
-      ctx.strokeStyle = '#fde68a';
-      ctx.lineWidth = 4.2;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(cue.x - ux * 14, cue.y - uy * 14);
-      ctx.lineTo(cue.x - ux * 74, cue.y - uy * 74);
-      ctx.stroke();
-      ctx.restore();
-    }
-
-    for (const b of [cue, ...balls]) {
-      if (!b.alive) continue;
-      ctx.beginPath(); ctx.arc(b.x + 2, b.y + 3, b.r, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(0,0,0,0.42)'; ctx.fill();
-
-      const bg = ctx.createRadialGradient(b.x - 2.6, b.y - 2.6, 1.2, b.x, b.y, b.r);
-      bg.addColorStop(0, '#ffffff');
-      bg.addColorStop(0.28, b.color);
-      bg.addColorStop(1, '#090d16');
-      ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
-      ctx.fillStyle = bg; ctx.fill();
-
-      if (b.num) {
-        ctx.beginPath(); ctx.arc(b.x, b.y, 4, 0, Math.PI * 2);
-        ctx.fillStyle = 'rgba(255,255,255,0.92)'; ctx.fill();
-        ctx.fillStyle = '#0f172a';
-        ctx.font = 'bold 6.5px sans-serif';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(b.num, b.x, b.y + 0.5);
-      }
-    }
-
-    for (let i = particles.length - 1; i >= 0; i--) {
-      const p = particles[i];
-      p.x += p.vx; p.y += p.vy; p.life -= 0.04;
-      if (p.life <= 0) { particles.splice(i, 1); continue; }
-      ctx.globalAlpha = p.life;
-      ctx.fillStyle = p.col;
-      ctx.beginPath(); ctx.arc(p.x, p.y, 2.4, 0, Math.PI * 2); ctx.fill();
-      ctx.globalAlpha = 1;
-    }
-  };
-
-  const step = () => {
-    const all = [cue, ...balls];
-    for (const b of all) {
-      if (!b.alive) continue;
-      b.x += b.vx; b.y += b.vy;
-      b.vx *= 0.982; b.vy *= 0.982;
-      if (Math.abs(b.vx) < 0.06) b.vx = 0;
-      if (Math.abs(b.vy) < 0.06) b.vy = 0;
-      if (b.x < RAIL + b.r) { b.x = RAIL + b.r; b.vx = Math.abs(b.vx) * 0.88; }
-      if (b.x > W - RAIL - b.r) { b.x = W - RAIL - b.r; b.vx = -Math.abs(b.vx) * 0.88; }
-      if (b.y < RAIL + b.r) { b.y = RAIL + b.r; b.vy = Math.abs(b.vy) * 0.88; }
-      if (b.y > H - RAIL - b.r) { b.y = H - RAIL - b.r; b.vy = -Math.abs(b.vy) * 0.88; }
-    }
-    for (let i = 0; i < all.length; i++) {
-      for (let j = i + 1; j < all.length; j++) {
-        const a = all[i], b = all[j];
-        if (!a.alive || !b.alive) continue;
-        const dx = b.x - a.x, dy = b.y - a.y, dist = Math.hypot(dx, dy);
-        if (dist > 0 && dist < a.r + b.r) {
-          const nx = dx / dist, ny = dy / dist;
-          const overlap = (a.r + b.r - dist) / 2;
-          a.x -= nx * overlap; a.y -= ny * overlap;
-          b.x += nx * overlap; b.y += ny * overlap;
-          const dvx = a.vx - b.vx, dvy = a.vy - b.vy;
-          const dot = dvx * nx + dvy * ny;
-          if (dot > 0) {
-            a.vx -= dot * nx * 0.95; a.vy -= dot * ny * 0.95;
-            b.vx += dot * nx * 0.95; b.vy += dot * ny * 0.95;
-          }
-        }
-      }
-    }
-    for (const b of balls) {
-      if (!b.alive) continue;
-      if (pockets.some(([px, py]) => Math.hypot(b.x - px, b.y - py) < 17)) {
-        b.alive = false;
-        shotPotted++;
-        addPocketParticles(b.x, b.y, '#fde047');
-        if (turn === 'me') myScore++;
-        else botScore++;
-        if (typeof playSfx === 'function') playSfx(turn === 'me' ? 'duelCorrect' : 'coin');
-        syncHud();
-      }
-    }
-    if (pockets.some(([px, py]) => Math.hypot(cue.x - px, cue.y - py) < 15)) {
-      cue.x = 94; cue.y = H / 2; cue.vx = 0; cue.vy = 0;
-      if (typeof playSfx === 'function') playSfx('duelWrong');
-    }
-
-    if (moving && !isMoving()) {
-      moving = false;
-      const aliveCnt = balls.filter(b => b.alive).length;
-      if (myScore >= 4 || botScore >= 4 || aliveCnt === 0) {
-        finishMatch();
-      } else {
-        if (shotPotted === 0) turn = turn === 'me' ? 'bot' : 'me';
-        syncHud();
-        if (turn === 'bot') runSmartBotShot();
-      }
-    }
-
-    drawTable();
-    if (!over) rafId = requestAnimationFrame(step);
-  };
-
-  const toCanvasXY = (e) => {
-    const rect = canvas.getBoundingClientRect();
-    return {
-      x: (e.clientX - rect.left) * (W / rect.width),
-      y: (e.clientY - rect.top) * (H / rect.height)
-    };
-  };
-
-  canvas.onpointermove = e => {
-    if (over || moving || turn !== 'me') return;
-    aimPt = toCanvasXY(e);
-  };
-  canvas.onclick = e => {
-    if (over || moving || turn !== 'me') return;
-    const pt = toCanvasXY(e);
-    aimPt = pt;
-    shootToward(pt.x, pt.y, 8.6);
-  };
-  $('#poolAutoShoot', m).onclick = () => {
-    if (over || moving || turn !== 'me') return;
-    const t = balls.find(b => b.alive);
-    if (t) {
-      aimPt = { x: t.x, y: t.y };
-      shootToward(t.x, t.y, 8.8);
-    }
-  };
-  m.onclose = () => {
-    over = true;
-    cancelAnimationFrame(rafId);
-    if (typeof QuickVoice !== 'undefined') QuickVoice.closePanel();
-  };
-  syncHud();
-  rafId = requestAnimationFrame(step);
-}
-
-/* 3. UNDERCOVER SPY */
-const UNDERCOVER_WORD_PAIRS = [
-  { id: 'uc01', civ: 'Coffee', spy: 'Tea', civClues: ['Morning roast', 'Cafe cup', 'Espresso boost'], spyClues: ['Steeped leaf', 'Herbal mug', 'Warm brew'] },
-  { id: 'uc02', civ: 'Guitar', spy: 'Violin', civClues: ['Six strings', 'Rock stage', 'Strum chords'], spyClues: ['Bow string', 'Orchestra wood', 'Classic solo'] },
-  { id: 'uc03', civ: 'Beach', spy: 'Desert', civClues: ['Ocean waves', 'Sun umbrella', 'Salty breeze'], spyClues: ['Golden dunes', 'Dry oasis', 'Hot sand'] },
-  { id: 'uc04', civ: 'Pizza', spy: 'Burger', civClues: ['Cheesy slice', 'Wood oven', 'Crispy crust'], spyClues: ['Stacked patty', 'Sesame bun', 'Grill special'] },
-  { id: 'uc05', civ: 'Cricket', spy: 'Baseball', civClues: ['Three stumps', 'Boundary six', 'Pitch bowler'], spyClues: ['Home run', 'Diamond field', 'Catcher mitt'] },
-  { id: 'uc06', civ: 'Train', spy: 'Metro', civClues: ['Long journey', 'Sleeper coach', 'Platform whistle'], spyClues: ['City tunnel', 'Quick commute', 'Smart card gate'] },
-  { id: 'uc07', civ: 'Cinema', spy: 'Theater', civClues: ['Giant screen', 'Popcorn tub', 'Trailer lights'], spyClues: ['Live actors', 'Velvet curtain', 'Stage applause'] },
-  { id: 'uc08', civ: 'Laptop', spy: 'Tablet', civClues: ['Hinge keyboard', 'Coding desk', 'Trackpad click'], spyClues: ['Touch slate', 'Stylus sketch', 'Slim screen'] },
-  { id: 'uc09', civ: 'Mango', spy: 'Peach', civClues: ['Summer king', 'Juicy yellow', 'Sweet pulp'], spyClues: ['Fuzzy skin', 'Orchard fruit', 'Soft pit'] },
-  { id: 'uc10', civ: 'Chess', spy: 'Checkers', civClues: ['Knight jump', 'Checkmate king', '64 squares'], spyClues: ['Diagonal hop', 'Red discs', 'Double jump'] },
-  { id: 'uc11', civ: 'Rocket', spy: 'Airplane', civClues: ['Orbit launch', 'Countdown fire', 'Space mission'], spyClues: ['Runway takeoff', 'Cabin window', 'Cloud cruise'] },
-  { id: 'uc12', civ: 'Camera', spy: 'Telescope', civClues: ['Shutter flash', 'Portrait lens', 'Photo frame'], spyClues: ['Night stars', 'Tripod zoom', 'Crater view'] }
-];
-
-function launchUndercoverSpy(stake, botTierRaw, opts) {
-  const o = opts || {};
-  const Pvp = window.PvpSyncRules;
-  const myUid = (typeof auth !== 'undefined' && auth && auth.currentUser && auth.currentUser.uid) || (typeof me !== 'undefined' && me && me.uid) || 'local_me';
-  const myProfile = { uid: myUid, name: (typeof me !== 'undefined' && me && me.name) || 'You', avatar: (typeof me !== 'undefined' && me && me.avatar) || 'av_b1' };
-  const botPool = [
-    { uid: 'bot_uc_1', name: 'Aria Nova', avatar: 'av_g1' },
-    { uid: 'bot_uc_2', name: 'Leo Blaze', avatar: 'av_b3' },
-    { uid: 'bot_uc_3', name: 'Zara Star', avatar: 'av_g3' }
-  ];
-  const roster = Pvp && typeof Pvp.resolveMultiSeatRoster === 'function'
-    ? Pvp.resolveMultiSeatRoster(o, [0, 1, 2, 3], myUid, myProfile, botPool)
-    : {
-        isLiveOnline: false,
-        isHost: true,
-        seats: [
-          { seat: 0, uid: myUid, name: myProfile.name, avatar: myProfile.avatar, kind: 'host', isBot: false, isRealHuman: true },
-          { seat: 1, uid: 'bot_uc_1', name: 'Aria Nova', avatar: 'av_g1', kind: 'bot', isBot: true, isRealHuman: false },
-          { seat: 2, uid: 'bot_uc_2', name: 'Leo Blaze', avatar: 'av_b3', kind: 'bot', isBot: true, isRealHuman: false },
-          { seat: 3, uid: 'bot_uc_3', name: 'Zara Star', avatar: 'av_g3', kind: 'bot', isBot: true, isRealHuman: false }
-        ],
-        shouldRunBotForSeat: (s) => Boolean(s && s.isBot)
-      };
-
-  const botTier = botTierRaw || (stake > 0 ? 'pro' : 'standard');
-  const SR = window.ShowGamesRules;
-  const drawnPairs = SR && typeof SR.drawPersistentQuestions === 'function'
-    ? SR.drawPersistentQuestions('undercover_pairs', UNDERCOVER_WORD_PAIRS, 1, p => p.id)
-    : [UNDERCOVER_WORD_PAIRS[Math.floor(Math.random() * UNDERCOVER_WORD_PAIRS.length)]];
-  let pair = drawnPairs[0] || UNDERCOVER_WORD_PAIRS[0];
-  let players = roster.seats.map(s => ({
-    id: s.uid,
-    uid: s.uid,
-    kind: s.kind || (s.isBot ? 'bot' : 'joined'),
-    name: s.name || 'Player',
-    avatar: s.avatar || 'av_b1',
-    isMe: s.uid === myUid,
-    isBot: Boolean(s.isBot),
-    isRealHuman: !s.isBot,
-    alive: true,
-    isSpy: false,
-    clue: ''
-  }));
-  let spyIdx = players.length > 1 ? (1 + Math.floor(Math.random() * (players.length - 1))) : 0;
-  if (players[spyIdx]) players[spyIdx].isSpy = true;
-
-  let phase = 'mic';
-  let turnIdx = 0;
-  let roundNo = 1;
-  let turnLeft = 20;
-  let timerId = 0;
-  let botTimer = 0;
-  let over = false;
-  let settled = false;
-  let eliminatedId = '';
-  const pay = calcArenaStakePayout(stake);
-
-  const m = openFullScreenGameView({
-    gameId: 'undercover',
-    title: 'Undercover Spy',
-    subMeta: roster.isLiveOnline
-      ? `Live Room · ${o.roomCode || 'Room'}`
-      : (stake > 0 ? `${stake} 🪙 · Pro Spy` : 'Free Bot'),
-    statusText: 'Mic Pass',
-    statusTone: 'turn',
-    themeClass: 'gfs-theme-spy',
-    html: `
+    `});typeof QuickVoice<"u"&&QuickVoice.bindGameVoiceBar(m,"pool","pool_8ball","#poolStage");const L=$("#poolCanvas",m),e=L.getContext("2d"),d=L.width,n=L.height,u=18,B=[[u+2,u+2],[d/2,u-2],[d-u-2,u+2],[u+2,n-u-2],[d/2,n-u+2],[d-u-2,n-u-2]],l={x:94,y:n/2,vx:0,vy:0,r:8,color:"#f8fafc",num:"",stripe:!1,alive:!0},T=[{x:236,y:n/2,vx:0,vy:0,r:8,color:"#ef4444",num:"3",stripe:!1,alive:!0},{x:252,y:n/2-11,vx:0,vy:0,r:8,color:"#eab308",num:"1",stripe:!1,alive:!0},{x:252,y:n/2+11,vx:0,vy:0,r:8,color:"#2563eb",num:"2",stripe:!1,alive:!0},{x:268,y:n/2-21,vx:0,vy:0,r:8,color:"#9333ea",num:"4",stripe:!0,alive:!0},{x:268,y:n/2,vx:0,vy:0,r:8,color:"#111827",num:"8",stripe:!1,alive:!0},{x:268,y:n/2+21,vx:0,vy:0,r:8,color:"#ea580c",num:"5",stripe:!0,alive:!0},{x:284,y:n/2-11,vx:0,vy:0,r:8,color:"#16a34a",num:"6",stripe:!1,alive:!0}],P=[];let k={x:236,y:n/2},r=0,y=0,M="me",R=!1,I=0,C=!1,N=0;const G=()=>[l,...T].some(a=>a.alive&&(Math.abs(a.vx)>.08||Math.abs(a.vy)>.08)),F=(a,t,s)=>{for(let o=0;o<14;o++){const f=Math.PI*2*o/14,A=1.1+Math.random()*2.4;P.push({x:a,y:t,vx:Math.cos(f)*A,vy:Math.sin(f)*A,life:1,col:s})}},Q=()=>{$("#pMy",m)&&($("#pMy",m).textContent=`You: ${r}/4`,$("#pMy",m).classList.toggle("active-turn",!C&&M==="me")),$("#pBot",m)&&($("#pBot",m).textContent=`${b}: ${y}/4`,$("#pBot",m).classList.toggle("active-turn",!C&&M==="bot")),m.setStatus(C?"Finished":M==="me"?"Your Shot":`${b}\u2026`,C?r>y?"ok":"bot":M==="me"?"turn":"bot")},q=()=>{if(C)return;C=!0;const a=r>y?"win":r===y?"tie":"lose",t=settleArenaMatchOutcome(a,i,50,35,14);a==="win"&&spawnArenaSparks($("#poolStage",m),"#fde047",16),Q(),$("#pFoot",m)&&($("#pFoot",m).innerHTML=`<div class="arena-result-card"><b>${esc(t.headline)}</b><small>${esc(t.detail)}</small><button type="button" class="btn gold sm" id="pAgain" style="margin-top:8px">Rematch</button></div>`,$("#pAgain",m).onclick=()=>openArenaGame("pool_8ball",c?.uid))},S=(a,t,s=8.4)=>{if(R||C)return;const o=a-l.x,f=t-l.y,A=Math.hypot(o,f)||1;l.vx=o/A*s,l.vy=f/A*s,R=!0,I=0,typeof playSfx=="function"&&playSfx("poolHit")},V=()=>{C||M!=="bot"||R||setTimeout(()=>{if(C||M!=="bot"||R)return;const a=T.filter(f=>f.alive);if(!a.length){q();return}let t=a[0],s=1/0,o=B[0];if(a.forEach(f=>{B.forEach(([A,x])=>{const g=Math.hypot(f.x-A,f.y-x);g<s&&(s=g,t=f,o=[A,x])})}),h==="pro"){const f=o[0]-t.x,A=o[1]-t.y,x=Math.hypot(f,A)||1,g=t.x-f/x*(t.r*1.45),w=t.y-A/x*(t.r*1.45),_=(Math.random()-.5)*4;S(g+_,w+_,9)}else{const f=(Math.random()-.5)*14;S(t.x+f,t.y+f,8.2)}},h==="pro"?520:680)},D=()=>{const a=e.createLinearGradient(0,0,d,n);a.addColorStop(0,"#78350f"),a.addColorStop(.5,"#451a03"),a.addColorStop(1,"#5c260a"),e.fillStyle=a,e.fillRect(0,0,d,n),e.fillStyle="#fbbf24",[[0,0],[d-14,0],[0,n-14],[d-14,n-14]].forEach(([s,o])=>{e.fillRect(s,o,14,14)});const t=e.createRadialGradient(d*.5,n*.45,24,d*.5,n*.5,d*.6);if(t.addColorStop(0,"#0f766e"),t.addColorStop(.45,"#065f46"),t.addColorStop(1,"#022c22"),e.fillStyle=t,e.fillRect(u,u,d-u*2,n-u*2),e.strokeStyle="rgba(0,0,0,0.45)",e.lineWidth=3,e.strokeRect(u+1,u+1,d-u*2-2,n-u*2-2),e.strokeStyle="rgba(255,255,255,0.14)",e.lineWidth=1,e.beginPath(),e.moveTo(94,u+4),e.lineTo(94,n-u-4),e.stroke(),B.forEach(([s,o])=>{e.beginPath(),e.arc(s,o,13,0,Math.PI*2),e.fillStyle="#78350f",e.fill(),e.beginPath(),e.arc(s,o,11,0,Math.PI*2),e.fillStyle="#030712",e.fill()}),!R&&!C&&M==="me"){const s=k.x-l.x,o=k.y-l.y,f=Math.hypot(s,o)||1,A=s/f,x=o/f;e.save(),e.setLineDash([4,5]),e.strokeStyle="rgba(254, 240, 138, 0.72)",e.lineWidth=1.6,e.beginPath(),e.moveTo(l.x+A*10,l.y+x*10),e.lineTo(l.x+A*115,l.y+x*115),e.stroke(),e.setLineDash([]),e.strokeStyle="#fde68a",e.lineWidth=4.2,e.lineCap="round",e.beginPath(),e.moveTo(l.x-A*14,l.y-x*14),e.lineTo(l.x-A*74,l.y-x*74),e.stroke(),e.restore()}for(const s of[l,...T]){if(!s.alive)continue;e.beginPath(),e.arc(s.x+2,s.y+3,s.r,0,Math.PI*2),e.fillStyle="rgba(0,0,0,0.42)",e.fill();const o=e.createRadialGradient(s.x-2.6,s.y-2.6,1.2,s.x,s.y,s.r);o.addColorStop(0,"#ffffff"),o.addColorStop(.28,s.color),o.addColorStop(1,"#090d16"),e.beginPath(),e.arc(s.x,s.y,s.r,0,Math.PI*2),e.fillStyle=o,e.fill(),s.num&&(e.beginPath(),e.arc(s.x,s.y,4,0,Math.PI*2),e.fillStyle="rgba(255,255,255,0.92)",e.fill(),e.fillStyle="#0f172a",e.font="bold 6.5px sans-serif",e.textAlign="center",e.textBaseline="middle",e.fillText(s.num,s.x,s.y+.5))}for(let s=P.length-1;s>=0;s--){const o=P[s];if(o.x+=o.vx,o.y+=o.vy,o.life-=.04,o.life<=0){P.splice(s,1);continue}e.globalAlpha=o.life,e.fillStyle=o.col,e.beginPath(),e.arc(o.x,o.y,2.4,0,Math.PI*2),e.fill(),e.globalAlpha=1}},O=()=>{const a=[l,...T];for(const t of a)t.alive&&(t.x+=t.vx,t.y+=t.vy,t.vx*=.982,t.vy*=.982,Math.abs(t.vx)<.06&&(t.vx=0),Math.abs(t.vy)<.06&&(t.vy=0),t.x<u+t.r&&(t.x=u+t.r,t.vx=Math.abs(t.vx)*.88),t.x>d-u-t.r&&(t.x=d-u-t.r,t.vx=-Math.abs(t.vx)*.88),t.y<u+t.r&&(t.y=u+t.r,t.vy=Math.abs(t.vy)*.88),t.y>n-u-t.r&&(t.y=n-u-t.r,t.vy=-Math.abs(t.vy)*.88));for(let t=0;t<a.length;t++)for(let s=t+1;s<a.length;s++){const o=a[t],f=a[s];if(!o.alive||!f.alive)continue;const A=f.x-o.x,x=f.y-o.y,g=Math.hypot(A,x);if(g>0&&g<o.r+f.r){const w=A/g,_=x/g,U=(o.r+f.r-g)/2;o.x-=w*U,o.y-=_*U,f.x+=w*U,f.y+=_*U;const z=o.vx-f.vx,H=o.vy-f.vy,W=z*w+H*_;W>0&&(o.vx-=W*w*.95,o.vy-=W*_*.95,f.vx+=W*w*.95,f.vy+=W*_*.95)}}for(const t of T)t.alive&&B.some(([s,o])=>Math.hypot(t.x-s,t.y-o)<17)&&(t.alive=!1,I++,F(t.x,t.y,"#fde047"),M==="me"?r++:y++,typeof playSfx=="function"&&playSfx(M==="me"?"duelCorrect":"coin"),Q());if(B.some(([t,s])=>Math.hypot(l.x-t,l.y-s)<15)&&(l.x=94,l.y=n/2,l.vx=0,l.vy=0,typeof playSfx=="function"&&playSfx("duelWrong")),R&&!G()){R=!1;const t=T.filter(s=>s.alive).length;r>=4||y>=4||t===0?q():(I===0&&(M=M==="me"?"bot":"me"),Q(),M==="bot"&&V())}D(),C||(N=requestAnimationFrame(O))},E=a=>{const t=L.getBoundingClientRect();return{x:(a.clientX-t.left)*(d/t.width),y:(a.clientY-t.top)*(n/t.height)}};L.onpointermove=a=>{C||R||M!=="me"||(k=E(a))},L.onclick=a=>{if(C||R||M!=="me")return;const t=E(a);k=t,S(t.x,t.y,8.6)},$("#poolAutoShoot",m).onclick=()=>{if(C||R||M!=="me")return;const a=T.find(t=>t.alive);a&&(k={x:a.x,y:a.y},S(a.x,a.y,8.8))},m.onclose=()=>{C=!0,cancelAnimationFrame(N),typeof QuickVoice<"u"&&QuickVoice.closePanel()},Q(),N=requestAnimationFrame(O)}const UNDERCOVER_WORD_PAIRS=[{id:"uc01",civ:"Coffee",spy:"Tea",civClues:["Morning roast","Cafe cup","Espresso boost"],spyClues:["Steeped leaf","Herbal mug","Warm brew"]},{id:"uc02",civ:"Guitar",spy:"Violin",civClues:["Six strings","Rock stage","Strum chords"],spyClues:["Bow string","Orchestra wood","Classic solo"]},{id:"uc03",civ:"Beach",spy:"Desert",civClues:["Ocean waves","Sun umbrella","Salty breeze"],spyClues:["Golden dunes","Dry oasis","Hot sand"]},{id:"uc04",civ:"Pizza",spy:"Burger",civClues:["Cheesy slice","Wood oven","Crispy crust"],spyClues:["Stacked patty","Sesame bun","Grill special"]},{id:"uc05",civ:"Cricket",spy:"Baseball",civClues:["Three stumps","Boundary six","Pitch bowler"],spyClues:["Home run","Diamond field","Catcher mitt"]},{id:"uc06",civ:"Train",spy:"Metro",civClues:["Long journey","Sleeper coach","Platform whistle"],spyClues:["City tunnel","Quick commute","Smart card gate"]},{id:"uc07",civ:"Cinema",spy:"Theater",civClues:["Giant screen","Popcorn tub","Trailer lights"],spyClues:["Live actors","Velvet curtain","Stage applause"]},{id:"uc08",civ:"Laptop",spy:"Tablet",civClues:["Hinge keyboard","Coding desk","Trackpad click"],spyClues:["Touch slate","Stylus sketch","Slim screen"]},{id:"uc09",civ:"Mango",spy:"Peach",civClues:["Summer king","Juicy yellow","Sweet pulp"],spyClues:["Fuzzy skin","Orchard fruit","Soft pit"]},{id:"uc10",civ:"Chess",spy:"Checkers",civClues:["Knight jump","Checkmate king","64 squares"],spyClues:["Diagonal hop","Red discs","Double jump"]},{id:"uc11",civ:"Rocket",spy:"Airplane",civClues:["Orbit launch","Countdown fire","Space mission"],spyClues:["Runway takeoff","Cabin window","Cloud cruise"]},{id:"uc12",civ:"Camera",spy:"Telescope",civClues:["Shutter flash","Portrait lens","Photo frame"],spyClues:["Night stars","Tripod zoom","Crater view"]}];function launchUndercoverSpy(i,c,v){const h=v||{},b=window.PvpSyncRules,p=typeof auth<"u"&&auth&&auth.currentUser&&auth.currentUser.uid||typeof me<"u"&&me&&me.uid||"local_me",m={uid:p,name:typeof me<"u"&&me&&me.name||"You",avatar:typeof me<"u"&&me&&me.avatar||"av_b1"},L=[{uid:"bot_uc_1",name:"Aria Nova",avatar:"av_g1"},{uid:"bot_uc_2",name:"Leo Blaze",avatar:"av_b3"},{uid:"bot_uc_3",name:"Zara Star",avatar:"av_g3"}],e=b&&typeof b.resolveMultiSeatRoster=="function"?b.resolveMultiSeatRoster(h,[0,1,2,3],p,m,L):{isLiveOnline:!1,isHost:!0,seats:[{seat:0,uid:p,name:m.name,avatar:m.avatar,kind:"host",isBot:!1,isRealHuman:!0},{seat:1,uid:"bot_uc_1",name:"Aria Nova",avatar:"av_g1",kind:"bot",isBot:!0,isRealHuman:!1},{seat:2,uid:"bot_uc_2",name:"Leo Blaze",avatar:"av_b3",kind:"bot",isBot:!0,isRealHuman:!1},{seat:3,uid:"bot_uc_3",name:"Zara Star",avatar:"av_g3",kind:"bot",isBot:!0,isRealHuman:!1}],shouldRunBotForSeat:a=>!!(a&&a.isBot)},d=c||(i>0?"pro":"standard"),n=window.ShowGamesRules;let B=(n&&typeof n.drawPersistentQuestions=="function"?n.drawPersistentQuestions("undercover_pairs",UNDERCOVER_WORD_PAIRS,1,a=>a.id):[UNDERCOVER_WORD_PAIRS[Math.floor(Math.random()*UNDERCOVER_WORD_PAIRS.length)]])[0]||UNDERCOVER_WORD_PAIRS[0],l=e.seats.map(a=>({id:a.uid,uid:a.uid,kind:a.kind||(a.isBot?"bot":"joined"),name:a.name||"Player",avatar:a.avatar||"av_b1",isMe:a.uid===p,isBot:!!a.isBot,isRealHuman:!a.isBot,alive:!0,isSpy:!1,clue:""})),T=l.length>1?1+Math.floor(Math.random()*(l.length-1)):0;l[T]&&(l[T].isSpy=!0);let P="mic",k=0,r=1,y=20,M=0,R=0,I=!1,C=!1,N="";const G=calcArenaStakePayout(i),F=openFullScreenGameView({gameId:"undercover",title:"Undercover Spy",subMeta:e.isLiveOnline?`Live Room \xB7 ${h.roomCode||"Room"}`:i>0?`${i} \u{1FA99} \xB7 Pro Spy`:"Free Bot",statusText:"Mic Pass",statusTone:"turn",themeClass:"gfs-theme-spy",html:`
       <div id="ucStage" class="uc-velvet-stage">
         <div id="ucBody"></div>
       </div>
-      ${typeof QuickVoice !== 'undefined' ? QuickVoice.renderGameVoiceBar('uc') : ''}
-    `
-  });
-
-  if (typeof QuickVoice !== 'undefined') QuickVoice.bindGameVoiceBar(m, 'uc', 'undercover', '#ucStage');
-
-  let liveSync = null;
-  const pushUcState = () => {
-    if (!liveSync || !roster.isLiveOnline) return;
-    liveSync.pushState({
-      pairId: pair.id,
-      spyId: players[spyIdx] ? players[spyIdx].id : '',
-      phase,
-      turnIdx,
-      roundNo,
-      over,
-      eliminatedId,
-      players: players.map(p => ({ id: p.id, alive: p.alive, clue: p.clue }))
-    });
-  };
-
-  const aliveList = () => players.filter(p => p.alive);
-
-  const finishSpyVote = (picked) => {
-    if (!picked || settled) return;
-    picked.alive = false;
-    eliminatedId = picked.id;
-    over = true;
-    settled = true;
-    phase = 'done';
-    clearInterval(timerId);
-    clearTimeout(botTimer);
-    const won = picked.isSpy;
-    const res = settleArenaMatchOutcome(won ? 'win' : 'lose', stake, 48, 32, 12);
-    if (won) spawnArenaSparks($('#ucStage', m), '#ffd36b', 14);
-    render();
-    const act = $('#ucAct', m);
-    if (act) {
-      act.innerHTML = `<div class="arena-result-card"><b>${esc(res.headline)}</b><small>${won ? `${esc(picked.name)} was Spy (${esc(pair.spy)})` : `Spy was ${esc(players[spyIdx]?.name || 'Spy')} (${esc(pair.spy)})`}</small><button type="button" class="btn gold sm" id="ucAgain" style="margin-top:8px">Play Again</button></div>`;
-      const ag = $('#ucAgain', m);
-      if (ag) ag.onclick = () => openArenaGame('undercover');
-    }
-  };
-
-  const advanceMic = (shouldSync) => {
-    const alive = aliveList();
-    turnIdx++;
-    if (turnIdx >= alive.length) {
-      phase = 'vote';
-      clearInterval(timerId);
-      if (typeof playSfx === 'function') playSfx('turnStart');
-      render();
-      if (shouldSync) pushUcState();
-      return;
-    }
-    turnLeft = 20;
-    if (typeof playSfx === 'function') playSfx('micPass');
-    render();
-    if (shouldSync) pushUcState();
-    scheduleBotSpeak();
-  };
-
-  const scheduleBotSpeak = () => {
-    const alive = aliveList();
-    const curP = alive[turnIdx];
-    const canDrive = curP && (typeof roster.shouldRunBotForSeat === 'function' ? roster.shouldRunBotForSeat(curP) : Boolean(curP.isBot && !roster.isLiveOnline));
-    if (!curP || curP.isMe || !canDrive || phase !== 'mic' || over) return;
-    clearTimeout(botTimer);
-    botTimer = setTimeout(() => {
-      if (phase !== 'mic' || over || !curP.isBot) return;
-      const pool = curP.isSpy
-        ? (botTier === 'pro' ? [pair.spyClues[0], 'Daily favorite', pair.spyClues[2]] : pair.spyClues)
-        : pair.civClues;
-      curP.clue = pool[(roundNo + turnIdx) % pool.length];
-      advanceMic(true);
-    }, 900);
-  };
-
-  const render = () => {
-    const alive = aliveList();
-    const activeP = phase === 'mic' ? alive[turnIdx] : null;
-    const body = $('#ucBody', m);
-    if (!body) return;
-    const myPlayer = players.find(p => p.isMe);
-    const myWord = myPlayer && myPlayer.isSpy ? pair.spy : pair.civ;
-
-    m.setStatus(
-      phase === 'mic' ? `R${roundNo} Mic Pass` : (phase === 'vote' ? 'Vote Spy' : 'Case Closed'),
-      phase === 'vote' ? 'gold' : (phase === 'done' ? 'neutral' : 'turn')
-    );
-
-    const pct = Math.max(0, Math.min(100, Math.round((turnLeft / 20) * 100)));
-    body.innerHTML = `
+      ${typeof QuickVoice<"u"?QuickVoice.renderGameVoiceBar("uc"):""}
+    `});typeof QuickVoice<"u"&&QuickVoice.bindGameVoiceBar(F,"uc","undercover","#ucStage");let Q=null;const q=()=>{!Q||!e.isLiveOnline||Q.pushState({pairId:B.id,spyId:l[T]?l[T].id:"",phase:P,turnIdx:k,roundNo:r,over:I,eliminatedId:N,players:l.map(a=>({id:a.id,alive:a.alive,clue:a.clue}))})},S=()=>l.filter(a=>a.alive),V=a=>{if(!a||C)return;a.alive=!1,N=a.id,I=!0,C=!0,P="done",clearInterval(M),clearTimeout(R);const t=a.isSpy,s=settleArenaMatchOutcome(t?"win":"lose",i,48,32,12);t&&spawnArenaSparks($("#ucStage",F),"#ffd36b",14),E();const o=$("#ucAct",F);if(o){o.innerHTML=`<div class="arena-result-card"><b>${esc(s.headline)}</b><small>${t?`${esc(a.name)} was Spy (${esc(B.spy)})`:`Spy was ${esc(l[T]?.name||"Spy")} (${esc(B.spy)})`}</small><button type="button" class="btn gold sm" id="ucAgain" style="margin-top:8px">Play Again</button></div>`;const f=$("#ucAgain",F);f&&(f.onclick=()=>openArenaGame("undercover"))}},D=a=>{const t=S();if(k++,k>=t.length){P="vote",clearInterval(M),typeof playSfx=="function"&&playSfx("turnStart"),E(),a&&q();return}y=20,typeof playSfx=="function"&&playSfx("micPass"),E(),a&&q(),O()},O=()=>{const t=S()[k],s=t&&(typeof e.shouldRunBotForSeat=="function"?e.shouldRunBotForSeat(t):!!(t.isBot&&!e.isLiveOnline));!t||t.isMe||!s||P!=="mic"||I||(clearTimeout(R),R=setTimeout(()=>{if(P!=="mic"||I||!t.isBot)return;const o=t.isSpy?d==="pro"?[B.spyClues[0],"Daily favorite",B.spyClues[2]]:B.spyClues:B.civClues;t.clue=o[(r+k)%o.length],D(!0)},900))},E=()=>{const a=S(),t=P==="mic"?a[k]:null,s=$("#ucBody",F);if(!s)return;const o=l.find(g=>g.isMe),f=o&&o.isSpy?B.spy:B.civ;F.setStatus(P==="mic"?`R${r} Mic Pass`:P==="vote"?"Vote Spy":"Case Closed",P==="vote"?"gold":P==="done"?"neutral":"turn");const A=Math.max(0,Math.min(100,Math.round(y/20*100)));s.innerHTML=`
       <div class="arena-hud-bar">
-        <span class="hud-pill me">🔑 Word: <b>${esc(myWord)}</b></span>
-        ${stake > 0 ? `<span class="hud-pill gold">Pot ${fmtNum(pay.grossPot)} 🪙</span>` : `<span class="hud-pill neutral">${players.length} Agents</span>`}
-        ${phase === 'mic' ? `<span class="hud-pill bot" id="ucTimer">${turnLeft}s</span>` : `<span class="hud-pill ok">Vote</span>`}
+        <span class="hud-pill me">\u{1F511} Word: <b>${esc(f)}</b></span>
+        ${i>0?`<span class="hud-pill gold">Pot ${fmtNum(G.grossPot)} \u{1FA99}</span>`:`<span class="hud-pill neutral">${l.length} Agents</span>`}
+        ${P==="mic"?`<span class="hud-pill bot" id="ucTimer">${y}s</span>`:'<span class="hud-pill ok">Vote</span>'}
       </div>
-      ${phase === 'mic' ? `<div class="uc-timer-bar"><i id="ucTimerBar" style="width:${pct}%"></i></div>` : ''}
+      ${P==="mic"?`<div class="uc-timer-bar"><i id="ucTimerBar" style="width:${A}%"></i></div>`:""}
       <div class="uc-seats-grid">
-        ${players.map(p => {
-          const speaking = activeP && activeP.id === p.id;
-          return `<div class="uc-seat uc-glass-seat ${!p.alive ? 'out' : ''} ${speaking ? 'speaking' : ''}">
-            <div class="uc-av-ring">${av(p, 44)}</div>
-            <b>${esc(p.name)}</b>
-            <span class="uc-clue">${p.clue ? `"${esc(p.clue)}"` : (speaking ? '🎙️ ON AIR' : (p.alive ? 'Listening…' : 'Eliminated'))}</span>
-          </div>`;
-        }).join('')}
+        ${l.map(g=>{const w=t&&t.id===g.id;return`<div class="uc-seat uc-glass-seat ${g.alive?"":"out"} ${w?"speaking":""}">
+            <div class="uc-av-ring">${av(g,44)}</div>
+            <b>${esc(g.name)}</b>
+            <span class="uc-clue">${g.clue?`"${esc(g.clue)}"`:w?"\u{1F399}\uFE0F ON AIR":g.alive?"Listening\u2026":"Eliminated"}</span>
+          </div>`}).join("")}
       </div>
       <div id="ucAct" style="margin-top:10px"></div>
-    `;
-
-    const act = $('#ucAct', m);
-    if (phase === 'mic' && activeP) {
-      if (activeP.isMe) {
-        act.innerHTML = `
+    `;const x=$("#ucAct",F);if(P==="mic"&&t)if(t.isMe){x.innerHTML=`
           <div class="row" style="gap:6px">
-            <input id="ucClueIn" maxlength="40" placeholder="Clue for ${esc(myWord)}..." style="flex:1">
-            <button type="button" class="btn gold sm" id="ucPassBtn">Pass Mic →</button>
+            <input id="ucClueIn" maxlength="40" placeholder="Clue for ${esc(f)}..." style="flex:1">
+            <button type="button" class="btn gold sm" id="ucPassBtn">Pass Mic \u2192</button>
           </div>
-        `;
-        const submitClue = () => {
-          activeP.clue = ($('#ucClueIn', m).value || '').trim() || 'Classic pick';
-          advanceMic(true);
-        };
-        $('#ucPassBtn', m).onclick = submitClue;
-        $('#ucClueIn', m).onkeydown = e => { if (e.key === 'Enter') submitClue(); };
-      } else {
-        act.innerHTML = `<div class="mp-sys-line">🎙️ ${esc(activeP.name)} ${activeP.isBot ? 'speaking…' : 'is entering a clue…'}</div>`;
-      }
-    } else if (phase === 'vote') {
-      act.innerHTML = `
+        `;const g=()=>{t.clue=($("#ucClueIn",F).value||"").trim()||"Classic pick",D(!0)};$("#ucPassBtn",F).onclick=g,$("#ucClueIn",F).onkeydown=w=>{w.key==="Enter"&&g()}}else x.innerHTML=`<div class="mp-sys-line">\u{1F399}\uFE0F ${esc(t.name)} ${t.isBot?"speaking\u2026":"is entering a clue\u2026"}</div>`;else P==="vote"&&(x.innerHTML=`
         <div style="font-size:12px;font-weight:800;margin-bottom:6px;color:var(--gold)">Vote the Undercover Spy:</div>
         <div class="row wrap" style="gap:6px">
-          ${alive.filter(p => !p.isMe).map(p => `<button type="button" class="btn sm ghost" data-ucvote="${esc(p.id)}" style="flex:1">${esc(p.name)}</button>`).join('')}
+          ${a.filter(g=>!g.isMe).map(g=>`<button type="button" class="btn sm ghost" data-ucvote="${esc(g.id)}" style="flex:1">${esc(g.name)}</button>`).join("")}
         </div>
-      `;
-      $$('[data-ucvote]', act).forEach(b => {
-        b.onclick = () => {
-          const picked = players.find(x => x.id === b.dataset.ucvote);
-          if (!picked) return;
-          finishSpyVote(picked);
-          pushUcState();
-        };
-      });
-    }
-  };
-
-  if (roster.isLiveOnline && typeof window.createLiveMatchSync === 'function' && (o.roomId || o.roomCode)) {
-    liveSync = window.createLiveMatchSync({
-      roomId: o.roomId || o.roomCode,
-      roomCode: o.roomCode || '',
-      gameId: 'undercover',
-      myUid,
-      myName: myProfile.name,
-      oppUids: players.filter(p => !p.isMe && !p.isBot).map(p => p.id),
-      onState: (remote) => {
-        if (!remote) return;
-        if (remote.pairId) {
-          const foundPair = UNDERCOVER_WORD_PAIRS.find(p => p.id === remote.pairId);
-          if (foundPair) pair = foundPair;
-        }
-        if (remote.spyId) {
-          const si = players.findIndex(p => p.id === remote.spyId);
-          if (si >= 0) {
-            spyIdx = si;
-            players.forEach((p, idx) => { p.isSpy = idx === si; });
-          }
-        }
-        if (Array.isArray(remote.players)) {
-          remote.players.forEach(rp => {
-            const loc = players.find(p => p.id === rp.id);
-            if (loc) {
-              loc.alive = rp.alive !== false;
-              loc.clue = rp.clue || '';
-            }
-          });
-        }
-        if (typeof remote.turnIdx === 'number') turnIdx = remote.turnIdx;
-        if (typeof remote.roundNo === 'number') roundNo = remote.roundNo;
-        if (remote.phase) phase = remote.phase;
-        turnLeft = 20;
-        if (remote.over && remote.eliminatedId) {
-          const picked = players.find(p => p.id === remote.eliminatedId);
-          if (picked) { finishSpyVote(picked); return; }
-        }
-        render();
-        scheduleBotSpeak();
-      },
-      onLeaveRequest: () => { if (typeof m.close === 'function') m.close(); }
-    });
-    liveSync.mountConnectionBanner(m);
-    if (roster.isHost) pushUcState();
-  }
-
-  timerId = setInterval(() => {
-    if (over || phase !== 'mic') return;
-    const alive = aliveList();
-    const curP = alive[turnIdx];
-    if (roster.isLiveOnline && curP && !curP.isMe && !curP.isBot) return;
-    turnLeft--;
-    const tEl = $('#ucTimer', m);
-    if (tEl) tEl.textContent = Math.max(0, turnLeft) + 's';
-    const bEl = $('#ucTimerBar', m);
-    if (bEl) bEl.style.width = Math.max(0, Math.round((turnLeft / 20) * 100)) + '%';
-    if (turnLeft <= 0) {
-      if (curP && !curP.clue) curP.clue = 'Passed turn';
-      advanceMic(true);
-    }
-  }, 1000);
-  m.onclose = () => {
-    over = true;
-    clearInterval(timerId);
-    clearTimeout(botTimer);
-    if (liveSync) { try { liveSync.destroy(); } catch {} liveSync = null; }
-    if (typeof QuickVoice !== 'undefined') QuickVoice.closePanel();
-  };
-  render();
-  scheduleBotSpeak();
-}
-
-/* 4. SQUAD TRIVIA 1v1 */
-const SQUAD_TRIVIA_BANK = [
-  { id: 'sq01', q: 'Which planet has the most moons?', o: ['Mars', 'Saturn', 'Venus', 'Mercury'], a: 1 },
-  { id: 'sq02', q: '18 × 7 = ?', o: ['116', '126', '132', '124'], a: 1 },
-  { id: 'sq03', q: 'SI unit of electrical resistance?', o: ['Watt', 'Volt', 'Ohm', 'Tesla'], a: 2 },
-  { id: 'sq04', q: 'Capital of South Korea?', o: ['Busan', 'Osaka', 'Seoul', 'Taipei'], a: 2 },
-  { id: 'sq05', q: 'Chemical symbol for Potassium?', o: ['Po', 'K', 'Pt', 'P'], a: 1 },
-  { id: 'sq06', q: 'Which river flows through Cairo?', o: ['Amazon', 'Nile', 'Danube', 'Euphrates'], a: 1 },
-  { id: 'sq07', q: 'What is the square root of 225?', o: ['13', '14', '15', '16'], a: 2 },
-  { id: 'sq08', q: 'Which vitamin prevents scurvy?', o: ['Vitamin A', 'Vitamin B12', 'Vitamin C', 'Vitamin D'], a: 2 },
-  { id: 'sq09', q: 'Which country is known as the Land of the Rising Sun?', o: ['Thailand', 'Japan', 'Vietnam', 'Nepal'], a: 1 },
-  { id: 'sq10', q: 'How many players are on a standard soccer team on the field?', o: ['9', '10', '11', '12'], a: 2 },
-  { id: 'sq11', q: 'Which gas is essential for human respiration?', o: ['Nitrogen', 'Oxygen', 'Argon', 'Neon'], a: 1 },
-  { id: 'sq12', q: 'What is the hardest naturally occurring mineral?', o: ['Quartz', 'Topaz', 'Diamond', 'Corundum'], a: 2 },
-  { id: 'sq13', q: 'Who painted the Mona Lisa?', o: ['Picasso', 'Van Gogh', 'Leonardo da Vinci', 'Michelangelo'], a: 2 },
-  { id: 'sq14', q: 'Which continent has the Sahara Desert?', o: ['Asia', 'Africa', 'Australia', 'South America'], a: 1 },
-  { id: 'sq15', q: '25% of 360 equals?', o: ['80', '85', '90', '95'], a: 2 },
-  { id: 'sq16', q: 'Which blood cells fight infections?', o: ['Red blood cells', 'White blood cells', 'Platelets', 'Plasma'], a: 1 },
-  { id: 'sq17', q: 'What is the capital of Canada?', o: ['Toronto', 'Vancouver', 'Ottawa', 'Montreal'], a: 2 },
-  { id: 'sq18', q: 'Which instrument measures atmospheric pressure?', o: ['Thermometer', 'Barometer', 'Hygrometer', 'Anemometer'], a: 1 },
-  { id: 'sq19', q: 'How many degrees are in the interior angles of a triangle?', o: ['90°', '180°', '270°', '360°'], a: 1 },
-  { id: 'sq20', q: 'Which ocean lies between Europe and North America?', o: ['Indian', 'Pacific', 'Atlantic', 'Southern'], a: 2 }
-];
-
-function launchSquadTrivia(stake, rival, botTierRaw, opts) {
-  const o = opts || {};
-  const Pvp = window.PvpSyncRules;
-  const myUid = (typeof auth !== 'undefined' && auth && auth.currentUser && auth.currentUser.uid) || (typeof me !== 'undefined' && me && me.uid) || 'local_me';
-  const myProfile = { uid: myUid, name: (typeof me !== 'undefined' && me && me.name) || 'You', avatar: (typeof me !== 'undefined' && me && me.avatar) || 'av_b1' };
-  const ctrl = Pvp && typeof Pvp.resolve2PControl === 'function'
-    ? Pvp.resolve2PControl({ ...o, rival: rival || o.rival, botTier: botTierRaw || o.botTier }, myUid, myProfile)
-    : { isLiveOnline: false, botAllowed: true, mySide: 'p1', oppUid: '', oppName: rival?.name || 'Rival Bot' };
-
-  const botTier = botTierRaw || (stake > 0 ? 'pro' : 'standard');
-  const SR = window.ShowGamesRules;
-  let qs = SR && typeof SR.drawPersistentQuestions === 'function'
-    ? SR.drawPersistentQuestions('squad_trivia', SQUAD_TRIVIA_BANK, 5, q => q.id)
-    : SQUAD_TRIVIA_BANK.slice(0, 5);
-  let idx = 0, myScore = 0, oppScore = 0, oppDone = !ctrl.isLiveOnline, streak = 0, locked = false, over = false, settled = false;
-  let nextTimer = 0;
-  const oppName = ctrl.oppName || rival?.name || (ctrl.isLiveOnline ? 'Friend' : (botTier === 'pro' ? 'Apex Pro Bot' : 'Rival Bot'));
-  const pay = calcArenaStakePayout(stake);
-
-  const m = openFullScreenGameView({
-    gameId: 'squad_arena',
-    title: 'Squad Trivia 1v1',
-    subMeta: ctrl.isLiveOnline
-      ? `Live PvP · ${o.roomCode || 'Room'}`
-      : (stake > 0 ? `${stake} 🪙 · Pro Bot` : 'Free Bot'),
-    statusText: 'Q 1/5',
-    statusTone: 'turn',
-    themeClass: 'gfs-theme-trivia',
-    html: `
+      `,$$("[data-ucvote]",x).forEach(g=>{g.onclick=()=>{const w=l.find(_=>_.id===g.dataset.ucvote);w&&(V(w),q())}}))};e.isLiveOnline&&typeof window.createLiveMatchSync=="function"&&(h.roomId||h.roomCode)&&(Q=window.createLiveMatchSync({roomId:h.roomId||h.roomCode,roomCode:h.roomCode||"",gameId:"undercover",myUid:p,myName:m.name,oppUids:l.filter(a=>!a.isMe&&!a.isBot).map(a=>a.id),onState:a=>{if(a){if(a.pairId){const t=UNDERCOVER_WORD_PAIRS.find(s=>s.id===a.pairId);t&&(B=t)}if(a.spyId){const t=l.findIndex(s=>s.id===a.spyId);t>=0&&(T=t,l.forEach((s,o)=>{s.isSpy=o===t}))}if(Array.isArray(a.players)&&a.players.forEach(t=>{const s=l.find(o=>o.id===t.id);s&&(s.alive=t.alive!==!1,s.clue=t.clue||"")}),typeof a.turnIdx=="number"&&(k=a.turnIdx),typeof a.roundNo=="number"&&(r=a.roundNo),a.phase&&(P=a.phase),y=20,a.over&&a.eliminatedId){const t=l.find(s=>s.id===a.eliminatedId);if(t){V(t);return}}E(),O()}},onLeaveRequest:()=>{typeof F.close=="function"&&F.close()}}),Q.mountConnectionBanner(F),e.isHost&&q()),M=setInterval(()=>{if(I||P!=="mic")return;const t=S()[k];if(e.isLiveOnline&&t&&!t.isMe&&!t.isBot)return;y--;const s=$("#ucTimer",F);s&&(s.textContent=Math.max(0,y)+"s");const o=$("#ucTimerBar",F);o&&(o.style.width=Math.max(0,Math.round(y/20*100))+"%"),y<=0&&(t&&!t.clue&&(t.clue="Passed turn"),D(!0))},1e3),F.onclose=()=>{if(I=!0,clearInterval(M),clearTimeout(R),Q){try{Q.destroy()}catch{}Q=null}typeof QuickVoice<"u"&&QuickVoice.closePanel()},E(),O()}const SQUAD_TRIVIA_BANK=[{id:"sq01",q:"Which planet has the most moons?",o:["Mars","Saturn","Venus","Mercury"],a:1},{id:"sq02",q:"18 \xD7 7 = ?",o:["116","126","132","124"],a:1},{id:"sq03",q:"SI unit of electrical resistance?",o:["Watt","Volt","Ohm","Tesla"],a:2},{id:"sq04",q:"Capital of South Korea?",o:["Busan","Osaka","Seoul","Taipei"],a:2},{id:"sq05",q:"Chemical symbol for Potassium?",o:["Po","K","Pt","P"],a:1},{id:"sq06",q:"Which river flows through Cairo?",o:["Amazon","Nile","Danube","Euphrates"],a:1},{id:"sq07",q:"What is the square root of 225?",o:["13","14","15","16"],a:2},{id:"sq08",q:"Which vitamin prevents scurvy?",o:["Vitamin A","Vitamin B12","Vitamin C","Vitamin D"],a:2},{id:"sq09",q:"Which country is known as the Land of the Rising Sun?",o:["Thailand","Japan","Vietnam","Nepal"],a:1},{id:"sq10",q:"How many players are on a standard soccer team on the field?",o:["9","10","11","12"],a:2},{id:"sq11",q:"Which gas is essential for human respiration?",o:["Nitrogen","Oxygen","Argon","Neon"],a:1},{id:"sq12",q:"What is the hardest naturally occurring mineral?",o:["Quartz","Topaz","Diamond","Corundum"],a:2},{id:"sq13",q:"Who painted the Mona Lisa?",o:["Picasso","Van Gogh","Leonardo da Vinci","Michelangelo"],a:2},{id:"sq14",q:"Which continent has the Sahara Desert?",o:["Asia","Africa","Australia","South America"],a:1},{id:"sq15",q:"25% of 360 equals?",o:["80","85","90","95"],a:2},{id:"sq16",q:"Which blood cells fight infections?",o:["Red blood cells","White blood cells","Platelets","Plasma"],a:1},{id:"sq17",q:"What is the capital of Canada?",o:["Toronto","Vancouver","Ottawa","Montreal"],a:2},{id:"sq18",q:"Which instrument measures atmospheric pressure?",o:["Thermometer","Barometer","Hygrometer","Anemometer"],a:1},{id:"sq19",q:"How many degrees are in the interior angles of a triangle?",o:["90\xB0","180\xB0","270\xB0","360\xB0"],a:1},{id:"sq20",q:"Which ocean lies between Europe and North America?",o:["Indian","Pacific","Atlantic","Southern"],a:2}];function launchSquadTrivia(i,c,v,h){const b=h||{},p=window.PvpSyncRules,m=typeof auth<"u"&&auth&&auth.currentUser&&auth.currentUser.uid||typeof me<"u"&&me&&me.uid||"local_me",L={uid:m,name:typeof me<"u"&&me&&me.name||"You",avatar:typeof me<"u"&&me&&me.avatar||"av_b1"},e=p&&typeof p.resolve2PControl=="function"?p.resolve2PControl({...b,rival:c||b.rival,botTier:v||b.botTier},m,L):{isLiveOnline:!1,botAllowed:!0,mySide:"p1",oppUid:"",oppName:c?.name||"Rival Bot"},d=v||(i>0?"pro":"standard"),n=window.ShowGamesRules;let u=n&&typeof n.drawPersistentQuestions=="function"?n.drawPersistentQuestions("squad_trivia",SQUAD_TRIVIA_BANK,5,S=>S.id):SQUAD_TRIVIA_BANK.slice(0,5),B=0,l=0,T=0,P=!e.isLiveOnline,k=0,r=!1,y=!1,M=!1,R=0;const I=e.oppName||c?.name||(e.isLiveOnline?"Friend":d==="pro"?"Apex Pro Bot":"Rival Bot"),C=calcArenaStakePayout(i),N=openFullScreenGameView({gameId:"squad_arena",title:"Squad Trivia 1v1",subMeta:e.isLiveOnline?`Live PvP \xB7 ${b.roomCode||"Room"}`:i>0?`${i} \u{1FA99} \xB7 Pro Bot`:"Free Bot",statusText:"Q 1/5",statusTone:"turn",themeClass:"gfs-theme-trivia",html:`
       <div id="sqStage" class="sq-glass-stage">
         <div id="sqBody"></div>
       </div>
-      ${typeof QuickVoice !== 'undefined' ? QuickVoice.renderGameVoiceBar('sq') : ''}
-    `
-  });
-
-  if (typeof QuickVoice !== 'undefined') QuickVoice.bindGameVoiceBar(m, 'sq', 'squad_arena', '#sqStage');
-
-  let liveSync = null;
-  const scoresByUid = { [myUid]: { score: 0, idx: 0, done: false } };
-  const pushTriviaState = () => {
-    if (!liveSync || !ctrl.isLiveOnline) return;
-    scoresByUid[myUid] = { score: myScore, idx, done: idx >= qs.length };
-    liveSync.pushState({
-      qIds: qs.map(q => q.id),
-      scoresByUid
-    });
-  };
-
-  const render = () => {
-    const body = $('#sqBody', m);
-    if (!body) return;
-    if (idx >= qs.length) {
-      if (ctrl.isLiveOnline && !oppDone) {
-        m.setStatus(`Waiting for ${oppName}…`, 'bot');
-        body.innerHTML = `
+      ${typeof QuickVoice<"u"?QuickVoice.renderGameVoiceBar("sq"):""}
+    `});typeof QuickVoice<"u"&&QuickVoice.bindGameVoiceBar(N,"sq","squad_arena","#sqStage");let G=null;const F={[m]:{score:0,idx:0,done:!1}},Q=()=>{!G||!e.isLiveOnline||(F[m]={score:l,idx:B,done:B>=u.length},G.pushState({qIds:u.map(S=>S.id),scoresByUid:F}))},q=()=>{const S=$("#sqBody",N);if(!S)return;if(B>=u.length){if(e.isLiveOnline&&!P){N.setStatus(`Waiting for ${I}\u2026`,"bot"),S.innerHTML=`
           <div class="arena-hud-bar">
-            <span class="hud-pill me">You: ${myScore}</span>
+            <span class="hud-pill me">You: ${l}</span>
             <span class="hud-pill neutral">Done 5/5</span>
-            <span class="hud-pill bot">${esc(oppName)}: ${oppScore}</span>
+            <span class="hud-pill bot">${esc(I)}: ${T}</span>
           </div>
-          <div class="arena-result-card"><b>Waiting for ${esc(oppName)}…</b><small>Your score (${myScore}) is locked. Result reveals as soon as ${esc(oppName)} finishes.</small></div>
-        `;
-        return;
-      }
-      over = true;
-      if (!settled) {
-        settled = true;
-        const outcome = myScore > oppScore ? 'win' : (myScore === oppScore ? 'tie' : 'lose');
-        const res = settleArenaMatchOutcome(outcome, stake, 42, 28, 10);
-        if (outcome === 'win') spawnArenaSparks($('#sqStage', m), '#ffd36b', 16);
-        m.setStatus('Finished', outcome === 'win' ? 'ok' : 'bot');
-        body.innerHTML = `<div class="arena-result-card"><b>${esc(res.headline)}</b><small>Score ${myScore} – ${oppScore} · ${esc(res.detail)}</small><button type="button" class="btn gold sm" id="sqAgain" style="margin-top:8px">Rematch</button></div>`;
-        const ag = $('#sqAgain', m);
-        if (ag) ag.onclick = () => openArenaGame('squad_arena', rival?.uid);
-      }
-      return;
-    }
-    const q = qs[idx];
-    const progress = Math.round(((idx + 1) / qs.length) * 100);
-    m.setStatus(`Q ${idx + 1}/${qs.length}`, 'turn');
-    body.innerHTML = `
+          <div class="arena-result-card"><b>Waiting for ${esc(I)}\u2026</b><small>Your score (${l}) is locked. Result reveals as soon as ${esc(I)} finishes.</small></div>
+        `;return}if(y=!0,!M){M=!0;const O=l>T?"win":l===T?"tie":"lose",E=settleArenaMatchOutcome(O,i,42,28,10);O==="win"&&spawnArenaSparks($("#sqStage",N),"#ffd36b",16),N.setStatus("Finished",O==="win"?"ok":"bot"),S.innerHTML=`<div class="arena-result-card"><b>${esc(E.headline)}</b><small>Score ${l} \u2013 ${T} \xB7 ${esc(E.detail)}</small><button type="button" class="btn gold sm" id="sqAgain" style="margin-top:8px">Rematch</button></div>`;const a=$("#sqAgain",N);a&&(a.onclick=()=>openArenaGame("squad_arena",c?.uid))}return}const V=u[B],D=Math.round((B+1)/u.length*100);N.setStatus(`Q ${B+1}/${u.length}`,"turn"),S.innerHTML=`
       <div class="arena-hud-bar">
-        <span class="hud-pill me active-turn">You: ${myScore}${streak >= 2 ? ` 🔥${streak}` : ''}</span>
-        ${stake > 0 ? `<span class="hud-pill gold">Pot ${fmtNum(pay.grossPot)} 🪙</span>` : `<span class="hud-pill neutral">5 Rounds</span>`}
-        <span class="hud-pill bot">${esc(oppName)}: ${oppScore}</span>
+        <span class="hud-pill me active-turn">You: ${l}${k>=2?` \u{1F525}${k}`:""}</span>
+        ${i>0?`<span class="hud-pill gold">Pot ${fmtNum(C.grossPot)} \u{1FA99}</span>`:'<span class="hud-pill neutral">5 Rounds</span>'}
+        <span class="hud-pill bot">${esc(I)}: ${T}</span>
       </div>
-      <div class="sq-prog-bar"><i style="width:${progress}%"></i></div>
-      <div class="sq-question-glass"><b>${esc(q.q)}</b></div>
-      <div class="sq-opts-grid">${q.o.map((opt, i) => `<button type="button" class="sq-opt-btn" data-sqa="${i}"><span class="sq-opt-ltr">${String.fromCharCode(65 + i)}</span><span>${esc(opt)}</span></button>`).join('')}</div>
-    `;
-    $$('[data-sqa]', body).forEach(b => {
-      b.onclick = () => {
-        if (over || locked) return;
-        locked = true;
-        const pick = Number(b.dataset.sqa);
-        const ok = pick === q.a;
-        b.classList.add(ok ? 'correct' : 'wrong');
-        const rightBtn = body.querySelector(`[data-sqa="${q.a}"]`);
-        if (rightBtn) rightBtn.classList.add('correct');
-        if (ok) {
-          streak++;
-          myScore += 20;
-          spawnArenaSparks($('#sqStage', m), '#34d399', 10);
-        } else {
-          streak = 0;
-        }
-        // Hard-block bot score simulation in live friend/PvP rooms
-        if (!ctrl.isLiveOnline && ctrl.botAllowed) {
-          const botAcc = botTier === 'pro' ? (oppScore <= myScore ? 0.86 : 0.78) : (oppScore < myScore ? 0.72 : 0.60);
-          if (Math.random() < botAcc) oppScore += 20;
-        }
-        if (typeof playSfx === 'function') playSfx(ok ? 'duelCorrect' : 'duelWrong');
-        clearTimeout(nextTimer);
-        nextTimer = setTimeout(() => {
-          if (over) return;
-          idx++;
-          locked = false;
-          pushTriviaState();
-          render();
-        }, 420);
-      };
-    });
-  };
-
-  if (ctrl.isLiveOnline && typeof window.createLiveMatchSync === 'function' && (o.roomId || o.roomCode)) {
-    liveSync = window.createLiveMatchSync({
-      roomId: o.roomId || o.roomCode,
-      roomCode: o.roomCode || '',
-      gameId: 'squad_arena',
-      myUid,
-      myName: myProfile.name,
-      oppUids: ctrl.oppUid ? [ctrl.oppUid] : [],
-      onState: (remote) => {
-        if (!remote) return;
-        if (Array.isArray(remote.qIds) && remote.qIds.length && idx === 0 && !locked) {
-          const syncedQs = remote.qIds.map(id => SQUAD_TRIVIA_BANK.find(q => q.id === id)).filter(Boolean);
-          if (syncedQs.length === remote.qIds.length) qs = syncedQs;
-        }
-        if (remote.scoresByUid && typeof remote.scoresByUid === 'object') {
-          Object.keys(remote.scoresByUid).forEach(uid => {
-            if (uid !== myUid) {
-              scoresByUid[uid] = remote.scoresByUid[uid];
-              oppScore = Number(remote.scoresByUid[uid]?.score || 0);
-              oppDone = Boolean(remote.scoresByUid[uid]?.done);
-            }
-          });
-        }
-        render();
-      },
-      onLeaveRequest: () => { if (typeof m.close === 'function') m.close(); }
-    });
-    liveSync.mountConnectionBanner(m);
-    if (ctrl.mySide === 'p1') pushTriviaState();
-  }
-
-  m.onclose = () => {
-    over = true;
-    clearTimeout(nextTimer);
-    if (liveSync) { try { liveSync.destroy(); } catch {} liveSync = null; }
-    if (typeof QuickVoice !== 'undefined') QuickVoice.closePanel();
-  };
-  render();
-}
-
-/* 5. LUDO EXPRESS */
-function launchLudoExpress(stake, rival, botTierRaw, opts) {
-  const o = opts || {};
-  const Pvp = window.PvpSyncRules;
-  const myUid = (typeof auth !== 'undefined' && auth && auth.currentUser && auth.currentUser.uid) || (typeof me !== 'undefined' && me && me.uid) || 'local_me';
-  const myProfile = { uid: myUid, name: (typeof me !== 'undefined' && me && me.name) || 'You', avatar: (typeof me !== 'undefined' && me && me.avatar) || 'av_b1' };
-  const ctrl = Pvp && typeof Pvp.resolve2PControl === 'function'
-    ? Pvp.resolve2PControl({ ...o, rival: rival || o.rival, botTier: botTierRaw || o.botTier }, myUid, myProfile)
-    : { isLiveOnline: false, isLocalPassAndPlay: false, botAllowed: true, mySide: 'p1', oppSide: 'p2', oppUid: '', oppName: rival?.name || 'Turbo Bot' };
-
-  const botTier = botTierRaw || (stake > 0 ? 'pro' : 'standard');
-  const goal = 24;
-  const BOOST_TILES = { 5: 9, 14: 18 };
-  const SAFE_STARS = new Set([6, 12, 19]);
-  const mySlot = ctrl.mySide || 'p1';
-  const oppSlot = ctrl.oppSide || 'p2';
-  let p1Pos = 0, p2Pos = 0, turn = 'p1', over = false, settled = false, rolling = false;
-  let lastDie = 6;
-  let rollTimer = 0, botTimer = 0;
-  let logTxt = 'Tap Dice to race across the 24-tile board';
-  const oppName = ctrl.oppName || rival?.name || (ctrl.isLiveOnline ? 'Friend' : (botTier === 'pro' ? 'Turbo Pro Bot' : 'Turbo Bot'));
-  const pay = calcArenaStakePayout(stake);
-
-  const isMyTurnNow = () => {
-    if (over) return false;
-    return Pvp && typeof Pvp.canActOn2PTurn === 'function'
-      ? Pvp.canActOn2PTurn(turn, ctrl)
-      : (turn === mySlot);
-  };
-
-  const m = openFullScreenGameView({
-    gameId: 'ludo_snakes',
-    title: 'Ludo Express',
-    subMeta: ctrl.isLiveOnline
-      ? `Live PvP · ${o.roomCode || 'Room'}`
-      : (stake > 0 ? `${stake} 🪙 · Pro Bot` : 'Free Bot'),
-    statusText: isMyTurnNow() ? 'Your Roll' : `${oppName}…`,
-    statusTone: isMyTurnNow() ? 'turn' : 'bot',
-    themeClass: 'gfs-theme-wood',
-    html: `
+      <div class="sq-prog-bar"><i style="width:${D}%"></i></div>
+      <div class="sq-question-glass"><b>${esc(V.q)}</b></div>
+      <div class="sq-opts-grid">${V.o.map((O,E)=>`<button type="button" class="sq-opt-btn" data-sqa="${E}"><span class="sq-opt-ltr">${String.fromCharCode(65+E)}</span><span>${esc(O)}</span></button>`).join("")}</div>
+    `,$$("[data-sqa]",S).forEach(O=>{O.onclick=()=>{if(y||r)return;r=!0;const a=Number(O.dataset.sqa)===V.a;O.classList.add(a?"correct":"wrong");const t=S.querySelector(`[data-sqa="${V.a}"]`);if(t&&t.classList.add("correct"),a?(k++,l+=20,spawnArenaSparks($("#sqStage",N),"#34d399",10)):k=0,!e.isLiveOnline&&e.botAllowed){const s=d==="pro"?T<=l?.86:.78:T<l?.72:.6;Math.random()<s&&(T+=20)}typeof playSfx=="function"&&playSfx(a?"duelCorrect":"duelWrong"),clearTimeout(R),R=setTimeout(()=>{y||(B++,r=!1,Q(),q())},420)}})};e.isLiveOnline&&typeof window.createLiveMatchSync=="function"&&(b.roomId||b.roomCode)&&(G=window.createLiveMatchSync({roomId:b.roomId||b.roomCode,roomCode:b.roomCode||"",gameId:"squad_arena",myUid:m,myName:L.name,oppUids:e.oppUid?[e.oppUid]:[],onState:S=>{if(S){if(Array.isArray(S.qIds)&&S.qIds.length&&B===0&&!r){const V=S.qIds.map(D=>SQUAD_TRIVIA_BANK.find(O=>O.id===D)).filter(Boolean);V.length===S.qIds.length&&(u=V)}S.scoresByUid&&typeof S.scoresByUid=="object"&&Object.keys(S.scoresByUid).forEach(V=>{V!==m&&(F[V]=S.scoresByUid[V],T=Number(S.scoresByUid[V]?.score||0),P=!!S.scoresByUid[V]?.done)}),q()}},onLeaveRequest:()=>{typeof N.close=="function"&&N.close()}}),G.mountConnectionBanner(N),e.mySide==="p1"&&Q()),N.onclose=()=>{if(y=!0,clearTimeout(R),G){try{G.destroy()}catch{}G=null}typeof QuickVoice<"u"&&QuickVoice.closePanel()},q()}function launchLudoExpress(i,c,v,h){const b=h||{},p=window.PvpSyncRules,m=typeof auth<"u"&&auth&&auth.currentUser&&auth.currentUser.uid||typeof me<"u"&&me&&me.uid||"local_me",L={uid:m,name:typeof me<"u"&&me&&me.name||"You",avatar:typeof me<"u"&&me&&me.avatar||"av_b1"},e=p&&typeof p.resolve2PControl=="function"?p.resolve2PControl({...b,rival:c||b.rival,botTier:v||b.botTier},m,L):{isLiveOnline:!1,isLocalPassAndPlay:!1,botAllowed:!0,mySide:"p1",oppSide:"p2",oppUid:"",oppName:c?.name||"Turbo Bot"},d=v||(i>0?"pro":"standard"),n=24,u={5:9,14:18},B=new Set([6,12,19]),l=e.mySide||"p1",T=e.oppSide||"p2";let P=0,k=0,r="p1",y=!1,M=!1,R=!1,I=6,C=0,N=0,G="Tap Dice to race across the 24-tile board";const F=e.oppName||c?.name||(e.isLiveOnline?"Friend":d==="pro"?"Turbo Pro Bot":"Turbo Bot"),Q=calcArenaStakePayout(i),q=()=>y?!1:p&&typeof p.canActOn2PTurn=="function"?p.canActOn2PTurn(r,e):r===l,S=openFullScreenGameView({gameId:"ludo_snakes",title:"Ludo Express",subMeta:e.isLiveOnline?`Live PvP \xB7 ${b.roomCode||"Room"}`:i>0?`${i} \u{1FA99} \xB7 Pro Bot`:"Free Bot",statusText:q()?"Your Roll":`${F}\u2026`,statusTone:q()?"turn":"bot",themeClass:"gfs-theme-wood",html:`
       <div id="ldStage" class="ludo-wood-stage">
         <div id="ldBody"></div>
       </div>
-      ${typeof QuickVoice !== 'undefined' ? QuickVoice.renderGameVoiceBar('ld') : ''}
-    `
-  });
-
-  if (typeof QuickVoice !== 'undefined') QuickVoice.bindGameVoiceBar(m, 'ld', 'ludo_snakes', '#ldStage');
-
-  let liveSync = null;
-  const pushLudoExpState = () => {
-    if (!liveSync || !ctrl.isLiveOnline) return;
-    liveSync.pushState({ p1Pos, p2Pos, turn, lastDie, logTxt, over });
-  };
-
-  const diePipsSvg = (val) => {
-    const map = {
-      1: [[24, 24]],
-      2: [[14, 14], [34, 34]],
-      3: [[14, 14], [24, 24], [34, 34]],
-      4: [[14, 14], [34, 14], [14, 34], [34, 34]],
-      5: [[14, 14], [34, 14], [24, 24], [14, 34], [34, 34]],
-      6: [[14, 13], [34, 13], [14, 24], [34, 24], [14, 35], [34, 35]]
-    };
-    const pts = map[val] || map[6];
-    return `<svg viewBox="0 0 48 48" width="44" height="44" class="ludo-die-svg ${rolling ? 'rolling' : ''}" aria-hidden="true">
+      ${typeof QuickVoice<"u"?QuickVoice.renderGameVoiceBar("ld"):""}
+    `});typeof QuickVoice<"u"&&QuickVoice.bindGameVoiceBar(S,"ld","ludo_snakes","#ldStage");let V=null;const D=()=>{!V||!e.isLiveOnline||V.pushState({p1Pos:P,p2Pos:k,turn:r,lastDie:I,logTxt:G,over:y})},O=o=>{const f={1:[[24,24]],2:[[14,14],[34,34]],3:[[14,14],[24,24],[34,34]],4:[[14,14],[34,14],[14,34],[34,34]],5:[[14,14],[34,14],[24,24],[14,34],[34,34]],6:[[14,13],[34,13],[14,24],[34,24],[14,35],[34,35]]},A=f[o]||f[6];return`<svg viewBox="0 0 48 48" width="44" height="44" class="ludo-die-svg ${R?"rolling":""}" aria-hidden="true">
       <defs>
         <linearGradient id="dieIvory" x1="0" y1="0" x2="1" y2="1">
           <stop offset="0%" stop-color="#ffffff"/><stop offset="100%" stop-color="#e2e8f0"/>
         </linearGradient>
       </defs>
       <rect x="3" y="3" width="42" height="42" rx="11" fill="url(#dieIvory)" stroke="#fbbf24" stroke-width="2.4"/>
-      ${pts.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="4.2" fill="${val === 6 ? '#dc2626' : '#1e293b'}"/>`).join('')}
-    </svg>`;
-  };
-
-  const renderBoardGrid = () => {
-    const myPos = mySlot === 'p1' ? p1Pos : p2Pos;
-    const oppPos = mySlot === 'p1' ? p2Pos : p1Pos;
-    let tiles = '';
-    for (let i = 1; i <= goal; i++) {
-      const isBoost = BOOST_TILES[i] !== undefined;
-      const isStar = SAFE_STARS.has(i);
-      const isCrown = i === goal;
-      const hasMe = myPos === i;
-      const hasOpp = oppPos === i;
-      tiles += `<div class="ludo-tile ${isCrown ? 'crown' : isBoost ? 'boost' : isStar ? 'star' : ''}">
-        <span class="lt-num">${isCrown ? '👑' : isBoost ? '⚡' : isStar ? '★' : i}</span>
+      ${A.map(([x,g])=>`<circle cx="${x}" cy="${g}" r="4.2" fill="${o===6?"#dc2626":"#1e293b"}"/>`).join("")}
+    </svg>`},E=()=>{const o=l==="p1"?P:k,f=l==="p1"?k:P;let A="";for(let x=1;x<=n;x++){const g=u[x]!==void 0,w=B.has(x),_=x===n;A+=`<div class="ludo-tile ${_?"crown":g?"boost":w?"star":""}">
+        <span class="lt-num">${_?"\u{1F451}":g?"\u26A1":w?"\u2605":x}</span>
         <div class="lt-pawns">
-          ${hasMe ? '<i class="ludo-pawn me" title="You"></i>' : ''}
-          ${hasOpp ? `<i class="ludo-pawn bot" title="${esc(oppName)}"></i>` : ''}
+          ${o===x?'<i class="ludo-pawn me" title="You"></i>':""}
+          ${f===x?`<i class="ludo-pawn bot" title="${esc(F)}"></i>`:""}
         </div>
-      </div>`;
-    }
-    return `<div class="ludo-board-grid">${tiles}</div>`;
-  };
-
-  const settleIfFinished = () => {
-    const myPos = mySlot === 'p1' ? p1Pos : p2Pos;
-    const oppPos = mySlot === 'p1' ? p2Pos : p1Pos;
-    if ((myPos >= goal || oppPos >= goal) && !settled) {
-      over = true;
-      settled = true;
-      const won = myPos >= goal;
-      const res = settleArenaMatchOutcome(won ? 'win' : 'lose', stake, 40, 26, 10);
-      if (won) spawnArenaSparks($('#ldStage', m), '#38bdf8', 16);
-      const act = $('#ldAct', m);
-      if (act) {
-        act.innerHTML = `<div class="arena-result-card" style="width:100%"><b>${esc(res.headline)}</b><small>${esc(res.detail)}</small><button type="button" class="btn gold sm" id="ldAgain" style="margin-top:8px">Rematch</button></div>`;
-        const ag = $('#ldAgain', m);
-        if (ag) ag.onclick = () => openArenaGame('ludo_snakes', rival?.uid);
-      }
-    }
-  };
-
-  const scheduleBotRoll = () => {
-    const allowBot = Pvp && typeof Pvp.shouldRun2PBot === 'function'
-      ? Pvp.shouldRun2PBot(turn, ctrl)
-      : (!ctrl.isLiveOnline && ctrl.botAllowed && turn === 'p2');
-    if (over || !allowBot) return;
-    clearTimeout(botTimer);
-    botTimer = setTimeout(() => {
-      if (over || !allowBot) return;
-      rolling = true;
-      logTxt = `${oppName} rolling dice…`;
-      if (typeof playSfx === 'function') playSfx('diceRoll');
-      render();
-      rollTimer = setTimeout(() => {
-        if (over) return;
-        rolling = false;
-        const br = botTier === 'pro'
-          ? (p2Pos < p1Pos ? (2 + Math.floor(Math.random() * 5)) : (1 + Math.floor(Math.random() * 6)))
-          : (1 + Math.floor(Math.random() * 6));
-        lastDie = br;
-        p2Pos = Math.min(goal, p2Pos + br);
-        let bExtra = '';
-        if (BOOST_TILES[p2Pos]) { p2Pos = BOOST_TILES[p2Pos]; bExtra = ' · ⚡ Boost!'; }
-        if (typeof playSfx === 'function') playSfx(bExtra ? 'capture' : 'pawnStep');
-        logTxt = `${oppName} rolled 🎲 ${br}${bExtra}`;
-        if (p2Pos >= goal) {
-          over = true;
-          render();
-          settleIfFinished();
-          return;
-        }
-        turn = 'p1';
-        render();
-      }, 380);
-    }, 420);
-  };
-
-  const render = () => {
-    const body = $('#ldBody', m);
-    if (!body) return;
-    const myPos = mySlot === 'p1' ? p1Pos : p2Pos;
-    const oppPos = mySlot === 'p1' ? p2Pos : p1Pos;
-    const canMove = isMyTurnNow();
-    m.setStatus(
-      over ? 'Finished' : (canMove ? 'Your Roll' : `${oppName}…`),
-      over ? (myPos >= goal ? 'ok' : 'bot') : (canMove ? 'turn' : 'bot')
-    );
-    body.innerHTML = `
+      </div>`}return`<div class="ludo-board-grid">${A}</div>`},a=()=>{const o=l==="p1"?P:k,f=l==="p1"?k:P;if((o>=n||f>=n)&&!M){y=!0,M=!0;const A=o>=n,x=settleArenaMatchOutcome(A?"win":"lose",i,40,26,10);A&&spawnArenaSparks($("#ldStage",S),"#38bdf8",16);const g=$("#ldAct",S);if(g){g.innerHTML=`<div class="arena-result-card" style="width:100%"><b>${esc(x.headline)}</b><small>${esc(x.detail)}</small><button type="button" class="btn gold sm" id="ldAgain" style="margin-top:8px">Rematch</button></div>`;const w=$("#ldAgain",S);w&&(w.onclick=()=>openArenaGame("ludo_snakes",c?.uid))}}},t=()=>{const o=p&&typeof p.shouldRun2PBot=="function"?p.shouldRun2PBot(r,e):!e.isLiveOnline&&e.botAllowed&&r==="p2";y||!o||(clearTimeout(N),N=setTimeout(()=>{y||!o||(R=!0,G=`${F} rolling dice\u2026`,typeof playSfx=="function"&&playSfx("diceRoll"),s(),C=setTimeout(()=>{if(y)return;R=!1;const f=d==="pro"&&k<P?2+Math.floor(Math.random()*5):1+Math.floor(Math.random()*6);I=f,k=Math.min(n,k+f);let A="";if(u[k]&&(k=u[k],A=" \xB7 \u26A1 Boost!"),typeof playSfx=="function"&&playSfx(A?"capture":"pawnStep"),G=`${F} rolled \u{1F3B2} ${f}${A}`,k>=n){y=!0,s(),a();return}r="p1",s()},380))},420))},s=()=>{const o=$("#ldBody",S);if(!o)return;const f=l==="p1"?P:k,A=l==="p1"?k:P,x=q();S.setStatus(y?"Finished":x?"Your Roll":`${F}\u2026`,y?f>=n?"ok":"bot":x?"turn":"bot"),o.innerHTML=`
       <div class="arena-hud-bar">
-        <span class="hud-pill me ${!over && turn === mySlot ? 'active-turn' : ''}">🔵 You: ${myPos}/${goal}</span>
-        ${stake > 0 ? `<span class="hud-pill gold">Pot ${fmtNum(pay.grossPot)} 🪙</span>` : `<span class="hud-pill neutral">Race to 24</span>`}
-        <span class="hud-pill bot ${!over && turn === oppSlot ? 'active-turn' : ''}">🔴 ${esc(oppName)}: ${oppPos}/${goal}</span>
+        <span class="hud-pill me ${!y&&r===l?"active-turn":""}">\u{1F535} You: ${f}/${n}</span>
+        ${i>0?`<span class="hud-pill gold">Pot ${fmtNum(Q.grossPot)} \u{1FA99}</span>`:'<span class="hud-pill neutral">Race to 24</span>'}
+        <span class="hud-pill bot ${!y&&r===T?"active-turn":""}">\u{1F534} ${esc(F)}: ${A}/${n}</span>
       </div>
-      ${renderBoardGrid()}
-      <div class="mp-sys-line" style="margin:8px 0">${esc(logTxt)}</div>
+      ${E()}
+      <div class="mp-sys-line" style="margin:8px 0">${esc(G)}</div>
       <div id="ldAct" class="ludo-dice-dock">
-        ${!over ? `
-          <div class="ludo-die-box">${diePipsSvg(lastDie)}</div>
-          <button type="button" class="btn gold" id="ldRoll" style="flex:1" ${!canMove || rolling ? 'disabled' : ''}>🎲 Roll Dice</button>
-        ` : ''}
+        ${y?"":`
+          <div class="ludo-die-box">${O(I)}</div>
+          <button type="button" class="btn gold" id="ldRoll" style="flex:1" ${!x||R?"disabled":""}>\u{1F3B2} Roll Dice</button>
+        `}
       </div>
-    `;
-    if (over) settleIfFinished();
-    if ($('#ldRoll', body)) {
-      $('#ldRoll', body).onclick = () => {
-        if (over || !isMyTurnNow() || rolling) return;
-        const activeSlot = ctrl.isLocalPassAndPlay ? turn : mySlot;
-        rolling = true;
-        if (typeof playSfx === 'function') playSfx('diceRoll');
-        render();
-        rollTimer = setTimeout(() => {
-          if (over) return;
-          rolling = false;
-          const roll = 1 + Math.floor(Math.random() * 6);
-          lastDie = roll;
-          let newPos = Math.min(goal, (activeSlot === 'p1' ? p1Pos : p2Pos) + roll);
-          let extra = '';
-          if (BOOST_TILES[newPos]) {
-            newPos = BOOST_TILES[newPos];
-            extra = ' · ⚡ Boost!';
-            spawnArenaSparks($('#ldStage', m), '#fde047', 10);
-          }
-          if (activeSlot === 'p1') p1Pos = newPos;
-          else p2Pos = newPos;
-          const actorName = myProfile.name || 'You';
-          logTxt = `${actorName} rolled 🎲 ${roll}${roll === 6 ? ' (Bonus!)' : ''}${extra}`;
-          if (typeof playSfx === 'function') playSfx(extra ? 'rowClear' : 'pawnStep');
-          if (newPos >= goal) {
-            over = true;
-            pushLudoExpState();
-            render();
-            settleIfFinished();
-            return;
-          }
-          if (roll !== 6) turn = activeSlot === 'p1' ? 'p2' : 'p1';
-          pushLudoExpState();
-          render();
-          scheduleBotRoll();
-        }, 280);
-      };
-    }
-  };
-
-  if (ctrl.isLiveOnline && typeof window.createLiveMatchSync === 'function' && (o.roomId || o.roomCode)) {
-    liveSync = window.createLiveMatchSync({
-      roomId: o.roomId || o.roomCode,
-      roomCode: o.roomCode || '',
-      gameId: 'ludo_snakes',
-      myUid,
-      myName: myProfile.name,
-      oppUids: ctrl.oppUid ? [ctrl.oppUid] : [],
-      onState: (remote) => {
-        if (!remote) return;
-        if (typeof remote.p1Pos === 'number') p1Pos = remote.p1Pos;
-        if (typeof remote.p2Pos === 'number') p2Pos = remote.p2Pos;
-        if (remote.turn === 'p1' || remote.turn === 'p2') turn = remote.turn;
-        if (typeof remote.lastDie === 'number') lastDie = remote.lastDie;
-        if (typeof remote.logTxt === 'string') logTxt = remote.logTxt;
-        if (remote.over) over = true;
-        if (typeof playSfx === 'function') playSfx('diceRoll');
-        render();
-      },
-      onLeaveRequest: () => { if (typeof m.close === 'function') m.close(); }
-    });
-    liveSync.mountConnectionBanner(m);
-  }
-
-  m.onclose = () => {
-    over = true;
-    clearTimeout(rollTimer);
-    clearTimeout(botTimer);
-    if (liveSync) { try { liveSync.destroy(); } catch {} liveSync = null; }
-    if (typeof QuickVoice !== 'undefined') QuickVoice.closePanel();
-  };
-  render();
-}
+    `,y&&a(),$("#ldRoll",o)&&($("#ldRoll",o).onclick=()=>{if(y||!q()||R)return;const g=e.isLocalPassAndPlay?r:l;R=!0,typeof playSfx=="function"&&playSfx("diceRoll"),s(),C=setTimeout(()=>{if(y)return;R=!1;const w=1+Math.floor(Math.random()*6);I=w;let _=Math.min(n,(g==="p1"?P:k)+w),U="";if(u[_]&&(_=u[_],U=" \xB7 \u26A1 Boost!",spawnArenaSparks($("#ldStage",S),"#fde047",10)),g==="p1"?P=_:k=_,G=`${L.name||"You"} rolled \u{1F3B2} ${w}${w===6?" (Bonus!)":""}${U}`,typeof playSfx=="function"&&playSfx(U?"rowClear":"pawnStep"),_>=n){y=!0,D(),s(),a();return}w!==6&&(r=g==="p1"?"p2":"p1"),D(),s(),t()},280)})};e.isLiveOnline&&typeof window.createLiveMatchSync=="function"&&(b.roomId||b.roomCode)&&(V=window.createLiveMatchSync({roomId:b.roomId||b.roomCode,roomCode:b.roomCode||"",gameId:"ludo_snakes",myUid:m,myName:L.name,oppUids:e.oppUid?[e.oppUid]:[],onState:o=>{o&&(typeof o.p1Pos=="number"&&(P=o.p1Pos),typeof o.p2Pos=="number"&&(k=o.p2Pos),(o.turn==="p1"||o.turn==="p2")&&(r=o.turn),typeof o.lastDie=="number"&&(I=o.lastDie),typeof o.logTxt=="string"&&(G=o.logTxt),o.over&&(y=!0),typeof playSfx=="function"&&playSfx("diceRoll"),s())},onLeaveRequest:()=>{typeof S.close=="function"&&S.close()}}),V.mountConnectionBanner(S)),S.onclose=()=>{if(y=!0,clearTimeout(C),clearTimeout(N),V){try{V.destroy()}catch{}V=null}typeof QuickVoice<"u"&&QuickVoice.closePanel()},s()}
