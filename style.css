@@ -26114,3 +26114,30 @@ body:not(.light) .hm-card{background:linear-gradient(180deg,rgba(255,255,255,.05
 .hm-top-item small{font-size:11px;color:var(--gold);font-weight:700}
 .hm-rk{position:absolute;top:6px;left:6px;font-size:10px;font-weight:900;padding:1px 6px;border-radius:var(--r-pill);background:var(--card);border:1px solid var(--bd)}
 .hm-rk.r1{background:var(--grad-gold);color:#2a1800;border-color:transparent}
+/* header overflow fix: coin kabhi cut nahi hoga */
+header{overflow:hidden}
+.brand{flex:1 1 0;min-width:0;overflow:hidden}
+.brand b{flex:1 1 auto;min-width:0}
+header .lvl-pill,header #langCode{display:none}
+header>.row{gap:var(--sp-1) !important}
+header .icon-btn{min-width:34px;padding:var(--sp-1)}
+header .tg{padding:2px 6px;font-size:9px}
+#noticeBtn{background:var(--card2);color:var(--mu);box-shadow:none;border-color:var(--bd);min-height:30px;font-size:11px}
+#noticeBtn::after{display:none}
+/* slim profile bar: ek line */
+.hm-slim{padding:var(--sp-2) var(--sp-3)}
+.hm-slim .wp-hb-btn.invite span{display:none}
+.hm-slim .wp-hb-pills{flex-wrap:nowrap;overflow:hidden;gap:var(--sp-1)}
+.hm-slim .wp-pill{font-size:10px;padding:2px 7px;white-space:nowrap}
+/* game cards: rich colourful background (har game ke apne rang se) */
+.gl-home-launcher .gl-game-card{
+  background:radial-gradient(120% 70% at 50% 0%,color-mix(in srgb,var(--gc1) 55%,transparent),transparent 70%),linear-gradient(170deg,color-mix(in srgb,var(--gc2) 30%,#0c1328),#0a1020 78%);
+  border:1.5px solid rgba(255,255,255,.16);
+  border-color:color-mix(in srgb,var(--gc1) 60%,transparent);
+  box-shadow:0 10px 24px color-mix(in srgb,var(--gc1) 32%,transparent),inset 0 1px 0 rgba(255,255,255,.2);
+}
+.gl-home-launcher .gl-card-body{background:linear-gradient(180deg,rgba(255,255,255,.07),transparent)}
+.gl-home-launcher .gl-card-title{font-size:var(--fs-md)}
+.gl-home-grid .gl-card-modes{flex-wrap:nowrap;overflow:hidden}
+.gl-home-grid .gl-mode-chip:nth-child(n+3){display:none}
+nav#nav button.on .nav-ico{background:transparent !important}
