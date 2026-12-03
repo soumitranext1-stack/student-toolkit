@@ -621,7 +621,7 @@
     const SGR = window.ShowGamesRules;
     if (!SGR) return false;
 
-    const featuredIds = ['ludo', 'uno', 'chess_blitz', 'pool_8ball', 'word_duel', 'trivia_rush', 'budget_clash'];
+    const featuredIds = ['ludo', 'uno', 'chess_blitz', 'pool_8ball', 'word_duel', 'trivia_rush', 'mind_clash'];
     const cards = featuredIds
       .map(id => SGR.LAUNCHER_GAMES.find(g => g.id === id))
       .filter(Boolean);

@@ -734,7 +734,8 @@ body.light .gfs-shell.gfs-theme-couple .gfs-icon-btn{
 
 @media(max-width:560px){
   .gl-hero-slide{grid-template-columns:1fr;padding:15px 15px 38px;gap:10px}
-  .gl-hero-art{display:none}
+  .gl-hero-art{position:absolute;right:4px;top:12px;width:40%;opacity:.55;z-index:0;pointer-events:none}
+  .gl-hero-copy{position:relative;z-index:1}
   .gl-hero-title{font-size:21px}
   .gl-hero-controls{right:12px;bottom:8px}
   .gl-mp-controls{width:100%}

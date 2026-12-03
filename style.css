@@ -2109,13 +2109,9 @@ body.light .wp-tag-pill.emerald{background:#d1fae5;color:#047857}
 .wp-er-badges{display:inline-flex;align-items:center;gap:2px}
 
 /* Refined Bottom Navigation Active State */
-#nav button.on .nav-ico{
-  width:auto;height:auto;min-width:34px;min-height:24px;
-  background:linear-gradient(135deg,rgba(45,212,191,.24),rgba(108,126,255,.28));
-  color:#2dd4bf;border-radius:12px;padding:3px 8px;
-}
+#nav button.on .nav-ico{background:transparent;color:#fff}
 #nav button.on .nav-ico svg{width:18px;height:18px;flex-shrink:0}
-#nav button.on em{color:#2dd4bf;font-weight:900}
+#nav button.on em{color:#fff;font-weight:900}
 body.light #nav button.on .nav-ico{background:transparent;color:#fff}
 body.light #nav button.on em{color:#fff}
 
@@ -26087,7 +26083,7 @@ body.st-viewer-lock{overflow:hidden !important}
 .hm-extra{display:flex;flex-direction:column;gap:var(--sp-3);margin-top:var(--sp-3)}
 /* games: horizontal scroll row */
 .gl-home-launcher{gap:var(--sp-3)}
-.gl-home-launcher .gl-home-grid{display:flex;gap:var(--sp-3);overflow-x:auto;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch;padding:0 0 var(--sp-2);scrollbar-width:none}
+.gl-home-launcher .gl-home-grid{display:flex;gap:var(--sp-3);overflow-x:auto;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch;padding:var(--sp-2) var(--sp-2) var(--sp-3);margin:calc(var(--sp-2) * -1) calc(var(--sp-2) * -1) 0;scroll-padding-left:var(--sp-2);scrollbar-width:none}
 .gl-home-launcher .gl-home-grid::-webkit-scrollbar{display:none}
 .gl-home-launcher .gl-home-grid .gl-game-card{flex:0 0 152px;width:152px;scroll-snap-align:start}
 /* cards */
@@ -26122,6 +26118,7 @@ header .lvl-pill,header #langCode{display:none}
 header>.row{gap:var(--sp-1) !important}
 header .icon-btn{min-width:34px;padding:var(--sp-1)}
 header .tg{padding:2px 6px;font-size:9px}
+#v-tools>.dev-only{margin-bottom:var(--sp-1) !important}
 #noticeBtn{background:var(--card2);color:var(--mu);box-shadow:none;border-color:var(--bd);min-height:30px;font-size:11px}
 #noticeBtn::after{display:none}
 /* slim profile bar: ek line */
@@ -26134,10 +26131,9 @@ header .tg{padding:2px 6px;font-size:9px}
   background:radial-gradient(120% 70% at 50% 0%,color-mix(in srgb,var(--gc1) 55%,transparent),transparent 70%),linear-gradient(170deg,color-mix(in srgb,var(--gc2) 30%,#0c1328),#0a1020 78%);
   border:1.5px solid rgba(255,255,255,.16);
   border-color:color-mix(in srgb,var(--gc1) 60%,transparent);
-  box-shadow:0 10px 24px color-mix(in srgb,var(--gc1) 32%,transparent),inset 0 1px 0 rgba(255,255,255,.2);
+  box-shadow:0 4px 10px color-mix(in srgb,var(--gc1) 30%,transparent),inset 0 1px 0 rgba(255,255,255,.2);
 }
 .gl-home-launcher .gl-card-body{background:linear-gradient(180deg,rgba(255,255,255,.07),transparent)}
 .gl-home-launcher .gl-card-title{font-size:var(--fs-md)}
 .gl-home-grid .gl-card-modes{flex-wrap:nowrap;overflow:hidden}
 .gl-home-grid .gl-mode-chip:nth-child(n+3){display:none}
-nav#nav button.on .nav-ico{background:transparent !important}
