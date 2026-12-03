@@ -117,10 +117,11 @@ function renderHomeHub(){
   const gSvg=typeof GLOSSY_SVG!=='undefined'?GLOSSY_SVG:{};
   const freeSpin=me.spinFreeDay!==today();
 
+  /* ---- 1) Slim top bar: profile + Invite + Gift ---- */
   host.innerHTML=`
-    <div class="wp-home-bar">
+    <div class="wp-home-bar hm-slim">
       <button type="button" class="wp-hb-user" id="heroProfileBtn" aria-label="Open Profile">
-        ${av(me,44)}
+        ${av(me,40)}
         <div class="wp-hb-meta">
           <b>${styledName(me)}</b>
           <div class="wp-hb-pills">
@@ -136,48 +137,135 @@ function renderHomeHub(){
           <span>Invite</span>
         </button>
         <button type="button" class="wp-hb-btn gold" id="aqGiftBtn" title="Send Gift" aria-label="Send Gift">🎁</button>
-        <button type="button" class="wp-hb-btn" id="heroToolsShortcut" title="Student Tools">Tools</button>
       </div>
     </div>
-
-    <div class="wp-quick-row">
-      <button type="button" class="wp-qa-btn" id="qaRankBtn">
-        <span class="wp-qa-ico">${gSvg.ranking||'🏆'}</span>
-        <b>Ranking</b>
-      </button>
-      <button type="button" class="wp-qa-btn" id="qaTasksBtn">
-        <span class="wp-qa-ico">${gSvg.tasks||'✓'}</span>
-        <b>Tasks</b>
-      </button>
-      <button type="button" class="wp-qa-btn" id="qaFriendsBtn">
-        <span class="wp-qa-ico">${gSvg.friends||'👥'}</span>
-        <b>Friends</b>
-      </button>
-      <button type="button" class="wp-qa-btn" id="qaEventsBtn">
-        <span class="wp-qa-ico">${gSvg.events||'🎡'}${freeSpin?'<i class="wp-qa-dot"></i>':''}</span>
-        <b>Events</b>
-      </button>
-    </div>
   `;
-
   if($('#heroProfileBtn',host))$('#heroProfileBtn',host).onclick=()=>showTab('profile');
-  if($('#heroToolsShortcut',host))$('#heroToolsShortcut',host).onclick=openToolsDrawer;
   if($('#aqInviteBtn',host))$('#aqInviteBtn',host).onclick=()=>{
     if(typeof openReferShareModal==='function')openReferShareModal();
   };
   if($('#aqGiftBtn',host))$('#aqGiftBtn',host).onclick=()=>{
     if(typeof openGiftSendModal==='function')openGiftSendModal(null,{allowPickPlayer:true});
   };
-  if($('#qaRankBtn',host))$('#qaRankBtn',host).onclick=()=>showTab('ranking');
-  if($('#qaTasksBtn',host))$('#qaTasksBtn',host).onclick=()=>showTab('tasks');
-  if($('#qaFriendsBtn',host))$('#qaFriendsBtn',host).onclick=()=>showTab('chat');
-  if($('#qaEventsBtn',host))$('#qaEventsBtn',host).onclick=()=>{
-    if(typeof openLuckySpinModal==='function')openLuckySpinModal();
-  };
 
-  if(typeof renderPartyHub==='function')renderPartyHub();
+  /* ---- 2) Play Now hero + horizontal games row (existing launcher) ---- */
   if(typeof renderHomeFeaturedLauncher==='function')renderHomeFeaturedLauncher($('#homeArenaPosters'));
   else if(typeof renderArenaPostersGrid==='function')renderArenaPostersGrid($('#homeArenaPosters'));
+
+  /* ---- 3) Party card, daily reward, top 3, quick buttons, tools card ---- */
+  const extra=$('#homeExtraRoot');
+  if(extra){
+    let liveRooms=0;
+    try{
+      const now=Date.now();
+      liveRooms=(typeof partyRooms!=='undefined'&&Array.isArray(partyRooms))
+        ?partyRooms.filter(r=>r&&r.status==='active'&&(!r.expiresAt||Number(r.expiresAt)>now)).length:0;
+    }catch(e){liveRooms=0}
+
+    let dailyHtml='';
+    try{
+      if(typeof STREAK_REWARDS!=='undefined'){
+        const idx=Math.max(0,Math.min(6,Number(me.streakDayIndex||0)));
+        const rw=STREAK_REWARDS[idx]||STREAK_REWARDS[0];
+        const claimed=me.streakClaimDay===today();
+        dailyHtml=`
+        <div class="hm-card hm-daily">
+          <div class="hm-ico">🎁</div>
+          <div class="hm-txt">
+            <b>Daily Reward</b>
+            <small>Day ${rw.day} · ${esc(rw.label)}</small>
+          </div>
+          <button type="button" class="btn ${claimed?'ghost':'gold'} sm" id="hmDailyBtn" ${claimed?'disabled':''}>${claimed?'✓ Mil gaya':'Claim'}</button>
+        </div>`;
+      }
+    }catch(e){dailyHtml=''}
+
+    let topHtml='';
+    try{
+      const top=(typeof rankableUsers==='function'?rankableUsers():[]).slice(0,3);
+      if(top.length){
+        topHtml=`
+        <div class="hm-card hm-top">
+          <div class="hm-head"><b>🏆 Top Players</b><button type="button" class="wp-pill-btn" id="hmRankMore">Poora ›</button></div>
+          <div class="hm-top-row">
+            ${top.map((u,i)=>`
+              <button type="button" class="hm-top-item" data-prof="${esc(u.uid)}">
+                <span class="hm-rk r${i+1}">#${i+1}</span>
+                ${av(u,40)}
+                <b>${styledName(u)}</b>
+                <small>+${fmtNum(u.todayPts||0)} 🪙</small>
+              </button>`).join('')}
+          </div>
+        </div>`;
+      }
+    }catch(e){topHtml=''}
+
+    extra.innerHTML=`
+      <div class="hm-card hm-party">
+        <div class="hm-ico">🎙️</div>
+        <div class="hm-txt">
+          <b>Party Room</b>
+          <small>Dosto ke saath voice party${liveRooms?` · ${liveRooms} live`:''}</small>
+        </div>
+        <button type="button" class="btn sm" id="hmPartyCreate">Room banao</button>
+      </div>
+      <button type="button" class="hm-link" id="hmPartyRooms">Live rooms dekho ›</button>
+
+      ${dailyHtml}
+      ${topHtml}
+
+      <div class="wp-quick-row">
+        <button type="button" class="wp-qa-btn" id="qaRankBtn">
+          <span class="wp-qa-ico">${gSvg.ranking||'🏆'}</span><b>Ranking</b>
+        </button>
+        <button type="button" class="wp-qa-btn" id="qaTasksBtn">
+          <span class="wp-qa-ico">${gSvg.tasks||'✓'}</span><b>Tasks</b>
+        </button>
+        <button type="button" class="wp-qa-btn" id="qaFriendsBtn">
+          <span class="wp-qa-ico">${gSvg.friends||'👥'}</span><b>Friends</b>
+        </button>
+        <button type="button" class="wp-qa-btn" id="qaEventsBtn">
+          <span class="wp-qa-ico">${gSvg.events||'🎡'}${freeSpin?'<i class="wp-qa-dot"></i>':''}</span><b>Events</b>
+        </button>
+      </div>
+
+      <button type="button" class="hm-card hm-tools" id="hmToolsCard">
+        <div class="hm-ico">🧰</div>
+        <div class="hm-txt">
+          <b>Student Tools</b>
+          <small>Calculator, PDF, Resume, Handwriting...</small>
+        </div>
+        <span class="hm-arrow">›</span>
+      </button>
+    `;
+
+    const pc=$('#hmPartyCreate',extra);
+    if(pc)pc.onclick=()=>{
+      const b=$('#partyHostBtn');
+      if(b)b.click();else scrollToPartyHub();
+    };
+    if($('#hmPartyRooms',extra))$('#hmPartyRooms',extra).onclick=scrollToPartyHub;
+    if($('#hmDailyBtn',extra))$('#hmDailyBtn',extra).onclick=()=>{
+      if(typeof claimDailyStreak==='function'){claimDailyStreak();renderHomeHub();}
+    };
+    if($('#hmRankMore',extra))$('#hmRankMore',extra).onclick=()=>showTab('ranking');
+    $$('.hm-top-item',extra).forEach(b=>{
+      b.onclick=()=>{
+        if(typeof openPublicProfile==='function')openPublicProfile(b.dataset.prof);
+        else showTab('ranking');
+      };
+    });
+    if($('#qaRankBtn',extra))$('#qaRankBtn',extra).onclick=()=>showTab('ranking');
+    if($('#qaTasksBtn',extra))$('#qaTasksBtn',extra).onclick=()=>showTab('tasks');
+    if($('#qaFriendsBtn',extra))$('#qaFriendsBtn',extra).onclick=()=>showTab('chat');
+    if($('#qaEventsBtn',extra))$('#qaEventsBtn',extra).onclick=()=>{
+      if(typeof openLuckySpinModal==='function')openLuckySpinModal();
+    };
+    if($('#hmToolsCard',extra))$('#hmToolsCard',extra).onclick=openToolsDrawer;
+  }
+
+  /* ---- 4) Live voice rooms lobby (existing, now at the bottom) ---- */
+  if(typeof renderPartyHub==='function')renderPartyHub();
 }
 
 function renderHome(){
