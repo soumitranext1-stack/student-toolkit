@@ -30,8 +30,12 @@ assert.strictEqual(B.mathPoint(true, 4000, { right: true, ms: 3000 }), -1);
 assert.strictEqual(B.mathPoint(false, 1000, { right: false, ms: 3000 }), 0);
 
 // Har bot ke har situation ke liye dialogue maujood hai
-for (const bot of B.ROSTER) for (const k of ["greet", "win", "lose", "offer", "talk", "thanks", "bffAsk", "bot", "love"]) {
+for (const bot of B.ROSTER) for (const k of ["greet", "win", "lose", "offer", "talk", "thanks", "bffAsk", "bffWait", "bot", "love", "stop", "nakhra", "proOpen"]) {
   const line = B.say(bot, k, { naam: "Sam", reward: "Rose" });
   assert(line && !/[{}\[\]]/.test(line), bot.uid + " / " + k + " -> " + line);
 }
+assert(B.understand("tum cute ho").includes("flirt"));
+assert(B.understand("bas karo tang mat karo").includes("stop"));
+for (const g of ["f", "m"]) for (let st = 0; st < 4; st++) for (const l of B.FLIRT[g][st]) { const x = B.fmt(l, B.ROSTER.find((b) => b.g === g), { naam: "Sam" }); assert(!/[{}\[\]]/.test(x), x); }
+assert(B.ROSTER.length === 24 && new Set(B.ROSTER.map((b) => b.uid)).size === 24);
 console.log("bots-system tests: OK (" + B.ROSTER.length + " bots)");

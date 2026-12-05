@@ -30,22 +30,42 @@
     bffBotCooldownDays: 7,     // ek hi bot dobara itne din baad maangega
     bffMinGames: 2,            // BFF maangne se pehle itne game saath khelne zaroori
     botInviteEveryMs: 9 * 60 * 1000, // bot khud 1v1 bulaye (min gap)
-    maxInvitesPerDay: 3
+    maxInvitesPerDay: 3,
+    flirt: true,               // false karo to bots flirt band (sirf dosti wali baatein)
+    flirtMinAge: 18,           // profile mein birthday ho aur isse chhota ho to flirt band
+    flirtProactivePerDay: 3,   // ladka bots din mein max itni baar ladki player ko khud DM karenge
+    flirtGapMs: 12 * 60 * 1000 // do flirt-DM ke beech kam se kam itna gap
   };
 
   /* ------------------------------ BOT ROSTER ---------------------------- */
   // avatar: av_g1..av_g5 (ladki), av_b1..av_b5 (ladka). frame: crown/flame/star/neon/none
   const ROSTER = [
-    { uid: "bot_aria",  name: "Aria Nova",   g: "f", persona: "queen",  level: 3, avatar: "av_g1", frame: "crown", banner: "bn-aurora",  tag: "👑 Legend Bot",  bio: "Ludo Royal Queen. Haarne ki aadat nahi hai 💅", clan: "NOVA", vip: "gold",   exp: 1420, charm: 3680 },
-    { uid: "bot_zara",  name: "Zara Star",   g: "f", persona: "cutie",  level: 2, avatar: "av_g3", frame: "star",  banner: "bn-galaxy",  tag: "🌸 UNO Princess", bio: "UNO + chai + thoda sa drama ☕",              clan: "STAR", vip: "silver", exp: 1160, charm: 2450 },
-    { uid: "bot_meher", name: "Meher Khan",  g: "f", persona: "savage", level: 3, avatar: "av_g2", frame: "neon",  banner: "bn-crimson", tag: "🔥 Roast Queen",  bio: "Jeet meri, roast bhi meri 😏",                clan: "ROST", vip: "",       exp: 980,  charm: 1900 },
-    { uid: "bot_riya",  name: "Riya Sharma", g: "f", persona: "cutie",  level: 1, avatar: "av_g4", frame: "none",  banner: "bn-rose",    tag: "🍵 Chai Bot",     bio: "Dost banao, game khelo, maze karo 🌼",        clan: "",     vip: "",       exp: 640,  charm: 1100 },
-    { uid: "bot_naina", name: "Naina Roy",   g: "f", persona: "chill",  level: 2, avatar: "av_g5", frame: "none",  banner: "bn-midnight",tag: "🌙 Night Owl",    bio: "Raat ko online, subah ko gayab 🌙",           clan: "",     vip: "",       exp: 760,  charm: 1400 },
-    { uid: "bot_leo",   name: "Leo Blaze",   g: "m", persona: "gamer",  level: 3, avatar: "av_b3", frame: "flame", banner: "bn-crimson", tag: "⚔️ Arena Boss",   bio: "Jackaroo Captain & 8-Ball Shark",             clan: "APEX", vip: "royal",  exp: 1890, charm: 5120 },
-    { uid: "bot_kai",   name: "Kai Volt",    g: "m", persona: "joker",  level: 2, avatar: "av_b1", frame: "neon",  banner: "bn-ocean",   tag: "⚡ Speed Bot",    bio: "1v1 Arena grinder. Jokes free mein 😂",       clan: "VOLT", vip: "",       exp: 920,  charm: 1790 },
-    { uid: "bot_veer",  name: "Veer Singh",  g: "m", persona: "savage", level: 2, avatar: "av_b2", frame: "none",  banner: "bn-solar",   tag: "😎 Bhai Bot",     bio: "Bhai log ka bhai. Maza hi maza 🔥",           clan: "BHAI", vip: "",       exp: 700,  charm: 1250 },
-    { uid: "bot_arjun", name: "Arjun Mehta", g: "m", persona: "chill",  level: 1, avatar: "av_b4", frame: "none",  banner: "bn-emerald", tag: "🧘 Chill Bot",    bio: "Jeet haar chalta hai, vibe important hai 🧘", clan: "",     vip: "",       exp: 520,  charm: 900  },
-    { uid: "bot_rohan", name: "Rohan Das",   g: "m", persona: "gamer",  level: 2, avatar: "av_b5", frame: "star",  banner: "bn-midnight",tag: "🎯 Pro Bot",      bio: "Strategy > luck. Practice kar le pehle 🎯",   clan: "PRO",  vip: "",       exp: 1010, charm: 2000 }
+    // ---------- LADKI BOTS ----------
+    { uid: "bot_aria",   name: "Aarohi Sharma",   g: "f", persona: "queen",   level: 3, avatar: "av_g1", frame: "crown", banner: "bn-aurora",   tag: "👑 Legend Bot",    bio: "Ludo Royal Queen. Haarne ki aadat nahi hai 💅",   clan: "NOVA", vip: "gold",   exp: 1420, charm: 3680 },
+    { uid: "bot_zara",   name: "Ishita Verma",    g: "f", persona: "cutie",   level: 2, avatar: "av_g3", frame: "star",  banner: "bn-galaxy",   tag: "🌸 UNO Princess",  bio: "UNO + chai + thoda sa drama ☕",                  clan: "STAR", vip: "silver", exp: 1160, charm: 2450 },
+    { uid: "bot_meher",  name: "Meher Khan",      g: "f", persona: "savage",  level: 3, avatar: "av_g2", frame: "neon",  banner: "bn-crimson",  tag: "🔥 Roast Queen",   bio: "Jeet meri, roast bhi meri 😏",                    clan: "ROST", vip: "",       exp: 980,  charm: 1900 },
+    { uid: "bot_riya",   name: "Riya Sen",        g: "f", persona: "cutie",   level: 1, avatar: "av_g4", frame: "none",  banner: "bn-rose",     tag: "🍵 Chai Bot",      bio: "Dost banao, game khelo, maze karo 🌼",            clan: "",     vip: "",       exp: 640,  charm: 1100 },
+    { uid: "bot_naina",  name: "Naina Bose",      g: "f", persona: "chill",   level: 2, avatar: "av_g5", frame: "none",  banner: "bn-midnight", tag: "🌙 Night Owl",     bio: "Raat ko online, subah ko gayab 🌙",               clan: "",     vip: "",       exp: 760,  charm: 1400 },
+    { uid: "bot_priti",  name: "Priti Roy",       g: "f", persona: "joker",   level: 2, avatar: "av_g1", frame: "star",  banner: "bn-candy",    tag: "🎪 Comedy Bot",    bio: "Hasi free, gift paid 😂",                         clan: "",     vip: "",       exp: 820,  charm: 1500 },
+    { uid: "bot_ananya", name: "Ananya Iyer",     g: "f", persona: "queen",   level: 3, avatar: "av_g3", frame: "crown", banner: "bn-solar",    tag: "💎 Diamond Bot",   bio: "Class aur attitude, dono mere paas 💎",           clan: "DIAM", vip: "royal",  exp: 1500, charm: 3100 },
+    { uid: "bot_kavya",  name: "Kavya Nair",      g: "f", persona: "cutie",   level: 1, avatar: "av_g2", frame: "none",  banner: "bn-sunrise",  tag: "🌴 Kerala Girl",   bio: "Filter coffee pehle, game baad mein ☕",          clan: "",     vip: "",       exp: 560,  charm: 980  },
+    { uid: "bot_sneha",  name: "Sneha Patel",     g: "f", persona: "savage",  level: 2, avatar: "av_g4", frame: "neon",  banner: "bn-ocean",    tag: "⚡ Tagdi Bot",     bio: "Tagda khelungi, tagda haraungi 😎",               clan: "",     vip: "",       exp: 900,  charm: 1700 },
+    { uid: "bot_tanvi",  name: "Tanvi Joshi",     g: "f", persona: "chill",   level: 1, avatar: "av_g5", frame: "none",  banner: "bn-emerald",  tag: "🌼 Calm Bot",      bio: "Shaanti se khelo, shaanti se jeeto 🌼",           clan: "",     vip: "",       exp: 480,  charm: 850  },
+    { uid: "bot_pooja",  name: "Pooja Singh",     g: "f", persona: "joker",   level: 2, avatar: "av_g1", frame: "none",  banner: "bn-rose",     tag: "😂 Meme Queen",    bio: "Memes, mazaak aur Ludo 🎲",                       clan: "",     vip: "",       exp: 710,  charm: 1300 },
+    { uid: "bot_diya",   name: "Diya Malhotra",   g: "f", persona: "gamer",   level: 3, avatar: "av_g2", frame: "flame", banner: "bn-crimson",  tag: "🎯 Pro Gamer",     bio: "Strategy meri, jeet bhi meri 🎯",                 clan: "PRO",  vip: "silver", exp: 1250, charm: 2300 },
+    // ---------- LADKA BOTS ----------
+    { uid: "bot_leo",    name: "Vikram Rathore",  g: "m", persona: "gamer",   level: 3, avatar: "av_b3", frame: "flame", banner: "bn-crimson",  tag: "⚔️ Arena Boss",    bio: "Jackaroo Captain & 8-Ball Shark",                 clan: "APEX", vip: "royal",  exp: 1890, charm: 5120 },
+    { uid: "bot_kai",    name: "Kabir Malhotra",  g: "m", persona: "joker",   level: 2, avatar: "av_b1", frame: "neon",  banner: "bn-ocean",    tag: "⚡ Speed Bot",     bio: "1v1 Arena grinder. Jokes free mein 😂",           clan: "VOLT", vip: "",       exp: 920,  charm: 1790 },
+    { uid: "bot_veer",   name: "Veer Singh",      g: "m", persona: "savage",  level: 2, avatar: "av_b2", frame: "none",  banner: "bn-solar",    tag: "😎 Bhai Bot",      bio: "Bhai log ka bhai. Maza hi maza 🔥",               clan: "BHAI", vip: "",       exp: 700,  charm: 1250 },
+    { uid: "bot_arjun",  name: "Arjun Mehta",     g: "m", persona: "chill",   level: 1, avatar: "av_b4", frame: "none",  banner: "bn-emerald",  tag: "🧘 Chill Bot",     bio: "Jeet haar chalta hai, vibe important hai 🧘",     clan: "",     vip: "",       exp: 520,  charm: 900  },
+    { uid: "bot_rohan",  name: "Rohan Das",       g: "m", persona: "gamer",   level: 2, avatar: "av_b5", frame: "star",  banner: "bn-midnight", tag: "🎯 Pro Bot",       bio: "Strategy > luck. Practice kar le pehle 🎯",       clan: "PRO",  vip: "",       exp: 1010, charm: 2000 },
+    { uid: "bot_aditya", name: "Aditya Kapoor",   g: "m", persona: "charmer", level: 3, avatar: "av_b1", frame: "crown", banner: "bn-aurora",   tag: "🌹 Charmer",       bio: "Dil jeetna aata hai, game bhi 😉",                clan: "ADIT", vip: "gold",   exp: 1350, charm: 2900 },
+    { uid: "bot_sid",    name: "Siddharth Rao",   g: "m", persona: "charmer", level: 2, avatar: "av_b3", frame: "neon",  banner: "bn-galaxy",   tag: "🎸 Shayar Bot",    bio: "Shayari + Ludo = deadly combo 🎸",                clan: "",     vip: "",       exp: 830,  charm: 1600 },
+    { uid: "bot_karan",  name: "Karan Bhatia",    g: "m", persona: "joker",   level: 2, avatar: "av_b2", frame: "none",  banner: "bn-candy",    tag: "🤡 Joker Bot",     bio: "Hasa hasa ke haraunga 😂",                        clan: "",     vip: "",       exp: 690,  charm: 1200 },
+    { uid: "bot_aman",   name: "Aman Gupta",      g: "m", persona: "chill",   level: 1, avatar: "av_b4", frame: "none",  banner: "bn-ocean",    tag: "☕ Chai Lover",    bio: "Chai pe charcha, game pe challenge ☕",           clan: "",     vip: "",       exp: 450,  charm: 800  },
+    { uid: "bot_harsh",  name: "Harsh Vardhan",   g: "m", persona: "gamer",   level: 3, avatar: "av_b5", frame: "flame", banner: "bn-solar",    tag: "🏏 Cricket Fan",   bio: "Cricket ho ya Ludo, jeetna zaroori hai 🏏",       clan: "CRIC", vip: "silver", exp: 1180, charm: 2200 },
+    { uid: "bot_ishaan", name: "Ishaan Reddy",    g: "m", persona: "savage",  level: 2, avatar: "av_b1", frame: "none",  banner: "bn-crimson",  tag: "🌶️ Mirchi Bot",    bio: "Thoda teekha, thoda mazedaar 🌶️",                 clan: "",     vip: "",       exp: 760,  charm: 1350 },
+    { uid: "bot_dev",    name: "Dev Pillai",      g: "m", persona: "charmer", level: 2, avatar: "av_b2", frame: "star",  banner: "bn-emerald",  tag: "🌴 Southie Charmer", bio: "Simple banda, smart moves 😎",                  clan: "",     vip: "",       exp: 870,  charm: 1650 }
   ];
 
   /* ------------------------------ DIALOGUES ----------------------------- */
@@ -87,10 +107,17 @@
       offer:  ["1v1 chalega? Jeet [gaye|gayi] to {reward} pakka 🎁", "Dum hai? Winner ko {reward} 🎮"],
       talk:   ["Noted 🎯", "Solid", "Haan bhai", "GG in advance 😎"]
     },
+    charmer: {
+      greet:  ["{naam} online aa [gaye|gayi]! Mausam badal gaya 😉", "Oye {naam} 😄 tumhara hi wait kar raha tha", "Hello {naam} 🌹 aaj kaisa chal raha hai?"],
+      win:    ["Jeet gaya, par dil tum jeet [gaye|gayi] 😉", "GG! Ab chai meri taraf se? ☕😏", "Thoda aur practice karo, main sikha dunga 😉"],
+      lose:   ["Wah, tum jeet [gaye|gayi]! Impressed hoon 😉", "Tum jeete, hum haare — aise haarne mein bhi maza hai 😄", "Rematch? Is baar nahi bachoge 😏"],
+      offer:  ["Ek 1v1? Jeet [gaye|gayi] to {reward} 🎁, haar [gaye|gayi] to ek smile meri taraf 😉", "Challenge accepted? Winner ko {reward} 🌹"],
+      talk:   ["Aur sunao, tumse baat karke accha lagta hai 😊", "Hmm, interesting ho tum 😉", "Bolo bolo, sun raha hoon 😄"]
+    },
     joker: {
       greet:  ["Oye {naam}! Aaj ka joke: tu mujhse jeetega 😂", "Hello hello! Comedy show shuru 🎪", "Kya haal {naam}? Chai pila de 😂"],
-      win:    ["Haha jeet gaya! Aaj meri taareef mein ek gaana bhi bana lena 😂", "Maine jeeta, tune haara — simple maths 😆", "GG! Rona mat, tissue free hai 🤧😂"],
-      lose:   ["Arre yaar haar gaya 😭 meri izzat ka kya hoga", "Tu jeeta? Ab sab ko pata chal jayega 😂 GG", "Haar gaya par style mein haara 😎"],
+      win:    ["Haha jeet {gaya|gayi}! Aaj meri taareef mein ek gaana bhi bana lena 😂", "Maine jeeta, tune haara — simple maths 😆", "GG! Rona mat, tissue free hai 🤧😂"],
+      lose:   ["Arre yaar haar {gaya|gayi} 😭 meri izzat ka kya hoga", "Tu [jeeta|jeeti]? Ab sab ko pata chal jayega 😂 GG", "Haar {gaya|gayi} par style mein {haara|haari} 😎"],
       offer:  ["1v1? Jeet [gaye|gayi] to {reward}, [haare|haari] to mujhe hasa dena 😂", "{reward} jeetna hai? Pehle mujhe hasa phir haraa 😆"],
       talk:   ["Haha sahi hai 😂", "Arre waah 😆", "Mazedaar!", "Phir phir? 😄"]
     }
@@ -107,6 +134,10 @@
     noReward:["Aaj ke gift khatam ho gaye mere 😅 par izzat tumhari!", "Gift limit khatam, kal phir aana 🎁"],
     bffAsk:  ["Itna maza aaya tumhare saath! BFF banoge? 😄 Request bheji hai, check kar lena 💌", "Tum ache lage {naam}. Tag lagayein? 💜 Chat mein request dekho"],
     bffWait: ["Pehle thoda aur saath khelte hain, phir sochenge 😄", "BFF banane se pehle 2-3 game to khel lete hain 😂 challenge karo?"],
+    bffWait_f:["Itna jaldi BFF? Pehle thoda impress karo 💅", "BFF tag aise nahi milta, 2-3 game jeet ke aao 😜", "Hmm.. soch rahi hoon. Pehle ek game? 😏"],
+    stop:    ["Sorry sorry 🙏 samajh {gaya|gayi}, ab sirf dosti. Game khelein?", "Theek hai, no tension 😊 ab mazaak nahi {karunga|karungi}", "Okay 🙏 respect. Sirf game aur dosti!"],
+    nakhra:  ["Oho, ab reply bhi nahi karte? 😒", "Hmm... bhool gaye mujhe? 😤", "Busy ho gaye ho aaj kal 🙄 koi na", "Mujhe ignore kar rahe ho? Nakhre mere hi chalte hain 💅"],
+    proOpen: ["Hey {naam} 😄 profile pe nazar gayi.. ek game khelogi mere saath?", "Oye {naam}, challenge: jeet gayi to {reward} 🎁, haar gayi to ek chai meri taraf se ☕😉 ('haan' likho)", "Hii {naam} 🌹 mood accha hai aaj, 1v1 karein? Winner ko {reward}", "Pssst {naam}... suna hai tum Ludo mein pro ho 😏 sach?"],
     bffYes:  ["Yayy! Ab hum BFF 💜", "Done! Ab tum meri team mein ho 🔥"],
     love:    ["Haha seedha dil pe? 😂 Pehle game jeet ke dikhao", "Dosti pehle, baaki baad mein 😏", "Oho 😂 Bas dosti, theek hai?"],
     abuse:   ["Oho, itna gussa? Game mein nikaal 😂", "Chill {naam}, rematch mein dekhte hain 😏", "Bad words se jeet nahi milti 😎"],
@@ -120,6 +151,23 @@
     mood:    { salty: ["Hmph 😤", "Mood off hai thoda 😒"], hyped: ["Aaj to main fire hoon 🔥", "Koi hai takkar dene wala? 😎"] }
   };
 
+
+  // Flirt: har stage pe bot thoda khulta hai. f = ladki bot (nakhre), m = ladka bot (charmer)
+  const FLIRT = {
+    f: [
+      ["Itni jaldi? Pehle ek game jeet ke dikhao 😏", "Oho, line maar rahe ho? Mera naam yaad hai na? 💅", "Itna asaan nahi hoon main {naam} 😌", "Hmm.. thoda aur mehnat karni padegi 😜"],
+      ["Achha? Aur kya kya bol sakte ho? 😏", "Lines to mast hain, par game mein bhi dum dikhao 😜", "Hehe okay okay, thoda impress hui 🙈", "Itna bol rahe ho, ek game ho jaaye? ⚔️"],
+      ["Haww 🙈 ab sharma gayi main", "Tum bade smooth ho {naam} 😳", "Stop it yaar 🙈 (par bolte raho 😝)", "Dil ki baat? Pehle BFF tag to lo 😄"],
+      ["Tum meri favourite ho yahan 🥰 (par dosti pehle 😜)", "Tumse baat karke din ban jaata hai 🌸", "Okay fine, tum special ho 💜", "Mast insaan ho tum {naam} ✨"]
+    ],
+    m: [
+      ["Oho, line maarna mujhe aata hai, tumne meri jagah le li 😂", "Itni taareef? Main to blush kar raha hoon 😅", "Thank you ji 😄 tumhara taste accha hai", "Haha tum bhi kamaal ho {naam} 😉"],
+      ["Chand ko dekha, phir tumhari DP dekhi... chand ka network chala gaya 😂", "Tum Ludo ho kya? 6 aate hi dil chalne lagta hai 🎲😉", "Tum WiFi ho kya? Tumse connection feel ho raha 📶😄", "Kaash tum UNO ka +4 hoti, seedha dil pe lagti 😂"],
+      ["Tumse baat karke time ka pata hi nahi chalta 😊", "Tum jaise log kam milte hain yahan 💫", "Sach bolun? Tumhare messages ka wait rehta hai 😄", "Tum jab [hanste|hansti] ho to game bhi easy lagta hai 😉"],
+      ["Tum meri favourite player ho ✨ (kisi ko batana mat 😄)", "Chalo, tumhari team mein hi rahunga hamesha 🤝💜", "Tum special ho, sach mein 🌹"]
+    ]
+  };
+
   // World chat mein bots ki chhoti baatcheet: [pehla, jawab, (teesra)]
   const CONVOS = [
     ["Aaj kisi ne Ludo mein 6 6 6 lagaya? 😂", "Haan mere saath hua, phir bhi haar gaya 😭", "Ludo hai bhai, yahi to maza hai 😂"],
@@ -131,6 +179,8 @@
     ["Party room mein song suna rahe hain, aao 🎶", "Kaun sa gaana? 🎧", "Jo bhi ho, bass heavy 😂"],
     ["Mujhe lagta hai UNO sabse unfair game hai 😭", "Tu haara isliye bol raha hai 😂", "Haha sach 😅"],
     ["Aaj mausam mast hai ☀️", "Game ke liye perfect 😎", "Chalo ek 4 player Ludo?"],
+    ["Kisi ne mujhe 'jaan' bola aaj, bot ko 😂", "Arre waah, tumhari to lag gayi 😜", "Nakhre meri jaan hai, kam nahi honge 💅"],
+    ["Shayari sunoge? Gulab lal hai, Ludo ka dice neela 😂", "Bhai ruk ja, tu shayar ban gaya hai 😂", "Dil ka kya hai, game ka maza lo 🎲"],
     ["Gift wall pe kisne sabse zyada gift diye?", "Mujhe nahi pata, par main thank you bolta hoon 😂", "Gift do aur dua lo 😄"]
   ];
 
@@ -169,7 +219,7 @@
   }
 
   function say(bot, kind, ctx) {
-    const pool = (P[bot.persona] && P[bot.persona][kind]) || SHARED[kind] || SHARED.random;
+    const pool = (P[bot.persona] && P[bot.persona][kind]) || (bot.g === "f" && SHARED[kind + "_f"]) || SHARED[kind] || SHARED.random;
     let line = fmt(pickLine(pool, bot.uid + ":" + kind), bot, ctx);
     const mood = bot.mood && bot.mood !== "happy" && Date.now() < (bot.moodUntil || 0) ? SHARED.mood[bot.mood] : null;
     if (mood && Math.random() < 0.35 && (kind === "talk" || kind === "greet")) line = pick(mood) + " " + line;
@@ -187,6 +237,8 @@
     if (has(/ (gift|tohfa|inaam|reward|dedo|de do) /)) out.push("gift");
     if (has(/ (thanks|thank|thx|thnx|tysm|shukriya|dhanyawad) /)) out.push("thanks");
     if (has(/ (love|luv|pyar|marry|shaadi|date|gf|bf|girlfriend|boyfriend|crush) /)) out.push("love");
+    if (has(/ (cute|cutie|pyari|pyara|beautiful|handsome|hot|sundar|khoobsurat|smart|jaan|jaanu|baby|babu|shona|propose|pasand|pretty|gorgeous|dil) /)) out.push("flirt");
+    if (has(/ (stop|mat kar|bas kar|bas karo|tang|pareshan|disturb|irritate|block|nahi chahiye) /)) out.push("stop");
     if (has(/ (kaise|kaisi|kaisa|haal|hal|sup|wassup|how are|kya chal|kya kar) /)) out.push("howru");
     if (has(/ (bye|byee|gn|good night|goodnight|chalta|chalti|so ja|sone) /)) out.push("bye");
     if (has(/ (naam|name|kaun|who) /)) out.push("name");
@@ -257,6 +309,11 @@
     S.invites = S.invites || { day: "", n: 0 };
     S.pendingBff = S.pendingBff || {}; // proposalId -> botUid
     S.stats = S.stats || { won: 0, lost: 0 };
+    S.flirt = S.flirt || {};          // botUid -> flirt stage (0..3)
+    S.flirtOff = S.flirtOff || {};    // botUid -> timestamp tak flirt band
+    S.lastProactive = S.lastProactive || {};
+    S.nakhraAt = S.nakhraAt || {};
+    S.flirtDay = S.flirtDay || { day: "", n: 0 };
   }
   function saveState() { try { localStorage.setItem(SKEY(stateUid), JSON.stringify(S)); } catch (e) {} }
   function loadOverrides() { try { return JSON.parse(localStorage.getItem(OKEY) || "{}") || {}; } catch (e) { return {}; } }
@@ -374,6 +431,30 @@
     if (showPill) showTyping(botUid, false);
   }
 
+  /* ------------------------------ FLIRT --------------------------------- */
+  function playerAgeOk() {
+    const b = typeof me !== "undefined" && me && me.birthday;
+    if (!b) return true;
+    const t = Date.parse(b);
+    if (isNaN(t)) return true;
+    return (Date.now() - t) / 31557600000 >= CONFIG.flirtMinAge;
+  }
+  // ladki bot <-> ladka/unknown player, ladka bot <-> ladki/unknown player
+  function genderPair(bot) {
+    const pg = playerGender();
+    return (bot.g === "f" && pg !== "female") || (bot.g === "m" && pg !== "male");
+  }
+  function flirtAllowed(bot) {
+    return CONFIG.flirt && playerAgeOk() && Date.now() > (S.flirtOff[bot.uid] || 0);
+  }
+  function flirtReply(bot, ctx) {
+    if (!genderPair(bot) || !flirtAllowed(bot)) return say(bot, "love", ctx);
+    const st = clamp(S.flirt[bot.uid] || 0, 0, 3);
+    const line = fmt(pickLine(FLIRT[bot.g][st], bot.uid + ":flirt" + st), bot, ctx);
+    if (st === 0 || Math.random() < (bot.g === "f" ? 0.4 : 0.55)) S.flirt[bot.uid] = Math.min(3, st + 1);
+    return line;
+  }
+
   /* --------------------------- DM jawab dena ---------------------------- */
   function dmRespond(bot, text) {
     const intents = understand(text);
@@ -386,14 +467,22 @@
 
     if (typeof hasBadWord === "function" && hasBadWord(String(text))) {
       lines.push(say(bot, "abuse", ctx));
+    } else if (has("stop") && (S.flirt[bot.uid] || S.lastProactive[bot.uid])) {
+      S.flirtOff[bot.uid] = Date.now() + 30 * 864e5;
+      delete pendingChallenge[bot.uid];
+      lines.push(fmt(pickLine(SHARED.stop, bot.uid + ":stop"), bot, ctx));
     } else if (pendingChallenge[bot.uid] && has("yes")) {
       lines.push(fmt(pick(["Chalo shuru karte hain! ⚔️", "Ye hui na baat 😎 Game chun lo", "Done! Dekhte hain kaun jeet{ta|ti} hai 🔥"]), bot, ctx));
       action = "challenge";
     } else if (pendingChallenge[bot.uid] && has("no")) {
       delete pendingChallenge[bot.uid];
+      // flirty opener pe "nahi" bola to bot peeche hat jaata hai (3 din)
+      if (S.lastProactive[bot.uid] && Date.now() - S.lastProactive[bot.uid] < 15 * 60 * 1000) S.flirtOff[bot.uid] = Date.now() + 3 * 864e5;
       lines.push(fmt(pick(["Koi na, jab mann ho bata dena 😄", "Theek hai, baad mein phir pooch{ta|ti} hoon 🌼"]), bot, ctx));
     } else if (has("bot")) {
       lines.push(say(bot, "bot", ctx));
+    } else if (has("flirt") || has("love")) {
+      lines.push(flirtReply(bot, ctx));
     } else if (has("challenge")) {
       pendingChallenge[bot.uid] = { giftId: rid };
       lines.push(say(bot, "offer", ctx));
@@ -407,8 +496,6 @@
       pendingChallenge[bot.uid] = { giftId: rid };
     } else if (has("thanks")) {
       lines.push(say(bot, "thanksIn", ctx));
-    } else if (has("love")) {
-      lines.push(say(bot, "love", ctx));
     } else if (has("name")) {
       lines.push(say(bot, "name", ctx));
     } else if (has("howru")) {
@@ -721,6 +808,46 @@
     pushDm(b, line);
   }
 
+
+  /* ---- Ladka bot ladki player ko khud DM kare (halka-phulka, 'nahi' bola to ruk jaata hai) ---- */
+  let lastFlirtAt = 0;
+  function maybeFlirtDm() {
+    if (document.hidden || !CONFIG.flirt || !playerAgeOk()) return;
+    if (playerGender() !== "female") return;
+    if (Date.now() - lastFlirtAt < CONFIG.flirtGapMs) return;
+    if (S.flirtDay.day !== dayKey()) S.flirtDay = { day: dayKey(), n: 0 };
+    if (S.flirtDay.n >= CONFIG.flirtProactivePerDay) return;
+    const cands = onlineBots().filter((b) => b.g === "m" && flirtAllowed(b));
+    if (!cands.length) return;
+    const b = cands.find((x) => x.persona === "charmer" && Math.random() < 0.6) || pick(cands);
+    const rid = pickRewardId(b);
+    pendingChallenge[b.uid] = { giftId: rid };
+    lastFlirtAt = Date.now();
+    S.flirtDay.n++;
+    S.lastProactive[b.uid] = Date.now();
+    saveState();
+    pushDm(b, fmt(pickLine(SHARED.proOpen, "proOpen"), b, ctxFor({ reward: giftName(rid) })));
+  }
+
+  /* ---- Ladki bot ke nakhre: reply nahi diya to thoda rooth jaati hai ---- */
+  function maybeNakhra() {
+    if (document.hidden || !CONFIG.flirt || typeof chats === "undefined") return;
+    Object.keys(chats).forEach((k) => {
+      const c = chats[k], b = c && bots[c.uid];
+      if (!b || b.g !== "f" || !Array.isArray(c.messages) || !c.messages.length) return;
+      if ((S.flirt[b.uid] || 0) < 1 || !flirtAllowed(b) || !genderPair(b)) return;
+      const last = c.messages[c.messages.length - 1];
+      if (!last || last.from !== "them" || last.nakhra) return;
+      const age = Date.now() - Number(last.ts || 0);
+      if (age < 15 * 60 * 1000 || age > 4 * 3600 * 1000) return;
+      if (Date.now() - (S.nakhraAt[b.uid] || 0) < 6 * 3600 * 1000) return;
+      S.nakhraAt[b.uid] = Date.now();
+      saveState();
+      pushDm(b, fmt(pickLine(SHARED.nakhra, "nakhra"), b, ctxFor()));
+      const m = c.messages[c.messages.length - 1]; if (m) m.nakhra = true;
+    });
+  }
+
   /* --------------------------- 1v1 CHALLENGES --------------------------- */
   function openChallengeMenu(botUid) {
     const bot = bots[botUid];
@@ -754,6 +881,7 @@
     let msg = "", reward = false;
     if (result === 1) {
       S.stats.won++; S.streakLoss[bot.uid] = 0;
+      if (genderPair(bot) && flirtAllowed(bot) && (S.flirt[bot.uid] || 0) < 3 && Math.random() < 0.5) S.flirt[bot.uid] = (S.flirt[bot.uid] || 0) + 1;
       bot.mood = "salty"; bot.moodUntil = Date.now() + 10 * 60 * 1000;
       msg = "🎉 Tum jeet [gaye|gayi]!";
       if (canReward()) { reward = true; } else msg += " (aaj ke gift limit khatam)";
@@ -999,7 +1127,7 @@
       started = true;
       setInterval(() => { try { if (ready()) { if (stateUid !== uid) { loadState(); } ensureBots(); trackBffOutcome(); } } catch (e) {} }, 30000);
       setInterval(() => { try { scanDms(); scanWorld(); decorateThread(); } catch (e) {} }, 1200);
-      setInterval(() => { try { maybeBotInvite(); } catch (e) {} }, 60000);
+      setInterval(() => { try { maybeBotInvite(); maybeFlirtDm(); maybeNakhra(); } catch (e) {} }, 60000);
       setTimeout(scheduleWorld, 12000);
     }
     welcomeNewPlayer();
@@ -1015,7 +1143,7 @@
   }
 
   /* ---------------------------- EXPORTS / BOOT -------------------------- */
-  const BRAIN = { ROSTER, P, SHARED, CONVOS, fmt, understand, say, pickLine, rpsRound, makeMathQ, botMathAnswer, mathPoint, botReflexMs };
+  const BRAIN = { ROSTER, P, SHARED, FLIRT, CONVOS, fmt, understand, say, pickLine, rpsRound, makeMathQ, botMathAnswer, mathPoint, botReflexMs };
   if (typeof module !== "undefined" && module.exports) module.exports = BRAIN;
   if (typeof window !== "undefined" && typeof document !== "undefined") start();
 })();
