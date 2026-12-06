@@ -179,24 +179,29 @@
     const call = async (url, opts, ms) => { const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), ms); try { return await fetch(url, Object.assign({ signal: ctl.signal }, opts)); } finally { clearTimeout(to); } };
     const hdr = { "Content-Type": "application/json", "x-goog-api-key": c.key };
     // Google se available models ki list maango, sabse naya (stable) Flash chuno — purane model band hote rehte hain
-    const pickModel = async () => {
-      const r = await call(BASE + "models?pageSize=200", { headers: hdr }, 15000); if (!r.ok) return null;
-      const j = await r.json(); let best = null, bs = -1;
+    const pickModels = async () => {
+      const r = await call(BASE + "models?pageSize=200", { headers: hdr }, 15000); if (!r.ok) return [];
+      const j = await r.json(), arr = [];
       (j.models || []).forEach((m) => {
         const n = String(m.name || "").replace("models/", ""), ok = (m.supportedGenerationMethods || []).indexOf("generateContent") >= 0;
-        if (!ok || !/^gemini-/.test(n) || !/flash/.test(n) || /lite|image|tts|live|audio|thinking|embedding|robotics|computer|learnlm/.test(n)) return;
-        const v = parseFloat((n.match(/gemini-(\d+(?:\.\d+)?)/) || [0, 0])[1]); const sc = v * 10 - (/preview|exp/.test(n) ? 3 : 0) - (/-\d{3}$/.test(n) ? 0.5 : 0);
-        if (sc > bs) { bs = sc; best = n; }
+        if (!ok || !/^gemini-/.test(n) || !/flash/.test(n) || /image|tts|live|audio|thinking|embedding|robotics|computer|learnlm/.test(n)) return;
+        const v = parseFloat((n.match(/gemini-(\d+(?:\.\d+)?)/) || [0, 0])[1]); arr.push({ n, sc: v * 10 - (/preview|exp/.test(n) ? 3 : 0) - (/lite/.test(n) ? 4 : 0) - (/-\d{3}$/.test(n) ? 0.5 : 0) });
       });
-      return best;
+      return arr.sort((x, y) => y.sc - x.sc).map((x) => x.n);
     };
     const gen = (model) => call(BASE + "models/" + encodeURIComponent(model) + ":generateContent", { method: "POST", headers: hdr, body: payload }, 25000);
     const errOf = async (r) => { const e = await r.text().catch(() => ""); let m = ""; try { m = JSON.parse(e).error.message || ""; } catch (x) {} return "AI error " + r.status + (m ? ": " + m.slice(0, 110) : ""); };
     try {
-      let model = c.picked ? c.model : null;
-      if (!model) { model = await pickModel(); if (model) ls.set(AIKEY, Object.assign(aiCfg(), { model, picked: true })); else model = "gemini-flash-latest"; }
-      let r = await gen(model);
-      if (r.status === 404) { const m2 = await pickModel(); if (m2 && m2 !== model) { model = m2; ls.set(AIKEY, Object.assign(aiCfg(), { model, picked: true })); r = await gen(model); } }
+      let list = c.picked && c.alts && c.alts.length ? c.alts : null;
+      if (!list) { list = await pickModels(); if (list.length) ls.set(AIKEY, Object.assign(aiCfg(), { model: list[0], alts: list.slice(0, 6), picked: true })); else list = ["gemini-flash-latest"]; }
+      let r = null, tried = 0;
+      for (let i = 0; i < list.length && tried < 4; i++) {
+        tried++; r = await gen(list[i]);
+        if (r.status === 503 || r.status === 500) { await sleep(1500); r = await gen(list[i]); }          // bhid: ek baar dobara
+        if (r.ok) { if (i > 0) ls.set(AIKEY, Object.assign(aiCfg(), { model: list[i] })); break; }
+        if (r.status === 404 && i === 0 && c.picked) { const fresh = await pickModels(); if (fresh.length && fresh[0] !== list[0]) { list = fresh; ls.set(AIKEY, Object.assign(aiCfg(), { model: fresh[0], alts: fresh.slice(0, 6), picked: true })); i = -1; tried = 0; continue; } }
+        if (![404, 500, 503].includes(r.status)) break;                                                         // key/limit ka masla: doosra model bekaar
+      }
       if (!r.ok) { if (r.status === 429) return { err: "free limit khatam, thodi der baad try karo" }; return { err: await errOf(r) }; }
       const j = await r.json(); const t = j && j.candidates && j.candidates[0] && j.candidates[0].content && j.candidates[0].content.parts;
       const out = t ? t.filter((x) => !x.thought).map((x) => x.text || "").join("").trim() : ""; return out ? { text: out } : { err: "AI ne jawab nahi diya" };
