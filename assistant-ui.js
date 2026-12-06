@@ -6,7 +6,7 @@
 "use strict";
 (function () {
   const HKEY = "sg_asst_hist", UKEY = "sg_asst_ui", RKEY = "sg_asst_lastreport";
-  let S = null, env = null, started = false, busy = false, pendingImgs = [], el = {};
+  let pushed = false, S = null, env = null, started = false, busy = false, pendingImgs = [], el = {};
   const $q = (s, r) => (r || document).querySelector(s);
   const ls = { get: (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }, set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } };
   const isDev = () => { try { return typeof isDevSession === "function" && !!isDevSession(); } catch (e) { return false; } };
@@ -15,7 +15,7 @@
   const today = () => new Date().toISOString().slice(0, 10);
 
   /* cartoon avatar (SVG, kisi asli insaan ki photo nahi) */
-  const AVATAR = "data:image/svg+xml;utf8," + encodeURIComponent(
+  const AVATAR0 = "data:image/svg+xml;utf8," + encodeURIComponent(
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff8ad8"/><stop offset="1" stop-color="#8f6bff"/></linearGradient></defs>' +
     '<circle cx="48" cy="48" r="48" fill="url(#g)"/><path d="M20 58c-4-30 14-42 28-42s32 12 28 42c-6-14-14-20-28-20S26 44 20 58z" fill="#3a2350"/>' +
     '<circle cx="48" cy="52" r="24" fill="#ffd9c2"/><path d="M26 48c8-4 16-12 22-18 6 8 14 14 22 18-2-14-12-24-22-24S28 34 26 48z" fill="#3a2350"/>' +
@@ -23,31 +23,33 @@
     '<ellipse cx="33" cy="63" rx="4.5" ry="2.8" fill="#ff9db8" opacity=".7"/><ellipse cx="63" cy="63" rx="4.5" ry="2.8" fill="#ff9db8" opacity=".7"/><path d="M42 66q6 6 12 0" stroke="#c4476b" stroke-width="2.2" fill="none" stroke-linecap="round"/>' +
     '<path d="M62 22l10-6 2 12zM62 22l-4-10 12 2z" fill="#ff4f9a"/><circle cx="62" cy="22" r="3.4" fill="#ffd1e6"/></svg>');
 
-  const CSS = `
-  #miniFab{position:fixed;right:14px;bottom:84px;z-index:9990;width:46px;height:46px;border-radius:50%;border:2px solid #fff;background:#8f6bff url("${AVATAR}") center/cover;box-shadow:0 4px 14px rgba(143,107,255,.55);cursor:pointer;padding:0}
+  let AVATAR = AVATAR0;
+  const AKEY = "sg_asst_avatar";
+  const mkCss = () => `
+  #miniFab{position:fixed;padding:0;right:14px;bottom:84px;z-index:9990;width:46px;height:46px;border-radius:50%;border:2px solid #fff;background:#8f6bff url("${AVATAR}") center/cover;box-shadow:0 4px 14px rgba(143,107,255,.55);cursor:pointer;padding:0}
   #miniFab .dot{position:absolute;top:-2px;right:-2px;width:12px;height:12px;border-radius:50%;background:#ff3d71;border:2px solid #fff;display:none}
   #miniFab.has .dot{display:block}
   #miniRow{display:flex;align-items:center;gap:10px;padding:10px 12px;margin:6px 8px;border-radius:14px;cursor:pointer;background:linear-gradient(135deg,rgba(255,138,216,.22),rgba(143,107,255,.22));border:1px solid rgba(255,138,216,.45)}
-  #miniRow img{width:44px;height:44px;border-radius:50%}
-  #miniRow b{display:block;font-size:15px}#miniRow small{opacity:.75;font-size:12px}
+  #miniRow img{width:44px!important;height:44px!important;max-width:44px;flex:none;border-radius:50%;object-fit:cover}#miniRow>div{min-width:0;flex:1}
+  #miniRow b{display:block;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#miniRow small{opacity:.75;font-size:12px}
   #miniRow .dot{margin-left:auto;width:10px;height:10px;border-radius:50%;background:#ff3d71;display:none}#miniRow.has .dot{display:block}
   #miniApp{--mbg:#fff7fc;--mfg:#2b1a3a;--mcard:#fff;--mme:#8f6bff;--mmefg:#fff;--mher:#ffe4f3;--mline:rgba(143,107,255,.25);position:fixed;inset:0;z-index:99990;display:none;flex-direction:column;background:var(--mbg);color:var(--mfg);font:14px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;height:100vh;height:100dvh}
   #miniApp.show{display:flex}
   @media (prefers-color-scheme:dark){#miniApp{--mbg:#150f22;--mfg:#f4eaff;--mcard:#241a38;--mher:#2e2147;--mline:rgba(255,138,216,.25)}}
   #miniApp .hd{display:flex;align-items:center;gap:10px;padding:10px 12px;background:linear-gradient(135deg,#ff6fc8,#8f6bff);color:#fff;padding-top:max(10px,env(safe-area-inset-top))}
-  #miniApp .hd img{width:38px;height:38px;border-radius:50%;border:2px solid #fff}
-  #miniApp .hd .t{flex:1;min-width:0}#miniApp .hd .t b{display:block;font-size:16px}#miniApp .hd .t small{opacity:.9;font-size:12px}
+  #miniApp .hd img{width:38px!important;height:38px!important;flex:none;object-fit:cover;border-radius:50%;border:2px solid #fff}
+  #miniApp .hd .t{flex:1;min-width:0}#miniApp .hd .t b{display:block;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#miniApp .hd .t small{opacity:.9;font-size:12px}
   #miniApp .hd button{background:rgba(255,255,255,.2);border:0;color:#fff;width:34px;height:34px;border-radius:50%;font-size:16px;cursor:pointer}
   #miniMsgs{flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:8px;-webkit-overflow-scrolling:touch}
-  .mb{max-width:86%;padding:8px 12px;border-radius:16px;white-space:pre-wrap;word-wrap:break-word;position:relative}
-  .mb.her{align-self:flex-start;background:var(--mher);border-bottom-left-radius:4px}
-  .mb.me{align-self:flex-end;background:var(--mme);color:var(--mmefg);border-bottom-right-radius:4px}
-  .mb time{display:block;font-size:10px;opacity:.55;margin-top:2px;text-align:right}
-  .mb .imgs{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:4px}.mb .imgs img{width:54px;height:54px;object-fit:cover;border-radius:8px}
+  .mini-b{max-width:86%;padding:8px 12px;border-radius:16px;white-space:pre-wrap;word-wrap:break-word;position:relative}
+  .mini-b.her{align-self:flex-start;background:var(--mher);border-bottom-left-radius:4px}
+  .mini-b.me{align-self:flex-end;background:var(--mme);color:var(--mmefg);border-bottom-right-radius:4px}
+  .mini-b time{display:block;font-size:10px;opacity:.55;margin-top:2px;text-align:right}
+  .mini-b .imgs{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:4px}.mini-b .imgs img{width:54px;height:54px;object-fit:cover;border-radius:8px}
   .mcard{align-self:flex-start;max-width:92%;background:var(--mcard);border:1px solid var(--mline);border-radius:14px;padding:8px 10px}
-  .mcard h4{margin:0 0 6px;font-size:13px}.mcard .r{display:flex;gap:8px;align-items:center;padding:3px 0;font-size:13px;border-top:1px dashed var(--mline)}.mcard .r:first-of-type{border-top:0}
-  .mcard .r .v{margin-left:auto;font-weight:600;opacity:.85}
-  .mcard .chip{display:inline-block;padding:2px 8px;border-radius:10px;font-size:12px;background:var(--mher);margin:2px 3px 2px 0}
+  .mcard h4{margin:0 0 6px;font-size:13px}.mcard .mr{display:flex;gap:8px;align-items:center;padding:3px 0;font-size:13px;border-top:1px dashed var(--mline)}.mcard .mr:first-of-type{border-top:0}
+  .mcard .mr .v{margin-left:auto;font-weight:600;opacity:.85}
+  .mcard .mchip{display:inline-block;padding:2px 8px;border-radius:10px;font-size:12px;background:var(--mher);margin:2px 3px 2px 0}
   .typing{align-self:flex-start;background:var(--mher);padding:10px 14px;border-radius:16px;display:flex;gap:4px}
   .typing i{width:7px;height:7px;border-radius:50%;background:#8f6bff;animation:mbd 1s infinite}.typing i:nth-child(2){animation-delay:.15s}.typing i:nth-child(3){animation-delay:.3s}
   @keyframes mbd{0%,60%,100%{transform:translateY(0);opacity:.5}30%{transform:translateY(-5px);opacity:1}}
@@ -60,10 +62,10 @@
   #miniIn input[type=text]{flex:1;min-width:0;font-size:16px;padding:9px 12px;border-radius:20px;border:1px solid var(--mline);background:var(--mcard);color:var(--mfg);outline:0}
   #miniIn button{border:0;border-radius:50%;width:40px;height:40px;font-size:18px;cursor:pointer;background:var(--mcard);color:var(--mfg);border:1px solid var(--mline)}
   #miniIn button.send{background:linear-gradient(135deg,#ff6fc8,#8f6bff);color:#fff;border:0}
-  #miniSet{position:absolute;inset:0;background:var(--mbg);z-index:3;overflow-y:auto;padding:14px;display:none}#miniSet.show{display:block}
+  #miniSet{position:absolute;inset:0;background:var(--mbg);z-index:50;overflow-y:auto;padding:0 14px 24px;display:none;box-sizing:border-box;-webkit-overflow-scrolling:touch}#miniSet .mshd{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:10px;margin:0 -14px 6px;padding:10px 14px;padding-top:max(10px,env(safe-area-inset-top));background:linear-gradient(135deg,#ff6fc8,#8f6bff);color:#fff}#miniSet .mshd h3{margin:0;font-size:17px;flex:1}#miniSet .mshd button{width:36px;height:36px;border-radius:50%;border:0;background:rgba(255,255,255,.25);color:#fff;font-size:20px;padding:0}#miniSet.show{display:block}
   #miniSet label{display:block;margin:10px 0 3px;font-size:12px;opacity:.8}
   #miniSet input[type=text],#miniSet select,#miniSet textarea{width:100%;box-sizing:border-box;padding:9px;border-radius:10px;border:1px solid var(--mline);background:var(--mcard);color:var(--mfg);font-size:15px}
-  #miniSet textarea{height:90px;font-size:12px}#miniSet .row{display:flex;gap:8px;margin-top:10px}
+  #miniSet textarea{height:90px;font-size:12px}#miniSet .mrow{display:flex;gap:8px;margin-top:10px}
   #miniSet button{padding:9px 12px;border-radius:10px;border:1px solid var(--mline);background:var(--mcard);color:var(--mfg);cursor:pointer}#miniSet button.p{background:#8f6bff;color:#fff;border:0}`;
 
   /* ---------------------------- chat history ---------------------------- */
@@ -78,7 +80,7 @@
     if (m.card) {
       d.className = "mcard"; renderCard(d, m.card);
     } else {
-      d.className = "mb " + (m.from === "me" ? "me" : "her");
+      d.className = "mini-b " + (m.from === "me" ? "me" : "her");
       if (m.imgs && m.imgs.length) { const w = document.createElement("div"); w.className = "imgs"; m.imgs.slice(0, 8).forEach((u) => { const i = document.createElement("img"); i.src = u; w.appendChild(i); }); d.appendChild(w); }
       const t = document.createElement("span"); t.textContent = m.text || ""; d.appendChild(t);
       const tm = document.createElement("time"); tm.textContent = timeStr(m.ts || Date.now()); d.appendChild(tm);
@@ -90,11 +92,11 @@
   function renderCard(d, c) {
     const h = document.createElement("h4"); h.textContent = c.title || ""; d.appendChild(h);
     if (c.type === "bots") {
-      (c.rows || []).forEach((r) => { const s = document.createElement("span"); s.className = "chip"; s.textContent = (r.online ? "🟢 " : "🌙 ") + String(r.name).split(" ")[0] + " " + (r.moodEmoji || ""); s.title = r.tag || ""; d.appendChild(s); });
+      (c.rows || []).forEach((r) => { const s = document.createElement("span"); s.className = "mchip"; s.textContent = (r.online ? "🟢 " : "🌙 ") + String(r.name).split(" ")[0] + " " + (r.moodEmoji || ""); s.title = r.tag || ""; d.appendChild(s); });
       return;
     }
     (c.rows || []).forEach((r) => {
-      const row = document.createElement("div"); row.className = "r";
+      const row = document.createElement("div"); row.className = "mr";
       if (c.type === "rank") { const a = document.createElement("span"); a.textContent = r.medal; const b = document.createElement("span"); b.textContent = r.name; const v = document.createElement("span"); v.className = "v"; v.textContent = r.val; row.append(a, b, v); }
       else row.textContent = r;
       d.appendChild(row);
@@ -127,6 +129,11 @@
     if (busy) return; busy = true;
     pendingImgs = []; renderPrev();
     bubble({ from: "me", text: text || "📷", ts: Date.now(), imgs });
+    if (isResetDp(text)) { resetOwnDp(); busy = false; return herSay({ bubbles: ["Original DP wapas laga diya 💖"], cards: [] }); }
+    if (isSelfDp(text) || (wantDp && imgs.length && !/\bbots?\b/.test(text.toLowerCase()))) {
+      if (!imgs.length) { wantDp = true; busy = false; return herSay({ bubbles: ["Pehle 📎 se meri photo attach karo " + S.cfg.callMe + ", main apna DP laga lungi 📷"], cards: [] }); }
+      wantDp = false; setOwnDp(imgs[imgs.length - 1]); busy = false; return herSay({ bubbles: ["Waah, naya DP laga liya 😍 kaisa lag raha hai " + S.cfg.callMe + "?"], cards: [] });
+    }
     let res;
     try { res = window.AssistantBrain.reply(text, S, env, { images: imgs.map((x) => x) }); }
     catch (e) { res = { bubbles: ["Oops 🙈 kuch gadbad: " + String(e.message || e).slice(0, 50)], cards: [], actions: [] }; }
@@ -169,15 +176,16 @@
     open();
     const box = el.set; box.innerHTML = ""; box.classList.add("show");
     const ui = ls.get(UKEY, { fab: true });
-    box.innerHTML = '<h3 style="margin:0 0 6px">⚙️ Mini Settings</h3>' +
+    box.innerHTML = '<div class="mshd"><button type="button" id="mBk0" aria-label="Wapas">←</button><h3>⚙️ Mini Settings</h3></div>' +
       '<label>Assistant ka naam</label><input type="text" id="mS1" maxlength="20">' +
       '<label>Mujhe kya bulaye (callMe)</label><input type="text" id="mS2" maxlength="20">' +
       '<label>Flirt</label><select id="mS3"><option value="1">On (halka-phulka)</option><option value="0">Off (sirf kaam)</option></select>' +
       '<label>Personality intensity</label><select id="mS4"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select>' +
       '<label>Floating 💖 button</label><select id="mS5"><option value="1">Dikhao</option><option value="0">Chhupao</option></select>' +
       '<label>🧠 Brain backup (export / import)</label><textarea id="mS6" placeholder="Export dabao to JSON yahan aayega. Import ke liye yahan paste karo."></textarea>' +
-      '<div class="row"><button id="mEx">⬇️ Export</button><button id="mIm">⬆️ Import</button><button id="mCl">🧹 History saaf</button></div>' +
-      '<div class="row"><button class="p" id="mOk">💾 Save</button><button id="mBk">← Wapas</button></div>';
+      '<label>📷 Mera DP</label><div class="mrow"><button id="mDp">📷 DP badlo</button><button id="mDr">♻️ Original DP</button></div><input type="file" id="mDf" accept="image/*" hidden>' +
+      '<label>🧠 Backup buttons</label><div class="mrow"><button id="mEx">⬇️ Export</button><button id="mIm">⬆️ Import</button><button id="mCl">🧹 History saaf</button></div>' +
+      '<div class="mrow"><button class="p" id="mOk">💾 Save</button><button id="mBk">← Wapas</button></div>';
     $q("#mS1", box).value = S.cfg.name; $q("#mS2", box).value = S.cfg.callMe; $q("#mS3", box).value = S.cfg.flirtOn ? "1" : "0";
     $q("#mS4", box).value = S.cfg.intensity; $q("#mS5", box).value = ui.fab === false ? "0" : "1";
     const B = window.AssistantBrain;
@@ -189,20 +197,33 @@
       } catch (e) { toastMsg("JSON galat hai ❌"); }
     };
     $q("#mCl", box).onclick = () => clearHistory();
-    $q("#mBk", box).onclick = () => box.classList.remove("show");
+    $q("#mDp", box).onclick = () => $q("#mDf", box).click();
+    $q("#mDf", box).onchange = async (e) => { const f = e.target.files && e.target.files[0]; e.target.value = ""; if (!f) return; const u = await prepImage(f); if (u) { setOwnDp(u); toastMsg("DP laga diya ✅"); } };
+    $q("#mDr", box).onclick = () => { resetOwnDp(); toastMsg("Original DP ✅"); };
+    $q("#mBk", box).onclick = closeSettings; $q("#mBk0", box).onclick = closeSettings; box.scrollTop = 0;
     $q("#mOk", box).onclick = () => {
       S.cfg.name = ($q("#mS1", box).value || "Mini").trim().slice(0, 20); S.cfg.callMe = ($q("#mS2", box).value || "Boss").trim().slice(0, 20);
       S.cfg.flirtOn = $q("#mS3", box).value === "1"; S.cfg.intensity = $q("#mS4", box).value; env.store.set(B.KEYS.cfg, S.cfg);
-      ls.set(UKEY, { fab: $q("#mS5", box).value === "1" }); applyFab(); updateHeader(); decorateRow(); box.classList.remove("show"); toastMsg("Settings save ✅");
+      ls.set(UKEY, { fab: $q("#mS5", box).value === "1" }); applyFab(); updateHeader(); decorateRow(); closeSettings(); toastMsg("Settings save ✅");
     };
   }
+  function closeSettings() { if (el.set) el.set.classList.remove("show"); }
   function toastMsg(t) { if (typeof toast === "function") toast(t); }
   function clearHistory() { ls.set(HKEY, []); if (el.msgs) el.msgs.innerHTML = ""; bubble({ from: "her", text: "History saaf ✨ ab fresh start " + S.cfg.callMe + "!", ts: Date.now() }, true); return true; }
 
   /* ------------------------------ build UI ------------------------------ */
+  function injectCss() { let st = document.getElementById("miniCss"); if (!st) { st = document.createElement("style"); st.id = "miniCss"; document.head.appendChild(st); } st.textContent = mkCss(); }
+  /* Mini ka apna DP: user photo bheje to yahin save hota hai (sirf localStorage) */
+  function loadAvatar() { const u = ls.get(AKEY, null); AVATAR = typeof u === "string" && u.indexOf("data:image/") === 0 ? u : AVATAR0; }
+  function applyAvatar() { loadAvatar(); injectCss(); document.querySelectorAll("#miniApp .hd img, #miniRow img").forEach((i) => { i.src = AVATAR; }); }
+  function setOwnDp(u) { ls.set(AKEY, u); applyAvatar(); }
+  function resetOwnDp() { try { localStorage.removeItem(AKEY); } catch (e) {} applyAvatar(); }
+  let wantDp = false;
+  const isSelfDp = (t) => { t = String(t || "").toLowerCase(); return !/\bbots?\b/.test(t) && /\b(dp|photo|pic|pics|image|profile|avatar)\b/.test(t) && /\b(laga|lagao|lagalo|lga|set|badal|badlo|change|rakh|use)/.test(t) && (/\b(apna|apni|apne|khud|tum|tumhara|tera|your|own|self|mini)\b/.test(t) || t.indexOf(String(S && S.cfg.name || "mini").toLowerCase()) >= 0); };
+  const isResetDp = (t) => /\b(original|purana|default|reset)\b.*\b(dp|photo|pic)\b|\b(dp|photo|pic)\b.*\b(reset|default|original)\b/.test(String(t || "").toLowerCase()) && !/\bbots?\b/.test(String(t || "").toLowerCase());
   function build() {
     if (document.getElementById("miniApp")) return;
-    const st = document.createElement("style"); st.id = "miniCss"; st.textContent = CSS; document.head.appendChild(st);
+    injectCss();
     const app = document.createElement("div"); app.id = "miniApp";
     app.innerHTML = '<div class="hd"><img src="' + AVATAR + '" alt=""><div class="t"><b id="miniName"></b><small id="miniSub"></small></div><button id="miniSetBtn" title="Settings">⚙️</button><button id="miniClose" title="Band">✕</button></div>' +
       '<div id="miniMsgs"></div><div id="miniChips"></div><div id="miniPrev"></div>' +
@@ -213,14 +234,16 @@
     [["🏆 Top 5", "top 5 kaun"], ["🤖 Bots status", "bots online"], ["🎁 Gifts", "aaj kitne gift mile"], ["📊 Daily report", "daily report do"], ["📝 Notes", "notes dikhao"], ["⚙️ Controls", "help"], ["🎨 Bot Studio", "bot studio kholo"]].forEach((c) => {
       const b = document.createElement("button"); b.textContent = c[0]; b.onclick = () => send(c[1]); el.chips.appendChild(b);
     });
-    $q("#miniClose", app).onclick = close; $q("#miniSetBtn", app).onclick = openSettings;
+    $q("#miniClose", app).onclick = () => close(); $q("#miniSetBtn", app).onclick = openSettings;
     $q("#miniSend", app).onclick = () => { const v = el.text.value; el.text.value = ""; send(v); };
     el.text.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); const v = el.text.value; el.text.value = ""; send(v); } });
     $q("#miniAtt", app).onclick = () => $q("#miniFile", app).click();
     $q("#miniFile", app).onchange = async (e) => {
       const files = Array.from(e.target.files || []).slice(0, 30); e.target.value = "";
       for (const f of files) { const u = await prepImage(f); if (u) pendingImgs.push(u); }
-      pendingImgs = pendingImgs.slice(0, 30); renderPrev(); if (pendingImgs.length) toastMsg("📷 " + pendingImgs.length + " photo ready — ab bolo kya karna hai");
+      pendingImgs = pendingImgs.slice(0, 30); renderPrev();
+      if (wantDp && pendingImgs.length) { send("apna dp laga lo"); return; }
+      if (pendingImgs.length) toastMsg("📷 " + pendingImgs.length + " photo ready — ab bolo kya karna hai");
     };
     // purani history dikhao
     hist().slice(-40).forEach((m) => bubble(m, true));
@@ -228,11 +251,20 @@
     updateHeader();
   }
   function open() {
-    if (!isDev()) return; build(); el.app.classList.add("show"); markUnread(false); updateHeader();
+    if (!isDev()) return; build(); el.app.classList.add("show"); markUnread(false); if (!pushed) { try { history.pushState({ mini: 1 }, ""); pushed = true; } catch (e) {} } updateHeader();
     setTimeout(() => { try { el.text.focus(); } catch (e) {} }, 150);
     if (ls.get(RKEY, "") !== today()) { ls.set(RKEY, today()); const r = window.AssistantBrain.reply("daily report do", S, env, {}); herSay({ bubbles: ["Good " + (new Date().getHours() < 12 ? "morning" : "day") + " " + S.cfg.callMe + " ☀️ aaj ka report taiyaar hai:"].concat(r.bubbles.slice(1)), cards: r.cards, actions: [] }); }
   }
-  function close() { if (el.app) el.app.classList.remove("show"); }
+  function close(fromPop) {
+    closeSettings(); if (el.app) el.app.classList.remove("show");
+    if (fromPop !== true && pushed) { pushed = false; try { history.back(); } catch (e) {} }
+    pushed = false;
+  }
+  window.addEventListener("popstate", () => {
+    if (!pushed) return; pushed = false;
+    if (el.set && el.set.classList.contains("show")) { closeSettings(); try { history.pushState({ mini: 1 }, ""); pushed = true; } catch (e) {} }
+    else close(true);
+  });
   function say(text) { if (!isDev()) return; build(); bubble({ from: "her", text, ts: Date.now() }); if (!el.app.classList.contains("show")) { markUnread(true); toastMsg("💖 " + S.cfg.name + ": " + String(text).slice(0, 40)); } }
   function markUnread(on) { const f = $q("#miniFab"), r = $q("#miniRow"); if (f) f.classList.toggle("has", !!on); if (r) r.classList.toggle("has", !!on); }
 
@@ -265,7 +297,7 @@
     const B = window.AssistantBrain, D = window.AssistantData; if (!B || !D) return;
     env = D.makeEnv(); S = B.createSession(env); started = true;
     window.Assistant = { open, close, say, openSettings, clearHistory, send: (t) => send(t), get version() { return 1; } };
-    wrapRenderChats(); applyFab(); decorateRow();
+    loadAvatar(); injectCss(); wrapRenderChats(); applyFab(); decorateRow();
   }
   function stop() {
     if (!started) return; started = false;
