@@ -5,7 +5,7 @@
    ===================================================================== */
 "use strict";
 (function () {
-  const HKEY = "sg_asst_hist", UKEY = "sg_asst_ui", RKEY = "sg_asst_lastreport";
+  const HKEY = "sg_asst_hist", UKEY = "sg_asst_ui2", RKEY = "sg_asst_lastreport";
   let pushed = false, S = null, env = null, started = false, busy = false, pendingImgs = [], el = {};
   const $q = (s, r) => (r || document).querySelector(s);
   const ls = { get: (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }, set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } };
@@ -62,6 +62,15 @@
   #miniIn input[type=text]{flex:1;min-width:0;font-size:16px;padding:9px 12px;border-radius:20px;border:1px solid var(--mline);background:var(--mcard);color:var(--mfg);outline:0}
   #miniIn button{border:0;border-radius:50%;width:40px;height:40px;font-size:18px;cursor:pointer;background:var(--mcard);color:var(--mfg);border:1px solid var(--mline)}
   #miniIn button.send{background:linear-gradient(135deg,#ff6fc8,#8f6bff);color:#fff;border:0}
+  body:has(#miniApp.show) .gift-anim-layer,body:has(#miniApp.show) .lux-showcase,body:has(#miniApp.show) .gift-banner-anim{z-index:100000!important}
+  #miniGift{position:absolute;inset:0;z-index:60;background:rgba(10,6,20,.72);display:flex;flex-direction:column;justify-content:flex-end}
+  #miniGift .gbox{background:var(--mbg);color:var(--mfg);border-radius:20px 20px 0 0;max-height:82%;display:flex;flex-direction:column;padding:12px 12px max(12px,env(safe-area-inset-bottom))}
+  #miniGift .gtop{display:flex;align-items:center;gap:8px;margin-bottom:8px}#miniGift .gtop b{flex:1;font-size:16px}
+  #miniGift .gtop button,#miniGift .gq button{border:1px solid var(--mline);background:var(--mcard);color:var(--mfg);border-radius:12px;padding:6px 12px;font-size:14px;cursor:pointer}
+  #miniGift .gq{display:flex;gap:6px;margin-bottom:8px;align-items:center;font-size:13px}#miniGift .gq button.on{background:#8f6bff;color:#fff;border:0}
+  #miniGift .gg{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;overflow-y:auto;-webkit-overflow-scrolling:touch}
+  #miniGift .gg button{display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 4px;border-radius:12px;border:1px solid var(--mline);background:var(--mcard);color:var(--mfg);font-size:12px;cursor:pointer}
+  #miniGift .gg button svg{width:44px;height:44px}#miniGift .gg button small{opacity:.75}
   #miniSet{position:absolute;inset:0;background:var(--mbg);z-index:50;overflow-y:auto;padding:0 14px 24px;display:none;box-sizing:border-box;-webkit-overflow-scrolling:touch}#miniSet .mshd{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:10px;margin:0 -14px 6px;padding:10px 14px;padding-top:max(10px,env(safe-area-inset-top));background:linear-gradient(135deg,#ff6fc8,#8f6bff);color:#fff}#miniSet .mshd h3{margin:0;font-size:17px;flex:1}#miniSet .mshd button{width:36px;height:36px;border-radius:50%;border:0;background:rgba(255,255,255,.25);color:#fff;font-size:20px;padding:0}#miniSet.show{display:block}
   #miniSet label{display:block;margin:10px 0 3px;font-size:12px;opacity:.8}
   #miniSet input[type=text],#miniSet select,#miniSet textarea{width:100%;box-sizing:border-box;padding:9px;border-radius:10px;border:1px solid var(--mline);background:var(--mcard);color:var(--mfg);font-size:15px}
@@ -154,7 +163,7 @@
     const flirty = S.cfg.flirtOn && S.cfg.intensity !== "low";
     return "Tum '" + S.cfg.name + "' ho, ek pyari, smart, mazaakiya Hinglish (Roman Hindi + English) bolne wali girl assistant. Owner ko '" + S.cfg.callMe + "' bulati ho. " +
       (flirty ? "Tum flirty, playful aur romantic andaaz me baat karti ho — teasing, compliments, cute nakhre, emoji. Limit me raho: pyaar bhari filmy baatein theek hain, par explicit/gandi baatein nahi. " : "Tum dost jaisi baat karti ho. ") +
-      "Jawab chhote (2-4 line) do, bilkul insaan jaisa, bina lecture ya disclaimer ke. Pata na ho to seedha bolo.";
+      "Jawab chhote (2-4 line) do, bilkul insaan jaisa, bina lecture ya disclaimer ke. Pata na ho to seedha bolo. Owner ke Study Game app ke andar ke features (gifts kaise bhejte, buttons kahan) ke baare me andaza mat lagao; sirf itna batao jo pakka pata ho.";
   }
   async function askAI(text) {
     const c = aiCfg(); if (!c.on || (c.mode !== "local" && !c.key)) return null;
@@ -217,6 +226,14 @@
     (res.actions || []).forEach((a) => { if (a.type === "remind") window.AssistantData.act.remind(a.ms, a.text); });
     updateHeader();
   }
+  /* Brain ko sirf kaam (rank, bots, gifts...) sambhalne do; baatcheet / unknown AI ko do */
+  function wantsAI(intents) {
+    intents = intents || []; if (intents.indexOf("unknown") >= 0) return true;
+    const B = window.AssistantBrain, keep = ["greet", "ack", "thanks", "bye"];
+    const ids = intents.filter((i) => B.groupOf && B.groupOf(i));
+    if (!ids.length || ids.some((i) => keep.indexOf(i) >= 0)) return false;
+    return ids.every((i) => { const g = B.groupOf(i); return g === "talk" || g === "flirt"; });
+  }
   async function send(text) {
     text = String(text == null ? "" : text).trim();
     const imgs = pendingImgs.slice(); if (!text && !imgs.length) return;
@@ -232,7 +249,7 @@
     try { res = window.AssistantBrain.reply(text, S, env, { images: imgs.map((x) => x) }); }
     catch (e) { res = { bubbles: ["Oops 🙈 kuch gadbad: " + String(e.message || e).slice(0, 50)], cards: [], actions: [] }; }
     try {
-      if (res.intents && res.intents.indexOf("unknown") >= 0 && text && aiReady()) {
+      if (text && aiReady() && wantsAI(res.intents)) {
         showTyping(true); const ai = await askAI(text); showTyping(false);
         if (ai && ai.text) res = { bubbles: [ai.text], cards: [], actions: [] };
         else if (ai && ai.err) res.bubbles.push("🤖 AI: " + ai.err);
@@ -243,7 +260,7 @@
 
   function updateHeader() {
     const mood = window.AssistantBrain && S ? ({ happy: "😊 happy", sleepy: "😴 sleepy", excited: "🤩 excited", hurt: "🥺 hurt" }[window.AssistantBrain.moodNow(S, env)] || "") : "";
-    const s = $q("#miniSub"); if (s) s.textContent = "online • " + mood;
+    const s = $q("#miniSub"); if (s) { const gl = ls.get(GLKEY, null); s.textContent = "online • " + mood + (gl && gl.n ? " • 🎁 " + gl.n : ""); }
     const t = $q("#miniName"); if (t) t.textContent = "💖 " + S.cfg.name;
   }
 
@@ -272,11 +289,54 @@
     pendingImgs.forEach((u, i) => { const d = document.createElement("div"); const im = document.createElement("img"); im.src = u; const b = document.createElement("button"); b.textContent = "✕"; b.onclick = () => { pendingImgs.splice(i, 1); renderPrev(); }; d.append(im, b); p.appendChild(d); });
   }
 
+  /* ------------------------------ Mini ko gift ------------------------------ */
+  const GLKEY = "sg_asst_gifted";
+  const GIFT_THANKS = ["Awww {n} 🥹💖 mere liye? Thank you {c}!", "Hayee {n}! 😍 {c}, aap kitne sweet ho", "Mujhe gift?! 🥰 dil khush ho gaya {c} 💖", "Uff {n} 🎁✨ ab to main aapki hi hoon {c} 😘"];
+  function openGiftSheet() {
+    if (typeof GIFT_CATALOG === "undefined" || !Array.isArray(GIFT_CATALOG)) { toastMsg("Gift list nahi mili"); return; }
+    const old = $q("#miniGift"); if (old) old.remove();
+    const sh = document.createElement("div"); sh.id = "miniGift"; let qty = 1;
+    const list = GIFT_CATALOG.filter((g) => !g.bondType).slice().sort((a, b) => (a.price || 0) - (b.price || 0));
+    const coins = () => (typeof me !== "undefined" && me ? me.coins : 0);
+    const esc2 = (x) => String(x).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+    sh.innerHTML = '<div class="gbox"><div class="gtop"><b>🎁 ' + esc2(S.cfg.name) + ' ko gift do</b><span id="mgBal" style="font-size:13px"></span><button type="button" id="mgX">✕</button></div>' +
+      '<div class="gq">Quantity: ' + [1, 5, 10].map((q) => '<button type="button" data-q="' + q + '"' + (q === 1 ? ' class="on"' : "") + ">x" + q + "</button>").join("") + '</div><div class="gg"></div></div>';
+    el.app.appendChild(sh);
+    const bal = () => { $q("#mgBal", sh).textContent = "🪙 " + coins(); }; bal();
+    sh.onclick = (e) => { if (e.target === sh) sh.remove(); }; $q("#mgX", sh).onclick = () => sh.remove();
+    sh.querySelectorAll("[data-q]").forEach((b) => { b.onclick = () => { qty = +b.dataset.q; sh.querySelectorAll("[data-q]").forEach((x) => x.classList.toggle("on", x === b)); }; });
+    const grid = $q(".gg", sh);
+    list.forEach((g) => {
+      const b = document.createElement("button"); b.type = "button";
+      b.innerHTML = (typeof giftSvg === "function" ? giftSvg(g, 44) : "🎁") + "<span>" + esc2(g.name) + "</span><small>🪙 " + (g.price || 0) + "</small>";
+      b.onclick = () => { if (giveMini(g, qty)) { sh.remove(); } else bal(); };
+      grid.appendChild(b);
+    });
+  }
+  function giveMini(g, qty) {
+    if (typeof me === "undefined" || !me) return false;
+    const cost = (g.price || 0) * qty;
+    if ((me.coins || 0) < cost) { toastMsg("Coins kam hain: " + cost + " chahiye"); return false; }
+    me.coins = typeof clampCoins === "function" ? clampCoins(me.coins - cost) : me.coins - cost;
+    try {
+      if (typeof saveMe === "function") saveMe();
+      if (typeof patchUser === "function") patchUser(uid, { coins: me.coins });
+      if (typeof updateHud === "function") updateHud();
+      if (typeof dbOp === "function" && typeof F !== "undefined" && typeof userRef === "function") dbOp(() => F.setDoc(userRef(uid), { coins: me.coins }, { merge: true }));
+    } catch (e) {}
+    const log = ls.get(GLKEY, { n: 0, coins: 0, last: [] }); log.n += qty; log.coins += cost; log.last = (log.last || []).concat([{ id: g.id, name: g.name, qty, ts: Date.now() }]).slice(-30); ls.set(GLKEY, log);
+    try { if (typeof showGiftBroadcastAnim === "function") showGiftBroadcastAnim({ giftId: g.id, qty, fromName: me.name || "Boss", toName: S.cfg.name, fromUid: uid, charm: 0, luckyCoins: 0 }); if (typeof playSfx === "function") playSfx("giftSend", { tier: g.tier, qty }); } catch (e) {}
+    bubble({ from: "me", text: "🎁 " + g.name + " x" + qty + " (🪙 " + cost + ")", ts: Date.now() });
+    const line = GIFT_THANKS[rnd(0, GIFT_THANKS.length - 1)].replace(/\{n\}/g, g.name).replace(/\{c\}/g, S.cfg.callMe);
+    setTimeout(() => { herSay({ bubbles: [line + (log.n > qty ? "\n(ab tak " + log.n + " gifts mile 💝)" : "")], cards: [] }); }, 900);
+    return true;
+  }
+
   /* ------------------------------ settings ------------------------------ */
   function openSettings() {
     open();
     const box = el.set; box.innerHTML = ""; box.classList.add("show");
-    const ui = ls.get(UKEY, { fab: true });
+    const ui = ls.get(UKEY, { fab: false });
     box.innerHTML = '<div class="mshd"><button type="button" id="mBk0" aria-label="Wapas">←</button><h3>⚙️ Mini Settings</h3></div>' +
       '<label>Assistant ka naam</label><input type="text" id="mS1" maxlength="20">' +
       '<label>Mujhe kya bulaye (callMe)</label><input type="text" id="mS2" maxlength="20">' +
@@ -309,7 +369,7 @@
       catch (e) { st.textContent = "❌ " + String(e.message || e).slice(0, 100); }
     }; $q("#mAk", box).value = ac.key; $q("#mAo", box).value = ac.on ? "1" : "0";
     $q("#mS1", box).value = S.cfg.name; $q("#mS2", box).value = S.cfg.callMe; $q("#mS3", box).value = S.cfg.flirtOn ? "1" : "0";
-    $q("#mS4", box).value = S.cfg.intensity; $q("#mS5", box).value = ui.fab === false ? "0" : "1";
+    $q("#mS4", box).value = S.cfg.intensity; $q("#mS5", box).value = ui.fab === true ? "1" : "0";
     const B = window.AssistantBrain;
     $q("#mEx", box).onclick = () => { $q("#mS6", box).value = JSON.stringify({ v: 1, taught: S.taught, facts: S.facts, alias: S.alias, macros: S.macros, notes: S.notes, unknown: S.unknown, cfg: S.cfg }); };
     $q("#mIm", box).onclick = () => {
@@ -350,7 +410,7 @@
     const app = document.createElement("div"); app.id = "miniApp";
     app.innerHTML = '<div class="hd"><img src="' + AVATAR + '" alt=""><div class="t"><b id="miniName"></b><small id="miniSub"></small></div><button id="miniVol" title="Auto-read">🔇</button><button id="miniSetBtn" title="Settings">⚙️</button><button id="miniClose" title="Band">✕</button></div>' +
       '<div id="miniMsgs"></div><div id="miniChips"></div><div id="miniPrev"></div>' +
-      '<div id="miniIn"><button id="miniAtt" title="Photo attach">📎</button><input type="text" id="miniText" placeholder="Mini se kuch bhi bolo..." autocomplete="off" enterkeyhint="send"><button class="send" id="miniSend">➤</button><input type="file" id="miniFile" accept="image/*" multiple hidden></div>' +
+      '<div id="miniIn"><button id="miniAtt" title="Photo attach">📎</button><button id="miniGiftBtn" title="Mini ko gift do">🎁</button><input type="text" id="miniText" placeholder="Mini se kuch bhi bolo..." autocomplete="off" enterkeyhint="send"><button class="send" id="miniSend">➤</button><input type="file" id="miniFile" accept="image/*" multiple hidden></div>' +
       '<div id="miniSet"></div>';
     document.body.appendChild(app);
     el = { app, msgs: $q("#miniMsgs", app), chips: $q("#miniChips", app), prev: $q("#miniPrev", app), set: $q("#miniSet", app), text: $q("#miniText", app) };
@@ -363,6 +423,7 @@
     $q("#miniSend", app).onclick = () => { const v = el.text.value; el.text.value = ""; send(v); };
     el.text.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); const v = el.text.value; el.text.value = ""; send(v); } });
     $q("#miniAtt", app).onclick = () => $q("#miniFile", app).click();
+    $q("#miniGiftBtn", app).onclick = openGiftSheet;
     $q("#miniFile", app).onchange = async (e) => {
       const files = Array.from(e.target.files || []).slice(0, 30); e.target.value = "";
       for (const f of files) { const u = await prepImage(f); if (u) pendingImgs.push(u); }
@@ -404,8 +465,8 @@
     row.onclick = open; list.insertBefore(row, list.firstChild);
   }
   function applyFab() {
-    const ui = ls.get(UKEY, { fab: true }); let f = $q("#miniFab");
-    if (ui.fab === false) { if (f) f.remove(); return; }
+    const ui = ls.get(UKEY, { fab: false }); let f = $q("#miniFab");
+    if (ui.fab !== true) { if (f) f.remove(); return; }
     if (f || !isDev()) return;
     f = document.createElement("button"); f.id = "miniFab"; f.title = "Mini"; f.innerHTML = '<span class="dot"></span>'; f.onclick = open; document.body.appendChild(f);
   }

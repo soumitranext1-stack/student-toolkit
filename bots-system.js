@@ -415,6 +415,21 @@
     refreshChatUI(bot.uid);
   }
 
+  /* Bot ka gift: chat me asli gift card (jaise normal player ka gift) + animation */
+  function pushGiftDm(bot, giftId, qty, g) {
+    const c = ensureChat(bot);
+    if (!c) return;
+    const charm = g && typeof calcExactCharmForCoins === "function" ? calcExactCharmForCoins((g.price || 5) * qty) : 0;
+    const msg = { id: "bg_" + mid(), from: "them", type: "gift", fromUid: bot.uid, toUid: uid, giftId: giftId, qty: qty, fromName: bot.name, toName: playerName(), charm: charm, luckyCoins: 0, luckLabel: "Gift", ts: Date.now(), bot: true };
+    c.messages.push(msg);
+    if (c.messages.length > 120) c.messages = c.messages.slice(-120);
+    if (typeof saveChats === "function") saveChats();
+    const inThread = typeof cur !== "undefined" && cur === bot.uid;
+    if (!inThread) { me.unreadFrom = me.unreadFrom || {}; me.unreadFrom[bot.uid] = true; if (typeof saveMe === "function") saveMe(); }
+    refreshChatUI(bot.uid);
+    try { if (typeof showGiftBroadcastAnim === "function") showGiftBroadcastAnim(msg); if (typeof playSfx === "function") playSfx("giftReceive"); } catch (e) {}
+  }
+
   /* typing... pill */
   function showTyping(botUid, on) {
     let el = document.getElementById("botTypingPill");
@@ -599,7 +614,8 @@
       if (typeof dbOp === "function" && typeof F !== "undefined" && typeof userRef === "function") dbOp(() => F.setDoc(userRef(uid), { giftWallet: me.giftWallet, charm: me.charm }, { merge: true }));
     } catch (e) {}
     const line = fmt(pick(SHARED[kind === "giftBack" ? "giftBack" : kind === "welcome" ? "welcomeGift" : "reward"]), bot, ctxFor({ reward: giftName(giftId) }));
-    pushDm(bot, "🎁 " + line, false);
+    pushGiftDm(bot, giftId, qty || 1, g);   // normal gift card + animation
+    pushDm(bot, line, false);
     toastMsg("🎁 " + bot.name.split(" ")[0] + " ne " + giftName(giftId) + " diya!");
     return true;
   }
