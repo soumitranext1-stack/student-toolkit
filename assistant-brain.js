@@ -37,7 +37,7 @@
   delete VARIANTS.u; VARIANTS.u = "tum";
   const PHRASES = [
     [/good\s*mor(?:ning)?|gud\s*morn\w*|suprabhat|shubh\s*prabhat/g, " gm "],
-    [/good\s*night|gud\s*night|goodnight|shubh\s*ratri|shubh\s*raatri/g, " gn "],
+    [/good\s*night|good\s*nite|gud\s*nite|gud\s*night|goodnight|gdnight|gnite|shubh\s*ratri|shubh\s*raatri/g, " gn "],
     [/\bily\b/g, " love tum "], [/i\s*love\s*(?:you|u|yu)/g, " love tum "],
     [/\b8\s*-?\s*ball\b|eight\s*ball|\bpool\b/g, " eightball "], [/number\s*match/g, " numbermatch "],
     [/\bparty\s*room/g, " partyroom "]
@@ -424,6 +424,132 @@
   function flirtLine(S, env, kind) {
     flirtBump(S, env);
     return LN.moodWrap(LN.flirt(kind, S.flirt.stage, ctxOf(S)), moodNow(S, env));
+  }
+
+  /* ------------------------- CHAT DATA (baatcheet) ---------------------
+     Data alag files me hai: assistant-chat-1.js, 2, 3 ... (har file me E("sawal | sawal2", "jawab || jawab2"))
+     Matching: typo-tolerant (kr=kar, nhe=nahi, ha=hai...), koi AI/internet nahi. */
+  const CHAT_FILES = ["./assistant-chat-1.js", "./assistant-chat-2.js", "./assistant-chat-3.js", "./assistant-chat-4.js", "./assistant-chat-5.js"];
+  let CHAT = null;
+  const FILL = new Set("haha hahaha hehe hehehe lol arre are oye yaar bhai bro re na naa ji achha acha ok hm haan".split(" "));
+  const CSTOP = new Set("kya hai ho hu tum mera tera mujhe tumhe ka ki ke ko se mein ye wo to toh bhi na ab aur ji the tha thi kuch bas".split(" "));
+  const CHAT_FIX = { hy: "hai", nhe: "nahi", nhn: "nahi", nahn: "nahi", bht: "bahut", bhot: "bahut", bahot: "bahut", bohot: "bahut", bhut: "bahut", bohut: "bahut",
+    kyu: "kyun", kyon: "kyun", mn: "man", pr: "par", bs: "bas", bss: "bas", yr: "yaar", yar: "yaar", sry: "sorry", sori: "sorry", thik: "theek", thk: "theek",
+    tmhe: "tumhe", tmko: "tumhe", kb: "kab", jb: "jab", tb: "tab", ab: "ab", sb: "sab", kbhi: "kabhi", kch: "kuch", kuchh: "kuch", kchh: "kuch", hmm: "hm", hmmm: "hm", hnn: "haan", han: "haan", hn: "haan",
+    ho: "hai", hu: "hai", hun: "hai", hoon: "hai", rhna: "rehna", rehna: "rehna", sbse: "sabse", mtlb: "matlab", mtlab: "matlab", bta: "bata", btao: "bata",
+    tumhra: "tera", tmhara: "tera", wht: "kya", wat: "kya", kese: "kaise", kesa: "kaisa", gya: "gaya", gyi: "gayi", gyaa: "gaya", lg: "lag", lgta: "lagta", lgti: "lagti" };
+  const CHAT_SPLIT = { aajati: "aa jati", aajata: "aa jata", aajao: "aa jao", aajana: "aa jana", aajaa: "aa ja", aaja: "aa ja", aajaye: "aa jaye", agya: "aa gaya", agyi: "aa gayi", ajaa: "aa ja",
+    chl: "chal", chlo: "chalo", sochta: "soch raha", krna: "karna", hogya: "ho gaya", hogyi: "ho gayi", hogye: "ho gaya", hogayi: "ho gayi", hogaya: "ho gaya", krdo: "kar do" };
+  function chatToks(text) {
+    const t = [];
+    tokOnly(String(text).replace(/['’`]/g, "")).forEach((w) => { w = CHAT_FIX[w] || w; (CHAT_SPLIT[w] || w).split(" ").forEach((x) => t.push(CHAT_FIX[x] || x)); });
+    if (t.length > 1) for (let i = 0; i < t.length; i++) if (t[i] === "ha") t[i] = "hai";
+    return t;
+  }
+  function chatLoad() {
+    if (CHAT) return CHAT;
+    let raw = [];
+    try {
+      if (typeof require === "function" && typeof module !== "undefined") CHAT_FILES.forEach((f) => { try { raw = raw.concat(require(f)); } catch (e) {} });
+      else raw = root.AssistantChatData || [];
+    } catch (e) { raw = root.AssistantChatData || []; }
+    CHAT = { items: [], fb: {} };
+    raw.forEach((e, i) => {
+      if (!e || !e.a || !e.a.length) return;
+      if (e.fb) { (CHAT.fb[e.fb] = CHAT.fb[e.fb] || []).push.apply(CHAT.fb[e.fb], e.a); return; }
+      const ps = (e.q || []).map(chatToks).filter((x) => x.length);
+      if (ps.length) CHAT.items.push({ id: "c" + i, p: ps, a: e.a, f: e.f | 0, t: e.t || "", after: e.after || [], only: !!e.only, need: e.need || null, pool: "C:" + i });
+    });
+    CHAT.idx = {};
+    CHAT.items.forEach((it, k) => it.p.forEach((p) => p.forEach((t) => {
+      if (CSTOP.has(t) || FILL.has(t)) return;
+      const ft = fold(t); const arr = CHAT.idx[ft] || (CHAT.idx[ft] = []);
+      if (arr[arr.length - 1] !== k) arr.push(k);
+    })));
+    return CHAT;
+  }
+  function chatScore(q, p) {
+    const w = (t) => (CSTOP.has(t) ? 0.35 : FILL.has(t) ? 0.2 : 1);
+    const isC = (t) => !CSTOP.has(t) && !FILL.has(t);
+    let wq = 0, wp = 0, wm = 0, content = 0, pcontent = 0;
+    q.forEach((t) => { wq += w(t); });
+    p.forEach((t) => { wp += w(t); if (isC(t)) pcontent++; });
+    if (!wq || !wp) return 0;
+    const used = [];
+    q.forEach((t) => {
+      let hit = -1;
+      for (let j = 0; j < p.length; j++) if (!used[j] && p[j] === t) { hit = j; break; }
+      if (hit < 0) { const ft = fold(t); for (let j = 0; j < p.length; j++) if (!used[j] && fold(p[j]) === ft) { hit = j; break; } }
+      if (hit < 0 && t.length >= 4) for (let j = 0; j < p.length; j++) if (!used[j] && p[j].length >= 4 && fuzzyMatch(t, p[j]) >= 0.8) { hit = j; break; }
+      if (hit >= 0) { used[hit] = 1; wm += w(t); if (isC(t)) content++; }
+    });
+    if (!content && pcontent) return 0;
+    let sc = (2 * wm) / (wq + wp);
+    if (pcontent >= 2 && wm / wp >= 0.99) sc = Math.max(sc, 0.68 + 0.03 * Math.min(pcontent, 6));   // lamba pattern poora mila = zyada bharosa      // pura pattern sentence ke andar mil gaya
+    return sc;
+  }
+  function chatFind(raw, S, env) {
+    const C = chatLoad(); if (!C.items.length) return null;
+    const q = chatToks(raw); if (!q.length || q.length > 24) return null;
+    const flirtOk = S.cfg.flirtOn && S.mode !== "serious" && S.cfg.intensity !== "low";
+    const careOk = nowOf(env).getTime() >= S.careUntil;
+    let best = null, bs = 0;
+    const score = (it) => {
+      if (it.f > 0 && !flirtOk) return;
+      if (it.f > 1 && !careOk) return;
+      if (it.only && it.after.indexOf(S.chatTag) < 0) return;
+      if (it.need && !q.some((t) => it.need.indexOf(t) >= 0)) return;      // jaise "pasand" wale flirt me "tum/you" hona zaroori
+      let m = 0; it.p.forEach((p) => { const sc = chatScore(q, p); if (sc > m) m = sc; });
+      if (m > 0 && it.after.length && it.after.indexOf(S.chatTag) >= 0) m += 0.12;
+      if (m > bs) { bs = m; best = it; }
+    };
+    // pehle sirf wahi entries jinke koi asli shabd (fold ke baad) milte hain; kuch na mile to poora scan (typo ke liye)
+    const cand = new Set(); q.forEach((t) => { if (!CSTOP.has(t) && !FILL.has(t)) (C.idx[fold(t)] || []).forEach((k) => cand.add(k)); });
+    Array.from(cand).sort((a, b) => a - b).forEach((k) => score(C.items[k]));
+    if (!best || bs < 0.66) { best = null; bs = 0; C.items.forEach(score); }
+    return best && bs >= 0.66 ? { item: best, score: bs } : null;
+  }
+  function chatPick(raw, S, env, allowSeg) {
+    const whole = chatFind(raw, S, env);
+    if (whole && whole.score >= 0.85) return [whole];
+    if (!allowSeg) return whole ? [whole] : [];
+    const segs = raw.split(/[?!.\n,;]+|\s+(?:to|toh|pr|par|lekin|but|aur|and)\s+/i).map((x) => x.trim()).filter((x) => chatToks(x).length >= 2);
+    if (segs.length >= 2 && segs.length <= 4) {
+      const parts = [], seen = {};
+      segs.forEach((sg) => { const h = chatFind(sg, S, env); if (h && h.score >= 0.8 && !seen[h.item.id]) { seen[h.item.id] = 1; parts.push(h); } });
+      if (parts.length >= 2) return parts.slice(0, 2);
+      if (parts.length === 1 && (!whole || parts[0].score > whole.score)) return parts;
+    }
+    return whole ? [whole] : [];
+  }
+  function chatReply(raw, cl, S, env) {
+    const top = cl.ranked.find((r) => H[r.id]);
+    const isTask = (g) => g !== "talk" && g !== "flirt" && g !== "care";                    // data, bots, gift, ctrl, learn... sab kaam wale
+    const tasks = cl.ranked.filter((r) => H[r.id] && isTask(r.group));
+    const tScore = tasks.reduce((m, r) => Math.max(m, r.score), 0);
+    if (tScore >= 10) return null;                                          // pakka kaam wala sawal: brain hi sambhale
+    if (cl.ent && (cl.ent.subj || cl.ent.quoted)) return null;             // kisi bot/player ka naam aaya
+    if (top && (top.id === "flirt_stop" || top.id === "flirt_on")) return null;
+    if (bestFact(S, raw)) return null;                                      // owner ne jo yaad karwaya wo pehle
+    const multiTask = tasks.filter((r) => r.score >= 4).length >= 2;
+    const hits = chatPick(raw, S, env, tScore < 4 && !multiTask); if (!hits.length) return null;
+    const best = hits.reduce((m, h) => Math.max(m, h.score), 0);
+    if (best < 0.85 && (tScore >= 4 || multiTask)) return null;   // kamzor match + kaam jaisa kuch = brain
+    const bubbles = [];
+    hits.forEach((h) => {
+      const it = h.item;
+      LN.fill(LN.pick(it.a, it.pool), ctxOf(S)).split("¦").forEach((x) => { x = x.trim(); if (x) bubbles.push(x); });
+      S.chatTag = it.t || "";
+      if (it.t === "asked_why") S.careUntil = nowOf(env).getTime() + 30 * 60000;   // dukhi/pareshan baat ke baad 30 min flirt band
+      if (it.f > 0) flirtBump(S, env);
+    });
+    return { bubbles: bubbles.slice(0, 3), id: hits[0].item.id };
+  }
+  function chatFallback(raw, n) {
+    const C = chatLoad(), toks = n ? n.split(" ") : [];
+    const kind = /\?/.test(raw) || /^(kya|kyun|kaise|kab|kaun|kitna|kahan|kaisa|koi|konsa|kaunsa|how|why|what|when|who)\b/.test(n || "") ? "q" : (toks.length <= 2 ? "short" : "s");
+    const pool = (C.fb[kind] && C.fb[kind].length ? C.fb[kind] : C.fb.s) || null;
+    return pool && pool.length ? pool : null;
   }
 
   /* ------------------------- LEARNING (training) ---------------------- */
@@ -909,7 +1035,7 @@
     env = env || {}; env.store = env.store || memStore(); opts = opts || {};
     const out = { bubbles: [], cards: [], actions: [], intents: [], suggestions: [] };
     const now = nowOf(env).getTime();
-    try { run(String(text == null ? "" : text).trim(), 0, out, S, env, opts); }
+    try { run(String(text == null ? "" : text).trim(), 0, out, S, env, opts); if (out.intents.indexOf("chat") < 0) S.chatTag = ""; }
     catch (e) { out.bubbles.push("Oops 🙈 mujhse kuch gadbad ho gayi: " + String(e && e.message || e).slice(0, 60)); out.error = String(e && e.stack || e); }
     if (!out.bubbles.length && !out.cards.length) out.bubbles.push(say(S, "nothing"));
     S.lastUserTs = now;
@@ -959,7 +1085,7 @@
       if (n0.split(" ").length <= 2 && !classify(raw, S, env).top) { out.bubbles.push("Nahi 😜 ek aur try karo, ya 'pata nahi' bolo"); return; }
       S.riddle = null;
     }
-    if (isYes(n0) || isNo(n0)) { if (/^(haan|han|ha|yes|ji|nahi|no)$/.test(n0)) { out.bubbles.push(say(S, "confirm_yes_none")); out.intents.push("yes_no_none"); return; } }
+    if (isYes(n0) || isNo(n0)) { if (/^(haan|han|ha|yes|ji|nahi|no)$/.test(n0) && !S.chatTag) { out.bubbles.push(say(S, "confirm_yes_none")); out.intents.push("yes_no_none"); return; } }
 
     /* --- sikhana (training) --- */
     const L = parseLearn(raw);
@@ -994,6 +1120,8 @@
 
     /* --- multi-intent --- */
     const whole = classify(raw, S, env);
+    const ch = chatReply(raw, whole, S, env);
+    if (ch) { ch.bubbles.forEach((b) => out.bubbles.push(b)); out.intents.push("chat"); S.lastQ = raw; S.lastA = ch.bubbles[ch.bubbles.length - 1] || ""; return; }
     if (depth < 2 && !whole.ent.quoted && whole.topScore < 12) {
       const segs = raw.split(/\s+(?:aur|and|phir|fir|then)\s+|\s*;\s*|\s+\+\s+/i).map((x) => x.trim()).filter(Boolean);
       if (segs.length >= 2 && segs.length <= 3 && segs.every((s) => s.split(/\s+/).length >= 2)) {
@@ -1045,20 +1173,22 @@
   function unknown(raw, cl, out, S, env) {
     addUnknown(S, env, raw);
     const sug = cl.ranked.filter((r) => EXAMPLES[r.id]).slice(0, 3).map((r) => EXAMPLES[r.id]);
-    if (sug.length < 3) {
-      const q = tokOnly(raw);
-      Object.keys(EXAMPLES).map((k) => ({ k, s: simTokens(q, tokOnly(EXAMPLES[k])) })).filter((x) => x.s > 0.15).sort((a, b) => b.s - a.s).forEach((x) => { if (sug.length < 3 && sug.indexOf(EXAMPLES[x.k]) < 0) sug.push(EXAMPLES[x.k]); });
-    }
-    if (sug.length < 2) ["top 5 kaun", "bots online", "daily report"].forEach((x) => { if (sug.length < 3 && sug.indexOf(x) < 0) sug.push(x); });
     const t = bestTaught(S, raw);
     out.suggestions = sug;
-    out.bubbles.push(say(S, "unknown_intro") + "\n" + sug.map((x) => "• " + x).join("\n") + (t.entry && t.score >= 0.5 ? "\n(ya shayad ye: ‘" + t.entry.q + "’)" : ""));
-    out.bubbles.push(LN.get("unknown_teach", Object.assign({ q: raw.slice(0, 30) }, ctxOf(S))));
+    const fb = chatFallback(raw, cl.n);
+    S.unkN = (S.unkN || 0) + 1;
+    if (fb && !sug.length) {
+      out.bubbles.push(LN.fill(LN.pick(fb, "FB"), ctxOf(S)));
+      if (S.unkN % 3 === 1) out.bubbles.push(LN.get("unknown_teach", Object.assign({ q: raw.slice(0, 30) }, ctxOf(S))));
+    } else {
+      out.bubbles.push(say(S, "unknown_intro") + (sug.length ? "\n" + sug.map((x) => "• " + x).join("\n") : "") + (t.entry && t.score >= 0.5 ? "\n(ya shayad ye: ‘" + t.entry.q + "’)" : ""));
+      out.bubbles.push(LN.get("unknown_teach", Object.assign({ q: raw.slice(0, 30) }, ctxOf(S))));
+    }
     out.intents.push("unknown");
   }
 
   /* ----------------------------- EXPORTS ----------------------------- */
-  const API = { normalize, fuzzyMatch, fold, dist, classify, extractEntities, reply, createSession, calc, tokenize, moodNow, EXAMPLES, INTENT_IDS: INTENTS.map((i) => i.id), KEYS, IDEAS, WISHES, MONTHS };
+  const API = { chatFind, chatLoad, normalize, fuzzyMatch, fold, dist, classify, extractEntities, reply, createSession, calc, tokenize, moodNow, EXAMPLES, INTENT_IDS: INTENTS.map((i) => i.id), KEYS, IDEAS, WISHES, MONTHS };
   if (typeof module !== "undefined" && module.exports) module.exports = API;
   else root.AssistantBrain = API;
 })(typeof window !== "undefined" ? window : globalThis);

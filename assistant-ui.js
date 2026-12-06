@@ -141,82 +141,6 @@
     if (cur) out.push(cur); return out.slice(0, 4);
   }
 
-  /* ------------------------------ free AI (Gemini) ------------------------------
-     Brain jab "samajh nahi aaya" bole tabhi AI se puchta hai. Key sirf is phone ke
-     localStorage mein rehti hai (export/backup mein nahi jaati). Key na ho to purana behaviour. */
-  const AIKEY = "sg_asst_ai";
-  const aiCfg = () => { const c = Object.assign({ key: "", model: "", on: true, mode: "online", local: "Qwen2.5-1.5B-Instruct-q4f16_1-MLC" }, ls.get(AIKEY, {})); if (c.model === "gemini-flash-latest" || c.model === "gemini-2.5-flash") { c.model = ""; c.picked = false; } return c; };
-  const aiReady = () => { const c = aiCfg(); return c.on && (c.mode === "local" || !!c.key); };
-  /* ---- Local AI: phone ke andar chalta hai (WebLLM + WebGPU). Model ek baar download hota hai, phir offline ---- */
-  let localEng = null, localLoading = null;
-  async function loadLocal(onProg) {
-    if (localEng) return localEng; if (localLoading) return localLoading;
-    localLoading = (async () => {
-      if (!navigator.gpu) throw new Error("Is phone/browser me WebGPU nahi hai (Chrome update karo)");
-      const w = await import("https://cdn.jsdelivr.net/npm/@mlc-ai/web-llm@0.2.79/+esm");
-      localEng = await w.CreateMLCEngine(aiCfg().local, { initProgressCallback: (r) => { if (onProg) onProg(r); } });
-      return localEng;
-    })();
-    try { return await localLoading; } catch (e) { localEng = null; throw e; } finally { localLoading = null; }
-  }
-  function persona() {
-    const flirty = S.cfg.flirtOn && S.cfg.intensity !== "low";
-    return "Tum '" + S.cfg.name + "' ho, ek pyari, smart, mazaakiya Hinglish (Roman Hindi + English) bolne wali girl assistant. Owner ko '" + S.cfg.callMe + "' bulati ho. " +
-      (flirty ? "Tum flirty, playful aur romantic andaaz me baat karti ho — teasing, compliments, cute nakhre, emoji. Limit me raho: pyaar bhari filmy baatein theek hain, par explicit/gandi baatein nahi. " : "Tum dost jaisi baat karti ho. ") +
-      "Jawab chhote (2-4 line) do, bilkul insaan jaisa, bina lecture ya disclaimer ke. Pata na ho to seedha bolo. Owner ke Study Game app ke andar ke features (gifts kaise bhejte, buttons kahan) ke baare me andaza mat lagao; sirf itna batao jo pakka pata ho.";
-  }
-  async function askAI(text) {
-    const c = aiCfg(); if (!c.on || (c.mode !== "local" && !c.key)) return null;
-    const facts = (S.facts || []).slice(-15).map((f) => "- " + f.text).join("\n");
-    const taught = (S.taught || []).slice(-15).map((t) => "- " + t.q + " => " + t.a).join("\n");
-    const sys = persona() +
-      (facts ? "\nOwner ne ye yaad karwaya:\n" + facts : "") + (taught ? "\nOwner ne ye sikhaya:\n" + taught : "");
-    const past = hist().slice(-8).filter((m) => m.text && !m.card).map((m) => ({ role: m.from === "me" ? "user" : "model", parts: [{ text: String(m.text).slice(0, 400) }] }));
-    while (past.length && past[0].role !== "user") past.shift();
-    const contents = past.concat([{ role: "user", parts: [{ text }] }]);
-    if (c.mode === "local") {
-      try {
-        const eng = await loadLocal(null);
-        const msgs = [{ role: "system", content: persona() + (facts ? "\nOwner ne ye yaad karwaya:\n" + facts : "") }].concat(past.map((m) => ({ role: m.role === "model" ? "assistant" : "user", content: m.parts[0].text })), [{ role: "user", content: text }]);
-        const r = await eng.chat.completions.create({ messages: msgs, max_tokens: 200, temperature: 0.9 });
-        const o = r && r.choices && r.choices[0] && r.choices[0].message && r.choices[0].message.content;
-        return o ? { text: o.trim() } : { err: "local AI ne jawab nahi diya" };
-      } catch (e) { return { err: "local AI: " + String(e.message || e).slice(0, 80) }; }
-    }
-    const payload = JSON.stringify({ systemInstruction: { parts: [{ text: sys }] }, contents, generationConfig: { maxOutputTokens: 800, temperature: 0.8 } });
-    const BASE = "https://generativelanguage.googleapis.com/v1beta/";
-    const call = async (url, opts, ms) => { const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), ms); try { return await fetch(url, Object.assign({ signal: ctl.signal }, opts)); } finally { clearTimeout(to); } };
-    const hdr = { "Content-Type": "application/json", "x-goog-api-key": c.key };
-    // Google se available models ki list maango, sabse naya (stable) Flash chuno — purane model band hote rehte hain
-    const pickModels = async () => {
-      const r = await call(BASE + "models?pageSize=200", { headers: hdr }, 15000); if (!r.ok) return [];
-      const j = await r.json(), arr = [];
-      (j.models || []).forEach((m) => {
-        const n = String(m.name || "").replace("models/", ""), ok = (m.supportedGenerationMethods || []).indexOf("generateContent") >= 0;
-        if (!ok || !/^gemini-/.test(n) || !/flash/.test(n) || /image|tts|live|audio|thinking|embedding|robotics|computer|learnlm/.test(n)) return;
-        const v = parseFloat((n.match(/gemini-(\d+(?:\.\d+)?)/) || [0, 0])[1]); arr.push({ n, sc: v * 10 - (/preview|exp/.test(n) ? 3 : 0) - (/lite/.test(n) ? 4 : 0) - (/-\d{3}$/.test(n) ? 0.5 : 0) });
-      });
-      return arr.sort((x, y) => y.sc - x.sc).map((x) => x.n);
-    };
-    const gen = (model) => call(BASE + "models/" + encodeURIComponent(model) + ":generateContent", { method: "POST", headers: hdr, body: payload }, 25000);
-    const errOf = async (r) => { const e = await r.text().catch(() => ""); let m = ""; try { m = JSON.parse(e).error.message || ""; } catch (x) {} return "AI error " + r.status + (m ? ": " + m.slice(0, 110) : ""); };
-    try {
-      let list = c.picked && c.alts && c.alts.length ? c.alts : null;
-      if (!list) { list = await pickModels(); if (list.length) ls.set(AIKEY, Object.assign(aiCfg(), { model: list[0], alts: list.slice(0, 6), picked: true })); else list = ["gemini-flash-latest"]; }
-      let r = null, tried = 0;
-      for (let i = 0; i < list.length && tried < 4; i++) {
-        tried++; r = await gen(list[i]);
-        if (r.status === 503 || r.status === 500) { await sleep(1500); r = await gen(list[i]); }          // bhid: ek baar dobara
-        if (r.ok) { if (i > 0) ls.set(AIKEY, Object.assign(aiCfg(), { model: list[i] })); break; }
-        if (r.status === 404 && i === 0 && c.picked) { const fresh = await pickModels(); if (fresh.length && fresh[0] !== list[0]) { list = fresh; ls.set(AIKEY, Object.assign(aiCfg(), { model: fresh[0], alts: fresh.slice(0, 6), picked: true })); i = -1; tried = 0; continue; } }
-        if (![404, 500, 503].includes(r.status)) break;                                                         // key/limit ka masla: doosra model bekaar
-      }
-      if (!r.ok) { if (r.status === 429) return { err: "free limit khatam, thodi der baad try karo" }; return { err: await errOf(r) }; }
-      const j = await r.json(); const t = j && j.candidates && j.candidates[0] && j.candidates[0].content && j.candidates[0].content.parts;
-      const out = t ? t.filter((x) => !x.thought).map((x) => x.text || "").join("").trim() : ""; return out ? { text: out } : { err: "AI ne jawab nahi diya" };
-    } catch (e) { return { err: e.name === "AbortError" ? "AI ne der kar di" : "internet/AI nahi mila (" + String(e.message || e).slice(0, 40) + ")" }; }
-  }
-
   /* ------------------------------ sending ------------------------------ */
   async function herSay(res) {
     for (const b of res.bubbles) {
@@ -225,14 +149,6 @@
     for (const c of res.cards) bubble({ from: "her", card: c, ts: Date.now() });
     (res.actions || []).forEach((a) => { if (a.type === "remind") window.AssistantData.act.remind(a.ms, a.text); });
     updateHeader();
-  }
-  /* Brain ko sirf kaam (rank, bots, gifts...) sambhalne do; baatcheet / unknown AI ko do */
-  function wantsAI(intents) {
-    intents = intents || []; if (intents.indexOf("unknown") >= 0) return true;
-    const B = window.AssistantBrain, keep = ["greet", "ack", "thanks", "bye"];
-    const ids = intents.filter((i) => B.groupOf && B.groupOf(i));
-    if (!ids.length || ids.some((i) => keep.indexOf(i) >= 0)) return false;
-    return ids.every((i) => { const g = B.groupOf(i); return g === "talk" || g === "flirt"; });
   }
   async function send(text) {
     text = String(text == null ? "" : text).trim();
@@ -249,11 +165,6 @@
     try { res = window.AssistantBrain.reply(text, S, env, { images: imgs.map((x) => x) }); }
     catch (e) { res = { bubbles: ["Oops 🙈 kuch gadbad: " + String(e.message || e).slice(0, 50)], cards: [], actions: [] }; }
     try {
-      if (text && aiReady() && wantsAI(res.intents)) {
-        showTyping(true); const ai = await askAI(text); showTyping(false);
-        if (ai && ai.text) res = { bubbles: [ai.text], cards: [], actions: [] };
-        else if (ai && ai.err) res.bubbles.push("🤖 AI: " + ai.err);
-      }
       await herSay(res);
     } finally { showTyping(false); busy = false; }
   }
@@ -344,30 +255,11 @@
       '<label>Personality intensity</label><select id="mS4"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select>' +
       '<label>Floating 💖 button</label><select id="mS5"><option value="1">Dikhao</option><option value="0">Chhupao</option></select>' +
       '<label>🧠 Brain backup (export / import)</label><textarea id="mS6" placeholder="Export dabao to JSON yahan aayega. Import ke liye yahan paste karo."></textarea>' +
-      '<label>🧠 AI type</label><select id="mAm"><option value="online">Online (Gemini free key)</option><option value="local">Local — phone ke andar (offline)</option></select>' +
-      '<label>📱 Local model (ek baar download)</label><select id="mAl"><option value="Qwen2.5-0.5B-Instruct-q4f16_1-MLC">Chhota ~0.4GB (tez, kam smart)</option><option value="Qwen2.5-1.5B-Instruct-q4f16_1-MLC">Medium ~1GB (balanced)</option><option value="Llama-3.2-3B-Instruct-q4f16_1-MLC">Bada ~2GB (smart, dheema)</option></select>' +
-      '<div class="mrow"><button type="button" id="mAd">⬇️ Local model download/test</button></div><div id="mAs" style="font-size:12px;opacity:.8;margin-top:4px"></div>' +
-      '<div class="mrow"><button type="button" id="mAt">🧪 AI test (key + online)</button></div><div id="mAr" style="font-size:12px;opacity:.9;margin-top:4px"></div>' +
-      '<label>🤖 Free AI (Gemini) — key: aistudio.google.com/apikey</label><input type="text" id="mAk" placeholder="AIza... (khali = AI band)" autocomplete="off" autocapitalize="off" spellcheck="false">' +
-      '<select id="mAo" style="margin-top:6px"><option value="1">AI on (jab Mini ko samajh na aaye)</option><option value="0">AI off</option></select>' +
       '<label>🔊 Awaaz ki bhasha</label><select id="mTl"><option value="en-IN">English-India (Hinglish ke liye best)</option><option value="hi-IN">Hindi</option></select>' +
       '<label>📷 Mera DP</label><div class="mrow"><button id="mDp">📷 DP badlo</button><button id="mDr">♻️ Original DP</button></div><input type="file" id="mDf" accept="image/*" hidden>' +
       '<label>🧠 Backup buttons</label><div class="mrow"><button id="mEx">⬇️ Export</button><button id="mIm">⬆️ Import</button><button id="mCl">🧹 History saaf</button></div>' +
       '<div class="mrow"><button class="p" id="mOk">💾 Save</button><button id="mBk">← Wapas</button></div>';
     $q("#mTl", box).value = ttsCfg().lang;
-    $q("#mAt", box).onclick = async () => {
-      const r = $q("#mAr", box); const keep = ls.get(AIKEY, null);
-      ls.set(AIKEY, Object.assign(aiCfg(), { key: $q("#mAk", box).value.trim(), mode: "online", on: true })); r.textContent = "Test chal raha hai...";
-      const res = await askAI("Ek line me hi bolo"); if (keep === null) { try { localStorage.removeItem(AIKEY); } catch (e) {} } else ls.set(AIKEY, keep);
-      r.textContent = res && res.text ? "✅ Chal raha hai: " + res.text.slice(0, 80) + " (ab Save dabao)" : "❌ " + ((res && res.err) || "key khali hai");
-    };
-    const ac = aiCfg(); $q("#mAm", box).value = ac.mode; $q("#mAl", box).value = ac.local;
-    $q("#mAd", box).onclick = async () => {
-      const st = $q("#mAs", box); ls.set(TKEY, Object.assign(ttsCfg(), { lang: $q("#mTl", box).value }));
-      ls.set(AIKEY, Object.assign(aiCfg(), { local: $q("#mAl", box).value })); localEng = null;
-      try { st.textContent = "Shuru..."; await loadLocal((r) => { st.textContent = (r.text || "loading").slice(0, 90) + (r.progress != null ? " " + Math.round(r.progress * 100) + "%" : ""); }); st.textContent = "✅ Local AI ready — ab Mode 'Local' chuno aur Save dabao"; }
-      catch (e) { st.textContent = "❌ " + String(e.message || e).slice(0, 100); }
-    }; $q("#mAk", box).value = ac.key; $q("#mAo", box).value = ac.on ? "1" : "0";
     $q("#mS1", box).value = S.cfg.name; $q("#mS2", box).value = S.cfg.callMe; $q("#mS3", box).value = S.cfg.flirtOn ? "1" : "0";
     $q("#mS4", box).value = S.cfg.intensity; $q("#mS5", box).value = ui.fab === true ? "1" : "0";
     const B = window.AssistantBrain;
@@ -386,7 +278,7 @@
     $q("#mOk", box).onclick = () => {
       S.cfg.name = ($q("#mS1", box).value || "Mini").trim().slice(0, 20); S.cfg.callMe = ($q("#mS2", box).value || "Boss").trim().slice(0, 20);
       S.cfg.flirtOn = $q("#mS3", box).value === "1"; S.cfg.intensity = $q("#mS4", box).value; env.store.set(B.KEYS.cfg, S.cfg);
-      ls.set(AIKEY, Object.assign(aiCfg(), { key: $q("#mAk", box).value.trim(), on: $q("#mAo", box).value === "1", mode: $q("#mAm", box).value, local: $q("#mAl", box).value }));
+      ls.set(TKEY, Object.assign(ttsCfg(), { lang: $q("#mTl", box).value }));
       ls.set(UKEY, { fab: $q("#mS5", box).value === "1" }); applyFab(); updateHeader(); decorateRow(); closeSettings(); toastMsg("Settings save ✅");
     };
   }
