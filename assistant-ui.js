@@ -174,15 +174,24 @@
         return o ? { text: o.trim() } : { err: "local AI ne jawab nahi diya" };
       } catch (e) { return { err: "local AI: " + String(e.message || e).slice(0, 80) }; }
     }
-    const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 20000);
+    let to = 0;
+    const payload = JSON.stringify({ systemInstruction: { parts: [{ text: sys }] }, contents, generationConfig: { maxOutputTokens: 400, temperature: 0.8 } });
+    const model = encodeURIComponent(c.model || "gemini-flash-latest");
+    // normal key (AIza...) = AI Studio; "AQ." wali key = Vertex express — dono try
+    const urls = ["https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent",
+      "https://aiplatform.googleapis.com/v1/publishers/google/models/" + (/^gemini/.test(c.model || "") ? (c.model === "gemini-flash-latest" ? "gemini-2.5-flash" : c.model) : "gemini-2.5-flash") + ":generateContent"];
+    if (/^AQ\./.test(c.key)) urls.reverse();
     try {
-      const r = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(c.model || "gemini-flash-latest") + ":generateContent", {
-        method: "POST", signal: ctl.signal, headers: { "Content-Type": "application/json", "x-goog-api-key": c.key },
-        body: JSON.stringify({ systemInstruction: { parts: [{ text: sys }] }, contents, generationConfig: { maxOutputTokens: 400, temperature: 0.8 } }) });
-      if (!r.ok) { const e = await r.text().catch(() => ""); return { err: r.status === 400 || r.status === 403 ? "API key galat/band lagti hai (settings check karo)" : r.status === 429 ? "free limit khatam, thodi der baad try karo" : "AI error " + r.status }; }
-      const j = await r.json(); const t = j && j.candidates && j.candidates[0] && j.candidates[0].content && j.candidates[0].content.parts;
-      const out = t ? t.map((x) => x.text || "").join("").trim() : ""; return out ? { text: out } : { err: "AI ne jawab nahi diya" };
-    } catch (e) { return { err: e.name === "AbortError" ? "AI ne der kar di" : "internet/AI nahi mila" }; }
+      let lastErr = "";
+      for (const u of urls) {
+        const ctl = new AbortController(); to = setTimeout(() => ctl.abort(), 12000);
+        let r; try { r = await fetch(u, { method: "POST", signal: ctl.signal, headers: { "Content-Type": "application/json", "x-goog-api-key": c.key }, body: payload }); } catch (fe) { lastErr = fe.name === "AbortError" ? "AI ne der kar di (" + (u.indexOf("aiplatform") > 0 ? "vertex" : "studio") + ")" : "internet/AI nahi mila"; continue; } finally { clearTimeout(to); }
+        if (!r.ok) { const e = await r.text().catch(() => ""); let m = ""; try { m = JSON.parse(e).error.message || ""; } catch (x) {} lastErr = "AI error " + r.status + (m ? ": " + m.slice(0, 90) : ""); if (r.status === 429) return { err: "free limit khatam, thodi der baad try karo" }; continue; }
+        const j = await r.json(); const t = j && j.candidates && j.candidates[0] && j.candidates[0].content && j.candidates[0].content.parts;
+        const out = t ? t.map((x) => x.text || "").join("").trim() : ""; if (out) return { text: out }; lastErr = "AI ne jawab nahi diya";
+      }
+      return { err: lastErr || "AI nahi mila" };
+    } catch (e) { return { err: e.name === "AbortError" ? "AI ne der kar di" : "internet/AI nahi mila (" + String(e.message || e).slice(0, 40) + ")" }; }
     finally { clearTimeout(to); }
   }
 
@@ -265,6 +274,7 @@
       '<label>🧠 AI type</label><select id="mAm"><option value="online">Online (Gemini free key)</option><option value="local">Local — phone ke andar (offline)</option></select>' +
       '<label>📱 Local model (ek baar download)</label><select id="mAl"><option value="Qwen2.5-0.5B-Instruct-q4f16_1-MLC">Chhota ~0.4GB (tez, kam smart)</option><option value="Qwen2.5-1.5B-Instruct-q4f16_1-MLC">Medium ~1GB (balanced)</option><option value="Llama-3.2-3B-Instruct-q4f16_1-MLC">Bada ~2GB (smart, dheema)</option></select>' +
       '<div class="mrow"><button type="button" id="mAd">⬇️ Local model download/test</button></div><div id="mAs" style="font-size:12px;opacity:.8;margin-top:4px"></div>' +
+      '<div class="mrow"><button type="button" id="mAt">🧪 AI test (key + online)</button></div><div id="mAr" style="font-size:12px;opacity:.9;margin-top:4px"></div>' +
       '<label>🤖 Free AI (Gemini) — key: aistudio.google.com/apikey</label><input type="text" id="mAk" placeholder="AIza... (khali = AI band)" autocomplete="off" autocapitalize="off" spellcheck="false">' +
       '<select id="mAo" style="margin-top:6px"><option value="1">AI on (jab Mini ko samajh na aaye)</option><option value="0">AI off</option></select>' +
       '<label>🔊 Awaaz ki bhasha</label><select id="mTl"><option value="en-IN">English-India (Hinglish ke liye best)</option><option value="hi-IN">Hindi</option></select>' +
@@ -272,6 +282,12 @@
       '<label>🧠 Backup buttons</label><div class="mrow"><button id="mEx">⬇️ Export</button><button id="mIm">⬆️ Import</button><button id="mCl">🧹 History saaf</button></div>' +
       '<div class="mrow"><button class="p" id="mOk">💾 Save</button><button id="mBk">← Wapas</button></div>';
     $q("#mTl", box).value = ttsCfg().lang;
+    $q("#mAt", box).onclick = async () => {
+      const r = $q("#mAr", box); const keep = ls.get(AIKEY, null);
+      ls.set(AIKEY, Object.assign(aiCfg(), { key: $q("#mAk", box).value.trim(), mode: "online", on: true })); r.textContent = "Test chal raha hai...";
+      const res = await askAI("Ek line me hi bolo"); if (keep === null) { try { localStorage.removeItem(AIKEY); } catch (e) {} } else ls.set(AIKEY, keep);
+      r.textContent = res && res.text ? "✅ Chal raha hai: " + res.text.slice(0, 80) + " (ab Save dabao)" : "❌ " + ((res && res.err) || "key khali hai");
+    };
     const ac = aiCfg(); $q("#mAm", box).value = ac.mode; $q("#mAl", box).value = ac.local;
     $q("#mAd", box).onclick = async () => {
       const st = $q("#mAs", box); ls.set(TKEY, Object.assign(ttsCfg(), { lang: $q("#mTl", box).value }));
