@@ -136,7 +136,7 @@
      Brain jab "samajh nahi aaya" bole tabhi AI se puchta hai. Key sirf is phone ke
      localStorage mein rehti hai (export/backup mein nahi jaati). Key na ho to purana behaviour. */
   const AIKEY = "sg_asst_ai";
-  const aiCfg = () => { const c = Object.assign({ key: "", model: "gemini-2.5-flash", on: true, mode: "online", local: "Qwen2.5-1.5B-Instruct-q4f16_1-MLC" }, ls.get(AIKEY, {})); if (!c.model || c.model === "gemini-flash-latest") c.model = "gemini-2.5-flash"; return c; };
+  const aiCfg = () => { const c = Object.assign({ key: "", model: "", on: true, mode: "online", local: "Qwen2.5-1.5B-Instruct-q4f16_1-MLC" }, ls.get(AIKEY, {})); if (c.model === "gemini-flash-latest" || c.model === "gemini-2.5-flash") { c.model = ""; c.picked = false; } return c; };
   const aiReady = () => { const c = aiCfg(); return c.on && (c.mode === "local" || !!c.key); };
   /* ---- Local AI: phone ke andar chalta hai (WebLLM + WebGPU). Model ek baar download hota hai, phir offline ---- */
   let localEng = null, localLoading = null;
@@ -174,25 +174,33 @@
         return o ? { text: o.trim() } : { err: "local AI ne jawab nahi diya" };
       } catch (e) { return { err: "local AI: " + String(e.message || e).slice(0, 80) }; }
     }
-    let to = 0;
     const payload = JSON.stringify({ systemInstruction: { parts: [{ text: sys }] }, contents, generationConfig: { maxOutputTokens: 800, temperature: 0.8 } });
-    const model = encodeURIComponent(c.model || "gemini-flash-latest");
-    // normal key (AIza...) = AI Studio; "AQ." wali key = Vertex express — dono try
-    const urls = ["https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent",
-      "https://aiplatform.googleapis.com/v1/publishers/google/models/" + (/^gemini/.test(c.model || "") ? (c.model === "gemini-flash-latest" ? "gemini-2.5-flash" : c.model) : "gemini-2.5-flash") + ":generateContent"];
-    
+    const BASE = "https://generativelanguage.googleapis.com/v1beta/";
+    const call = async (url, opts, ms) => { const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), ms); try { return await fetch(url, Object.assign({ signal: ctl.signal }, opts)); } finally { clearTimeout(to); } };
+    const hdr = { "Content-Type": "application/json", "x-goog-api-key": c.key };
+    // Google se available models ki list maango, sabse naya (stable) Flash chuno — purane model band hote rehte hain
+    const pickModel = async () => {
+      const r = await call(BASE + "models?pageSize=200", { headers: hdr }, 15000); if (!r.ok) return null;
+      const j = await r.json(); let best = null, bs = -1;
+      (j.models || []).forEach((m) => {
+        const n = String(m.name || "").replace("models/", ""), ok = (m.supportedGenerationMethods || []).indexOf("generateContent") >= 0;
+        if (!ok || !/^gemini-/.test(n) || !/flash/.test(n) || /lite|image|tts|live|audio|thinking|embedding|robotics|computer|learnlm/.test(n)) return;
+        const v = parseFloat((n.match(/gemini-(\d+(?:\.\d+)?)/) || [0, 0])[1]); const sc = v * 10 - (/preview|exp/.test(n) ? 3 : 0) - (/-\d{3}$/.test(n) ? 0.5 : 0);
+        if (sc > bs) { bs = sc; best = n; }
+      });
+      return best;
+    };
+    const gen = (model) => call(BASE + "models/" + encodeURIComponent(model) + ":generateContent", { method: "POST", headers: hdr, body: payload }, 25000);
+    const errOf = async (r) => { const e = await r.text().catch(() => ""); let m = ""; try { m = JSON.parse(e).error.message || ""; } catch (x) {} return "AI error " + r.status + (m ? ": " + m.slice(0, 110) : ""); };
     try {
-      let lastErr = "";
-      for (const u of urls) {
-        const ctl = new AbortController(); to = setTimeout(() => ctl.abort(), 25000);
-        let r; try { r = await fetch(u, { method: "POST", signal: ctl.signal, headers: { "Content-Type": "application/json", "x-goog-api-key": c.key }, body: payload }); } catch (fe) { lastErr += (lastErr ? " | " : "") + (fe.name === "AbortError" ? "der kar di (" + (u.indexOf("aiplatform") > 0 ? "vertex" : "studio") + ")" : "network error (" + String(fe.message || fe).slice(0, 40) + ")"); continue; } finally { clearTimeout(to); }
-        if (!r.ok) { const e = await r.text().catch(() => ""); let m = ""; try { m = JSON.parse(e).error.message || ""; } catch (x) {} lastErr += (lastErr ? " | " : "") + "AI error " + r.status + (m ? ": " + m.slice(0, 90) : ""); if (r.status === 429) return { err: "free limit khatam, thodi der baad try karo" }; continue; }
-        const j = await r.json(); const t = j && j.candidates && j.candidates[0] && j.candidates[0].content && j.candidates[0].content.parts;
-        const out = t ? t.map((x) => x.text || "").join("").trim() : ""; if (out) return { text: out }; lastErr = "AI ne jawab nahi diya";
-      }
-      return { err: lastErr || "AI nahi mila" };
+      let model = c.picked ? c.model : null;
+      if (!model) { model = await pickModel(); if (model) ls.set(AIKEY, Object.assign(aiCfg(), { model, picked: true })); else model = "gemini-flash-latest"; }
+      let r = await gen(model);
+      if (r.status === 404) { const m2 = await pickModel(); if (m2 && m2 !== model) { model = m2; ls.set(AIKEY, Object.assign(aiCfg(), { model, picked: true })); r = await gen(model); } }
+      if (!r.ok) { if (r.status === 429) return { err: "free limit khatam, thodi der baad try karo" }; return { err: await errOf(r) }; }
+      const j = await r.json(); const t = j && j.candidates && j.candidates[0] && j.candidates[0].content && j.candidates[0].content.parts;
+      const out = t ? t.filter((x) => !x.thought).map((x) => x.text || "").join("").trim() : ""; return out ? { text: out } : { err: "AI ne jawab nahi diya" };
     } catch (e) { return { err: e.name === "AbortError" ? "AI ne der kar di" : "internet/AI nahi mila (" + String(e.message || e).slice(0, 40) + ")" }; }
-    finally { clearTimeout(to); }
   }
 
   /* ------------------------------ sending ------------------------------ */
