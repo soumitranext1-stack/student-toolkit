@@ -293,6 +293,12 @@
 
   const SKEY = (u) => "sg_botsys_v1_" + u;
   const OKEY = "sg_bot_overrides_v1";
+  const MKEY = "sg_botsys_mute_v1";
+  /* ---- Mute (Assistant "Mini" se control) ---- */
+  let muteMap = {}, muteAllUntil = 0;
+  try { const m = JSON.parse(localStorage.getItem(MKEY) || "{}") || {}; muteMap = m.map || {}; muteAllUntil = m.all || 0; } catch (e) {}
+  function saveMute() { try { localStorage.setItem(MKEY, JSON.stringify({ map: muteMap, all: muteAllUntil })); } catch (e) {} }
+  function isMuted(u) { const t = Date.now(); return t < muteAllUntil || t < (muteMap[u] || 0); }
 
   function loadState() {
     stateUid = uid;
@@ -340,8 +346,8 @@
       accountType: "account",
       isBot: true,
       avatar: o.avatar || def.avatar,
-      frame: def.frame,
-      banner: def.banner,
+      frame: o.frame || def.frame,
+      banner: o.banner || def.banner,
       region: "India",
       gender: def.g === "f" ? "female" : "male",
       bio: o.bio || def.bio,
@@ -372,6 +378,7 @@
       patchUser(def.uid, patch);
       const b = bots[def.uid] || (bots[def.uid] = Object.assign({}, def, { mood: "happy", moodUntil: 0 }));
       b.name = prof.name;
+      b.avatar = prof.avatar; b.frame = prof.frame; b.banner = prof.banner;
       b.online = on;
     });
   }
@@ -530,6 +537,7 @@
   }
 
   async function handleDmMessage(bot, m, isGift) {
+    if (isMuted(bot.uid)) return; // Mini ne chup karaya hai
     if (!bot.online) await sleep(3000 + rnd(5000)); // offline bot der se reply karta hai
     let res;
     if (isGift) {
@@ -576,6 +584,11 @@
     if (!canReward()) return false;
     S.rewards.n++;
     saveState();
+    try { // Mini ke liye gift log (aaj kis bot ne kya diya)
+      const gl = JSON.parse(localStorage.getItem("sg_asst_giftlog") || "[]");
+      gl.push({ ts: Date.now(), from: bot.name, fromUid: bot.uid, name: giftName(giftId), qty: qty || 1, kind: kind || "" });
+      localStorage.setItem("sg_asst_giftlog", JSON.stringify(gl.slice(-60)));
+    } catch (e) {}
     me.giftWallet = me.giftWallet && typeof me.giftWallet === "object" ? me.giftWallet : {};
     me.giftWallet[giftId] = (me.giftWallet[giftId] || 0) + (qty || 1);
     const g = giftInfo(giftId);
@@ -672,7 +685,7 @@
     } catch (e) {}
   }
 
-  function onlineBots() { return Object.values(bots).filter((b) => b.online); }
+  function onlineBots() { return Object.values(bots).filter((b) => b.online && !isMuted(b.uid)); }
 
   function worldBotStreak() {
     let n = 0;
@@ -834,7 +847,7 @@
     if (document.hidden || !CONFIG.flirt || typeof chats === "undefined") return;
     Object.keys(chats).forEach((k) => {
       const c = chats[k], b = c && bots[c.uid];
-      if (!b || b.g !== "f" || !Array.isArray(c.messages) || !c.messages.length) return;
+      if (!b || b.g !== "f" || !Array.isArray(c.messages) || !c.messages.length || isMuted(b.uid)) return;
       if ((S.flirt[b.uid] || 0) < 1 || !flirtAllowed(b) || !genderPair(b)) return;
       const last = c.messages[c.messages.length - 1];
       if (!last || last.from !== "them" || last.nakhra) return;
@@ -1076,6 +1089,8 @@
         if (row.dataset.data) o.avatar = row.dataset.data;
         else if (/^https?:\/\//i.test(link)) o.avatar = link;
         else if (out[u] && out[u].avatar && out[u].avatar.startsWith("data:") && !link) o.avatar = out[u].avatar;
+        if (out[u] && out[u].frame) o.frame = out[u].frame;
+        if (out[u] && out[u].banner) o.banner = out[u].banner;
         if (Object.keys(o).length) out[u] = o; else delete out[u];
       });
       saveOverrides(out);
@@ -1136,7 +1151,46 @@
   }
 
   function start() {
-    window.BotSystem = { openBotStudio: openBotStudio, openChallengeMenu: openChallengeMenu, roster: ROSTER, config: CONFIG };
+    window.BotSystem = {
+      openBotStudio: openBotStudio, openChallengeMenu: openChallengeMenu, roster: ROSTER, config: CONFIG,
+      /* ---- Assistant (Mini) API ---- */
+      getBots: function () {
+        return Object.values(bots).map(function (b) {
+          const live = b.mood && b.mood !== "happy" && Date.now() < (b.moodUntil || 0);
+          return { uid: b.uid, name: b.name, g: b.g, persona: b.persona, tag: b.tag, online: !!b.online, mood: live ? b.mood : "happy", muted: isMuted(b.uid), avatar: b.avatar, frame: b.frame, banner: b.banner };
+        });
+      },
+      getState: function () { return S; },
+      getConfig: function () { return CONFIG; },
+      setConfig: function (k, v) { if (!Object.prototype.hasOwnProperty.call(CONFIG, k)) return false; CONFIG[k] = v; return true; },
+      postWorld: function (u, text) { const b = bots[u]; if (!b || !text) return false; pushWorld(b, String(text).slice(0, 300)); return true; },
+      dm: function (u, text) { const b = bots[u]; if (!b || !text) return false; pushDm(b, String(text).slice(0, 300)); return true; },
+      setMood: function (u, mood) { const b = bots[u]; if (!b) return false; b.mood = mood; b.moodUntil = Date.now() + 10 * 60 * 1000; return true; },
+      muteBot: function (u, min) { muteMap[u] = Date.now() + Math.max(1, min || 30) * 60000; saveMute(); return true; },
+      unmuteBot: function (u) { delete muteMap[u]; saveMute(); return true; },
+      muteAll: function (min) { muteAllUntil = Date.now() + Math.max(1, min || 30) * 60000; saveMute(); return true; },
+      unmuteAll: function () { muteMap = {}; muteAllUntil = 0; saveMute(); return true; },
+      isMuted: isMuted,
+      rewardInfo: function () { canReward(); return { used: S.rewards.n, cap: CONFIG.dailyRewardCap }; },
+      setBotLook: function (u, patch) {
+        if (!bots[u] || !patch) return false;
+        const ov = loadOverrides(), o = ov[u] || {};
+        ["name", "bio", "avatar", "frame", "banner"].forEach(function (k) { if (patch[k]) o[k] = patch[k]; });
+        ov[u] = o; saveOverrides(ov); ensureBots(); refreshChatUI(u); return true;
+      },
+      resetBotLook: function (u) { const ov = loadOverrides(); delete ov[u]; saveOverrides(ov); ensureBots(); return true; },
+      resetState: function () {
+        try { Object.keys(localStorage).filter(function (k) { return k.indexOf("sg_botsys_v1_") === 0; }).forEach(function (k) { localStorage.removeItem(k); }); } catch (e) {}
+        loadState(); S.welcomed = true; saveState(); return true;
+      },
+      wishAll: function (festival, lines) {
+        const on = onlineBots().slice().sort(function () { return Math.random() - 0.5; }).slice(0, 4);
+        on.forEach(function (b, i) {
+          setTimeout(function () { pushWorld(b, String((lines && lines[i % lines.length]) || ("Happy " + festival + "! 🎉")).replace(/\{naam\}/g, "dosto")); }, 1500 + i * 3500);
+        });
+        return on.length;
+      }
+    };
     window.openBotStudio = openBotStudio;
     const iv = setInterval(() => { try { if (boot() && started) { /* keep checking for account switch */ } } catch (e) {} }, 1500);
     window.addEventListener("beforeunload", () => clearInterval(iv));

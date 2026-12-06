@@ -1,0 +1,1064 @@
+/* =====================================================================
+   assistant-brain.js  —  Mini ka dimaag (PURE logic, DOM nahi, network nahi)
+   Export: normalize, fuzzyMatch, classify, extractEntities, reply (+ helpers)
+   ===================================================================== */
+"use strict";
+(function (root) {
+  const LN = (typeof require === "function" && typeof module !== "undefined") ? require("./assistant-lines.js") : root.AssistantLines;
+
+  /* ------------------------- TEXT UTILITIES ------------------------- */
+  const EMOJI = {
+    "😍": " love ", "🥰": " love ", "😘": " love ", "❤️": " love ", "❤": " love ", "💖": " love ", "💕": " love ", "💗": " love ",
+    "😂": " laugh ", "🤣": " laugh ", "😢": " sad ", "😭": " sad ", "😔": " sad ", "😞": " sad ", "🥺": " sad ",
+    "😡": " gussa ", "😴": " neend ", "🙏": " pls ", "👍": " ok ", "😊": " happy ", "😄": " happy ", "😁": " happy "
+  };
+  // canonical : variants
+  const VAR_SRC = {
+    kya: "kia kyaa kyaa kiya?", hai: "he h hain hy hein hay hae", mein: "me mai mei", kaun: "kon kaon kown koun kaoun",
+    abhi: "abi abhee", kitna: "kitne kitni ketna kitnaa ketne", nahi: "nhi nai nahin nahee nhin nehi", acha: "accha achha acchha achi acchi achcha achchha",
+    bhi: "bhe bi bhee", ka: "ke ki kaa", kar: "karo kro kr kare karna krna kardo karde kijiye kijie karen karein kre",
+    bata: "bta btao batao bataao bataa btana batana btado batado bataiye batayiye batado", raha: "rha rhe rahe rahi rhi rahaa",
+    dikha: "dikhao dikhado dikhaao dikhana dikhaye dikhaiye dkha show dikhaa dikhaen dikhado dikhade", ho: "hoo", hu: "hun hoon hoo?",
+    tum: "tu tm aap u you yu aapko?", tumhe: "tujhe tuje aapko tumko tumse?", tera: "teri tere tumhara tumhari tumhare aapka aapki aapke ur your",
+    mera: "meri mere mra mri my", mujhe: "muje mjhe mujhko mjhko mujko me?", sabse: "sbse sabsy sbsy", zyada: "jyada zada jada zyda jyda zyd jyade zyaada",
+    sab: "sabhi sbhi sb saare sare all", pyaar: "pyar pyr pyaaar piyar pyaarr mohabbat ishq", shaadi: "shadi shaadhi shadhi vivah marriage",
+    luv: "lv lub lov", love: "luv", gf: "girlfriend gfriend", bf: "boyfriend bfriend", pls: "plz please plss plzz",
+    bhej: "bhejo bhejna bhejdo bhejiye send bhejde bhejdo", bol: "bolo bolna boliye bolke bolo", bulwa: "bulwao bulwana bulwado bolwao bolwa bolwana",
+    kaise: "kese kaisi kaisa", chup: "chupp chupkar", band: "bnd", chalu: "chalo? on? start", rakh: "rakho rakhna rakhdo rakhde", sunao: "suna sunana sunaiye",
+    dekh: "dekho dekhna dekhiye", mile: "mila mili mile?", kal: "kl", aaj: "aj aaj", hafte: "hafta week weekly haftey", ranking: "rankings leaderboard lb topper toppers ranks",
+    online: "onln onlin onlne", gift: "gifts gifts? tohfa", coins: "coin paise sikke", bots: "bot? botu", player: "players users user khiladi", thanks: "thank thx thnx tysm thankyou thanku shukriya shukriyaa dhanyawad",
+    good: "gud", msg: "message messages msgs", min: "mins minute minutes", ghanta: "ghante hour hours hr hrs"
+  };
+  const VARIANTS = {};
+  Object.keys(VAR_SRC).forEach((c) => VAR_SRC[c].split(" ").forEach((v) => { if (v && !/\?$/.test(v) && v !== c) VARIANTS[v] = c; }));
+  // kuch variants jinko jaan-bujh kar skip karna hai (alag meaning)
+  delete VARIANTS.me; // "me" -> neeche special handle
+  VARIANTS.me = "mein";
+  delete VARIANTS.u; VARIANTS.u = "tum";
+  const PHRASES = [
+    [/good\s*mor(?:ning)?|gud\s*morn\w*|suprabhat|shubh\s*prabhat/g, " gm "],
+    [/good\s*night|gud\s*night|goodnight|shubh\s*ratri|shubh\s*raatri/g, " gn "],
+    [/\bily\b/g, " love tum "], [/i\s*love\s*(?:you|u|yu)/g, " love tum "],
+    [/\b8\s*-?\s*ball\b|eight\s*ball|\bpool\b/g, " eightball "], [/number\s*match/g, " numbermatch "],
+    [/\bparty\s*room/g, " partyroom "]
+  ];
+
+  function normalize(text) {
+    let s = String(text == null ? "" : text).toLowerCase();
+    s = s.replace(/[\u{1F300}-\u{1FAFF}❤☀-➿]️?/gu, (m) => EMOJI[m] || EMOJI[m.replace("️", "")] || " ");
+    PHRASES.forEach((p) => { s = s.replace(p[0], p[1]); });
+    s = s.replace(/[^\p{L}\p{N}\s]/gu, " ");
+    s = s.replace(/(.)\1{2,}/g, "$1");          // heyyyy -> hey
+    const toks = s.split(/\s+/).filter(Boolean).map((t) => VARIANTS[t] || t);
+    return toks.join(" ");
+  }
+  function tokenize(n) { return n ? n.split(" ") : []; }
+
+  // Hinglish phonetic fold
+  function fold(w) {
+    return String(w).toLowerCase()
+      .replace(/ph/g, "f").replace(/sh/g, "s").replace(/ee/g, "i").replace(/oo/g, "u").replace(/aa/g, "a")
+      .replace(/w/g, "v").replace(/kh/g, "k").replace(/ck/g, "k").replace(/q/g, "k").replace(/z/g, "j").replace(/c(?!h)/g, "k")
+      .replace(/x/g, "ks").replace(/(.)\1+/g, "$1");
+  }
+  // Damerau-Levenshtein (OSA), max se upar jaye to max+1
+  function dist(a, b, max) {
+    if (a === b) return 0;
+    const la = a.length, lb = b.length;
+    if (Math.abs(la - lb) > max) return max + 1;
+    let p2 = null, p1 = [], cur = [];
+    for (let j = 0; j <= lb; j++) p1[j] = j;
+    for (let i = 1; i <= la; i++) {
+      cur = [i]; let rowMin = i;
+      for (let j = 1; j <= lb; j++) {
+        const c = a[i - 1] === b[j - 1] ? 0 : 1;
+        let v = Math.min(p1[j] + 1, cur[j - 1] + 1, p1[j - 1] + c);
+        if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) v = Math.min(v, p2[j - 2] + 1);
+        cur[j] = v; if (v < rowMin) rowMin = v;
+      }
+      if (rowMin > max) return max + 1;
+      p2 = p1; p1 = cur;
+    }
+    return p1[lb];
+  }
+  function maxDist(len) { return len <= 3 ? 0 : len <= 7 ? 1 : 2; }
+  // 0 = match nahi, warna similarity (0..1]
+  function fuzzyMatch(a, b) {
+    a = String(a).toLowerCase(); b = String(b).toLowerCase();
+    if (a === b) return 1;
+    const fa = fold(a), fb = fold(b);
+    if (fa === fb) return 0.95;
+    const L = Math.max(fa.length, fb.length), m = maxDist(Math.min(fa.length, fb.length) <= 3 ? 3 : L);
+    const d = dist(fa, fb, m);
+    return d <= m ? Math.max(0.5, 1 - d / L) : 0;
+  }
+
+  /* --------------------- VOCAB (typo correction) -------------------- */
+  const VOCAB = new Set();
+  const NOCORRECT = new Set(("kuch kaam nahi bahut yahan wahan abhi kabhi sabhi kaisa aisa waisa sirf thoda zyada kaafi pehle baad phir " +
+    "theek thik sahi galat bilkul bhai dost mujhe tumhe hamein humein unhe inhe jaldi dobara pakka mana banao banana bana " +
+    "kaun kaise kyun kyu kaha kahan kidhar") .split(" "));
+  function addVocab(words) { String(words).toLowerCase().split(/[\s,]+/).forEach((w) => { if (w.length >= 3) VOCAB.add(w); }); }
+  function correctTokens(tokens, extraVocab) {
+    const ev = extraVocab || [];
+    return tokens.map((t) => {
+      if (t.length < 4 || /\d/.test(t) || VOCAB.has(t) || NOCORRECT.has(t) || ev.indexOf(t) >= 0) return t;
+      let best = null, bd = 99;
+      const consider = (w) => {
+        if (Math.abs(w.length - t.length) > 2) return;
+        const ft = fold(t), fw = fold(w);
+        if (ft[0] !== fw[0]) return;
+        const m = maxDist(Math.min(ft.length, fw.length));
+        if (!m && ft !== fw) return;
+        const d = ft === fw ? 0 : dist(ft, fw, m);
+        if (d <= m && d < bd) { bd = d; best = w; }
+      };
+      VOCAB.forEach(consider); ev.forEach(consider);
+      return best || t;
+    });
+  }
+
+  /* ----------------------------- INTENTS ----------------------------- */
+  // I(id, group, "kw:weight ...", [[regex, weight], ...], opts)   opts: min, needs, noEnt, neg
+  const INTENTS = [];
+  const canon = (w) => VARIANTS[w] || w;
+  function I(id, group, kw, res, opts) {
+    const o = Object.assign({ min: 3 }, opts || {});
+    const kws = {};
+    String(kw || "").split(/\s+/).filter(Boolean).forEach((p) => {
+      const m = p.split(":"); kws[canon(m[0])] = m[1] ? parseFloat(m[1]) : 2;
+    });
+    const neg = {};
+    String(o.neg || "").split(/\s+/).filter(Boolean).forEach((p) => { const m = p.split(":"); neg[canon(m[0])] = m[1] ? parseFloat(m[1]) : 3; });
+    INTENTS.push({ id, group, kws, res: res || [], neg, min: o.min, needs: o.needs, noEnt: o.noEnt });
+    Object.keys(kws).forEach((w) => addVocab(w));
+  }
+  const R = (re, w) => [re, w];
+
+  // ---- ranking / players ----
+  I("top_rank", "data", "top:2 ranking:3 first:1 pehle:1 winner:2", [R(/\b(top|pehle|first)\s*\d+/, 4), R(/\b(aaj|hafte)\s+ka\s+top\b/, 4), R(/\b(number|no|nambar|nbr)\s*1\b/, 5), R(/\bkaun\s+(top|first|pehle|number)/, 3), R(/\btop\s+pe\b/, 4)], { neg: "mera:3 coins:4 gift:3 charm:4 bot:2 online:3" });
+  I("my_rank", "data", "rank:2 position:2", [R(/\bmera\s+(rank|ranking|number|position)/, 7), R(/\bmain\s+kahan\b.*\b(rank|ranking)/, 7), R(/\bmera\s+kya\s+rank/, 7)]);
+  I("top_coins", "data", "coins:3 amir:3 rich:3 richest:3 kamaye:3", [R(/\bsabse\s+zyada\s+.*coins?/, 7), R(/\bcoins?\s+.*sabse\s+zyada/, 7), R(/\bkaun\s+.*(amir|rich)/, 6)], { neg: "mera:5 mile:2" });
+  I("my_coins", "data", "coins:2 balance:4", [R(/\bmera\s+(paas\s+)?(kitna\s+)?coins?/, 8), R(/\bcoins?\s+kitna\s+(hai|bacha)/, 6), R(/\bkitna\s+coins?\s+(hai|bacha)/, 6)], { neg: "sabse:5" });
+  I("top_gifter", "data", "gift:1", [R(/\b(sabse\s+zyada|most)\s+.*gift\s+(deta|dene|diya|bhej\w*|dete)/, 9), R(/\bgift\s+kisne\b/, 8), R(/\bkaun\s+.*gift\s+(deta|dene|dete|bhejta)/, 8), R(/\bgift\s+(deta|dene)\s+wala/, 7)], { neg: "mile:3 bot:2 mehnga:5" });
+  I("top_charm", "data", "charm:5", [R(/\bcharm\s+.*(sabse|kiske|kaun)|\b(sabse|kiske)\s+.*charm/, 5)], { neg: "mera:2" });
+  I("who_online", "data", "online:3 player:1", [R(/\bkaun\s+(kaun\s+)?(sa\s+)?(player\s+)?online/, 5), R(/\bonline\s+(kaun|players?)/, 4)], { neg: "bot:5" });
+  I("new_players", "data", "naye:3 naya:3 new:2 join:2 aaye:1", [R(/\bnaye?\s+(player|log|user)/, 6), R(/\bnew\s+player/, 6), R(/\bnaye\s+aaye/, 5)]);
+  I("player_info", "data", "profile:3 level:3 exp:3 vip:3 details:2 info:2", [R(/\b(uska|uski|iska|iski|uske|iske)\s+(level|exp|vip|profile|charm|info|details)/, 8), R(/\b(profile|level|exp|vip|info)\s+(bata|dikha|kya)/, 3)], { neg: "mera:2" });
+  I("user_gifts", "data", "", [R(/\b(usne|isne|usko|us\s+ne)\s+.*gift/, 9), R(/\b(uska|uski)\s+gift/, 8)]);
+  // ---- bots ----
+  I("bots_online", "bots", "online:3 bot:2", [R(/\bbots?\b.*\bonline|\bonline\b.*\bbots?\b/, 6)], { neg: "kitna:0" });
+  I("bots_count", "bots", "bot:1", [R(/\bkitna\s+bots?\s*(hai|hain)?\b/, 6), R(/\bbots?\s+kitna\b/, 6), R(/\bkitne\s+bots?\s+hai/, 7)], { neg: "online:5 mood:5" });
+  I("bot_status", "bots", "", [R(/\bkya\s+kar\s+raha\b/, 4), R(/\b(kaha|kahan|kidhar)\s+(hai|hain)\b/, 2), R(/\bkaisa\s+hai\b/, 1), R(/\bstatus\b/, 3)], { needs: "bot" });
+  I("bot_talkative", "bots", "bolta:4 bolti:4 talkative:4 chatterbox:4 baatuni:4 bakbak:4", [R(/\bkaun\s+(sabse\s+)?(zyada\s+)?(bolta|bolti|baat)/, 6)]);
+  I("bot_mood", "bots", "mood:4 salty:3 hyped:3 kharab:3", [R(/\bbots?\b.*\bmood|\bmood\b.*\bbots?/, 5)], { neg: "kar:6" });
+  I("bot_beat_me", "bots", "haraya:5 hara:4 haar:3 jeeta:2 harata:4 harati:4", [R(/\b(kis|kaun)\s+(se\s+)?bot\s+ne\s+.*(haraya|hara|jeet)/, 8)]);
+  I("bot_bff", "bots", "bff:5 bestie:4 bro:2", [R(/\bkaun\s+mera\s+(bff|bro|bestie|dost)/, 8), R(/\bmera\s+(bff|bestie)/, 6)]);
+  I("dm_bot", "ctrl", "dm:3", [R(/\bdm\b.*\b(bhej|kar)|\b(bhej)\b.*\bdm\b/, 9), R(/\bko\s+(message|msg)\s+bhej/, 8)]);
+  // ---- gifts ----
+  I("gifts_today", "gift", "gift:2 aaj:1 mile:3", [R(/\bkitna\s+gift\s+(mile|aaye|mila)/, 8), R(/\bgift\s+(mile|aaye)\b/, 5), R(/\baaj\s+.*gift\b/, 3)], { neg: "bot:3 mehnga:5 deta:5 wallet:5" });
+  I("gifts_from_bots", "gift", "", [R(/\b(kis|kaun)\s+(se\s+)?bot\s+ne\s+(mujhe\s+)?gift/, 10), R(/\bbot\s+ne\s+.*gift\s+(diya|bheja)/, 9), R(/\bbots?\s+(ke|se)\s+gift/, 6)]);
+  I("priciest_gift", "gift", "mehnga:4 mehenga:4 expensive:4 costly:4", [R(/\bsabse\s+(mehnga|costly|expensive)\s+gift|\bmehnga\s+gift|\bcostly\s+gift/, 9)]);
+  I("gift_wallet", "gift", "wallet:5", [R(/\bgift\s+wallet\b|\bmera\s+gifts?\b/, 6)]);
+  I("reward_cap", "gift", "cap:3 reward:3 bacha:2", [R(/\breward\s+cap\b|\bdaily\s+reward\b|\bcap\s+(kitna|bacha)/, 8), R(/\breward\s+kitna\s+bacha/, 8)], { neg: "kar:6" });
+  // ---- chats ----
+  I("unread", "chat", "unread:6 pending:2", [R(/\bunread\b/, 6), R(/\bkitna\s+(msg|message)\s+(aaye|aaya|pending)/, 7)]);
+  I("world_recent", "chat", "world:3", [R(/\bworld\s*chat\b/, 5), R(/\blast\s+\d+\s+(world\s+)?msg/, 7), R(/\bworld\s+mein\b/, 4)], { neg: "bulwa:9 bol:5" });
+  I("who_msged", "chat", "", [R(/\bkisne\s+(mujhe\s+)?(msg|dm)/, 9), R(/\bkis\s+ne\s+(mujhe\s+)?(msg|dm)/, 9)]);
+  // ---- games ----
+  I("popular_game", "game", "popular:3", [R(/\b(kaun\s+sa|konsa|kaunsa)\s+game\s+(sabse\s+)?zyada/, 9), R(/\bsabse\s+zyada\s+(khela|khel)/, 8)]);
+  I("party_rooms", "game", "partyroom:6 rooms:3 room:3", [R(/\bpartyroom\b/, 6), R(/\bparty\s+room/, 6)], { neg: "bulwa:5" });
+  I("who_where", "game", "", [R(/\bkaun\s+kis\s+game\s+mein/, 9), R(/\bkaun\s+kaun\s+.*khel/, 8)]);
+  // ---- app ----
+  I("app_health", "health", "health:5", [R(/\bapp\s+(theek|thik|sahi|ok)\b/, 9), R(/\bapp\s+ka\s+status/, 8), R(/\bsab\s+theek\s+hai\s+na\b/, 5)]);
+  I("errors", "health", "error:5 errors:5 bug:3 crash:4", [R(/\bkoi\s+error|\berrors?\s+(aaya|dikha|log)/, 8)]);
+  I("daily_report", "health", "report:6 summary:4", [R(/\baaj\s+ka\s+(report|summary)/, 8), R(/\breport\s+(do|dikha|bata)/, 8)]);
+  // ---- utility ----
+  I("note_add", "util", "", [R(/^(yaad\s+dila\w*|remind\s*me|note\s+kar|note|todo|task\s+add)\b/, 9)], { neg: "baad:6" });
+  I("notes_show", "util", "notes:5", [R(/\bnotes?\s+(dikha|list)|\bmera\s+notes?|\btodo\s+(list|dikha)|\btasks?\s+dikha/, 9)]);
+  I("task_done", "util", "", [R(/\b(task\s+)?done\s+\d+|\b\d+\s+done\b|task\s+\d+\s+(done|ho\s+gaya|complete)/, 9)]);
+  I("reminder", "util", "", [R(/\d+\s*(min|ghanta)\s+baad.*(yaad|remind)|(yaad|remind)\w*.*\d+\s*(min|ghanta)/, 10), R(/\d+\s*(min|ghanta)\s+baad/, 5)]);
+  I("calc", "util", "calculate:6 calc:6", [R(/\bkitna\s+hota\s+hai\b/, 5)]);
+  I("date_time", "util", "date:3 tarikh:4 baje:4 samay:4 time:3", [R(/\baaj\s+(ki\s+)?(date|tarikh)|\baaj\s+kaun\s+sa\s+din|\bkya\s+(time|samay|din|date)\b|\bkitne\s+baje|\btime\s+(kya|kitna)\b|\babhi\s+ka\s+time/, 9)], { neg: "pe:3 par:3" });
+  I("days_left", "util", "", [R(/\bkitna\s+din\s+(baaki|bache|bacha|baki)|\bdays?\s+left/, 10)]);
+  I("idea", "util", "idea:4", [R(/\b(naya|new)\s+(feature\s+)?idea|\bfeature\s+idea|\bkya\s+naya\s+banau|\bidea\s+do\b|\broadmap\b/, 9)]);
+  // ---- controls ----
+  I("unmute", "ctrl", "unmute:9", [R(/\bbolne\s+(do|de)\b|\bchup\s+mat\b|\bmute\s+hata/, 9), R(/\bsab\s+bots?\s+(on|chalu)\b/, 10)]);
+  I("mute", "ctrl", "mute:6 chup:6 silent:5", [R(/\bchup\s+kar/, 9)], { neg: "mat:6 unmute:9 flirt:6" });
+  I("flirt_bots", "ctrl", "", [R(/\bbots?\s+(ka|mein)\s+flirt\s+(band|chalu|on|off|kar)/, 12), R(/\bbots?\s+flirt\s+(band|chalu|on|off)/, 12), R(/\bflirt\s+.*\bbots?\b.*(band|chalu|on|off)/, 10)]);
+  I("reward_cap_set", "ctrl", "", [R(/\breward\s+cap\s+\d+|\bcap\s+\d+\s+kar|\breward\s+cap\b.*\bkar\b/, 11)]);
+  I("invite_gap", "ctrl", "", [R(/\binvite\s+gap|\bbot\s+invite/, 10)]);
+  I("world_say", "ctrl", "bulwa:9", [R(/\bworld\s+(chat\s+)?mein\b.*\bse\b.*\b(bulwa|bol)/, 11), R(/\bse\s+bulwa/, 9)]);
+  I("wish_all", "ctrl", "wish:4 badhai:4 mubarak:4", [R(/\bsab\s+bots?\s+se\s+.*(wish|badhai|mubarak)/, 11), R(/\b(diwali|holi|eid|christmas|navratri|rakhi|newyear)\s+(ki\s+)?wish/, 10)]);
+  I("set_mood", "ctrl", "", [R(/\bmood\s+(happy|salty|hyped|khush|chidha)\s*(kar)?/, 10), R(/\b(happy|salty|hyped)\s+kar\b/, 9)]);
+  I("reset_bots", "ctrl", "", [R(/\bbots?\s+(ka\s+)?(data\s+)?reset|\breset\s+bots?|\bbots?\s+ka\s+data\s+(saaf|clear|delete|hata)/, 12)]);
+  I("set_dp", "ctrl", "dp:5 photo:3 photos:3 image:3 images:3 pic:3 pics:3", [R(/\b(dp|photo|photos|pic|pics|image|images)\b.*\b(laga|badal|set|rakh|kar|change)|\b(laga|set|badal)\b.*\b(dp|photo|photos|pic|image)/, 7)], { neg: "reset:6 store:5" });
+  I("set_frame", "ctrl", "frame:4 banner:4", [R(/\b(frame|banner)\b.*\b(laga|badal|set|rakh|kar|change)|\b(laga|set|badal)\b.*\b(frame|banner)/, 6)], { neg: "store:9 naya:3 new:3 banao:5" });
+  I("store_frame", "ctrl", "frame:2", [R(/\bstore\s+(pe|par|mein)\b.*\bframe|\bframe\b.*\bstore\b/, 11), R(/\b(naya|new)\s+frame\b|\bframe\s+(add|banao|bana)\b/, 8)]);
+  I("reset_look", "ctrl", "", [R(/\b(dp|look|frame|photo)\s+reset|\boriginal\s+(dp|look)|\breset\s+(dp|look)/, 11)]);
+  I("rename_bot", "ctrl", "", [R(/\b(naam|name)\s+.*\b(rakh|badal|kar)\b/, 7), R(/\bbio\s+.*\b(rakh|badal|kar)\b/, 7)], { needs: "bot" });
+  I("open_studio", "ctrl", "", [R(/\bbot\s+studio/, 10)]);
+  I("settings", "ctrl", "settings:6 setting:6", [R(/\bsettings?\b/, 6)]);
+  I("clear_history", "ctrl", "", [R(/\b(chat|history)\s+(saaf|clear|delete|hata|mita)/, 10)]);
+  // ---- learning / meta ----
+  I("list_taught", "learn", "", [R(/\bkya\s+kya\s+(sikha|seekha|yaad)|\bseekha\s+hua|\bsikhaya\s+hua|\btaught\b|\bkitna\s+seekha/, 10)]);
+  I("forget", "learn", "forget:8", [R(/\bbhool\s+ja\b|\bbhul\s+ja\b|\bforget\b/, 9)]);
+  I("unknown_list", "learn", "", [R(/\bunknown\s+(sawal|list)|\bjo\s+samajh\s+nahi\s+aaya|\bkya\s+nahi\s+(aata|samjhi)/, 10)]);
+  I("wrong", "learn", "galat:6 wrong:6", [R(/\b(galat|wrong)\b|\bsahi\s+nahi\b|\bye\s+nahi\s+(chahiye|puchha)/, 7)], { neg: "kar:3" });
+  I("help", "meta", "help:6 madad:6 commands:6 menu:5", [R(/\bkya\s+kya\s+kar\s+sak|\bkaise\s+use\b|\btum\s+kya\s+kar\s+sakti/, 9)]);
+  // ---- flirt / pyaar ----
+  I("flirt_stop", "flirt", "serious:6 professional:6", [R(/\bflirt\s+(mat|band|off|stop|nahi)|\bmat\s+(kar\s+)?flirt/, 12), R(/\b(bas|bass)\s+kar\b|\bbas\s+karo\b/, 9), R(/\bserious\s+(baat|ho|mode)/, 11), R(/^stop$|\bstop\s+(it|kar|ye)/, 9), R(/\bye\s+sab\s+band/, 9)], { neg: "bots:6 mute:5" });
+  I("flirt_on", "flirt", "", [R(/\bflirt\s+(on|chalu|start|kar\s+sakti)/, 12)], { neg: "bots:9" });
+  I("compliment", "flirt", "cute:4 pyari:4 pyara:4 beautiful:4 sundar:4 gorgeous:4 handsome:4 hot:3 sweet:3 smart:3", [R(/\btum\s+.*(cute|pyari|pyara|smart|beautiful|hot|sundar|sweet|best|acha|badhiya|gorgeous|handsome)/, 6)], { neg: "rank:6 ranking:6 bot:3 mera:2" });
+  I("love", "flirt", "love:5 pyaar:6 dil:2", [R(/\blove\b.*\b(tum|mini)\b|\bpyaar\b|\bi\s+love\b/, 8)], { neg: "miss:6 bots:5" });
+  I("propose", "flirt", "shaadi:6 gf:5 bf:3 banogi:6 date:2 propose:6 marry:6", [R(/\bshaadi\b|\bmarry\b|\bgf\b|\bgirlfriend\b|\bdate\s+(pe|par|mein)\b|\bdate\s+chal|\bbanogi\b|\bpropose\b/, 8)], { neg: "aaj:5 days:5 din:5" });
+  I("single_q", "flirt", "single:6 committed:5", [R(/\bsingle\s+ho\b|\b(bf|boyfriend)\s+hai\b|\bkoi\s+hai\s+tera\b|\btera\s+(bf|boyfriend)\b|\brelationship\s+status/, 10)]);
+  I("miss", "flirt", "miss:6", [R(/\bmiss\b|\byaad\s+aa/, 8)], { neg: "dila:9 rakh:9" });
+  I("cuteword", "flirt", "jaan:5 baby:5 babu:5 shona:5 sweetheart:5 darling:5 honey:5 jaanu:5 sona:4", [R(/\b(jaan|baby|babu|shona|sweetheart|darling|jaanu)\b/, 5)], { neg: "love:3 gn:6 gm:6" });
+  I("naraz", "flirt", "naraz:6 gussa:5 rooth:6 manao:6 sorry:5 maaf:5", [R(/\bnaraz\b|\bgussa\b|\brooth\b|\bmanao\b|\bsorry\b|\bmaaf\b/, 6)], { neg: "bot:3 mood:5" });
+  I("gm", "flirt", "gm:9", [R(/\bgm\b/, 9)]);
+  I("gn", "flirt", "gn:9", [R(/\bgn\b|\bsapne\s+mein\s+aana/, 9)]);
+  // ---- care ----
+  I("sad", "care", "udaas:6 dukhi:6 sad:5 rona:5 akela:5 lonely:5 tanha:5 depressed:6", [R(/\bmann?\s+nahi\s+(lag|kar)|\bman\s+nahi\s+lag|\bdil\s+(tut|bhaari|dukh)|\bfeel\s+low|\bakela\s+(feel|lag)/, 9)]);
+  I("bored", "care", "bore:6 boring:6 timepass:5", [R(/\bbore\b|\btime\s+pass|\bkuch\s+kaam\s+nahi\b/, 8)]);
+  I("tired", "care", "thak:6 thaka:6 thakan:6 thakaan:6 neend:4 sleepy:4", [R(/\bthak\w*/, 6)]);
+  I("happy", "care", "khush:5 happy:5 mast:3 maza:3 excited:4 yay:4", [R(/\b(khush|happy|excited|yay)\b/, 5)], { neg: "kar:3 mood:4 bot:2" });
+  I("stressed", "care", "tension:6 stress:6 pareshan:6 ghabra:5 chinta:5 worried:5 anxious:5", [R(/\btension\b|\bstress\b|\bpareshan\b/, 7)]);
+  // ---- small talk ----
+  I("greet", "talk", "hi:4 hello:4 hey:4 namaste:4 hola:3 yo:3 oye:3 sup:3", [R(/^(hi|hello|hey|namaste|hola|yo|oye|sup|hlo|helo)\b/, 6)], { neg: "kaun:3" });
+  I("howru", "talk", "", [R(/\bkaise\s+(ho|hai)\b|\bkya\s+haal\b|\bhaal\s+chal|\bhow\s+are|\bkaisa\s+chal/, 9)], { noEnt: "bot" });
+  I("whatdoing", "talk", "", [R(/\bkya\s+kar\s+raha\s+(ho|hai)\b|\bwhat.*doing|\bkya\s+chal\s+raha\s+hai\b/, 8)], { noEnt: "bot" });
+  I("food", "talk", "khana:5 khaya:3 nashta:5 lunch:5 dinner:5 breakfast:5 bhookh:5 hungry:5", [R(/\bkhana\s+(khaya|kha|khaye)|\bkhana\b/, 7)]);
+  I("joke", "talk", "joke:7 jokes:7 chutkula:7 hasao:6 funny:3 mazaak:3", [R(/\bjoke|\bchutkul|\bhasao|\bhansao/, 8)]);
+  I("shayari", "talk", "shayari:8 sher:6 shayar:5", []);
+  I("motivation", "talk", "motivation:7 motivate:7 prerna:6 inspire:5 hausla:5", []);
+  I("quote", "talk", "quote:7 suvichar:7 vichar:4 thought:3", []);
+  I("song", "talk", "gana:6 song:6 gaana:6 sing:6 gao:5", [R(/\bgaa\s+(ke|do)\b/, 5)]);
+  I("riddle", "talk", "riddle:8 paheli:8 puzzle:5", []);
+  I("whoru", "talk", "", [R(/\btum\s+kaun\s+ho|\bwho\s+are\s+you|\btera\s+naam\b|\bapna\s+(naam|intro)|\bintroduce/, 10)]);
+  I("bot_q", "talk", "", [R(/\btum\s+bot\s+ho|\bbot\s+ho\s+kya|\breal\s+ho|\binsaan\s+ho|\bhuman\s+ho|\bai\s+ho\b|\basli\s+ho/, 10)]);
+  I("thanks", "talk", "thanks:7", [R(/\bthanks?\b|\bshukriya|\bdhanyawad|\bthank\s+tum/, 8)]);
+  I("bye", "talk", "bye:7 alvida:7 tata:6 cya:5", [R(/\b(bye|tata|alvida|chalta\s+hu|chalti\s+hu|phir\s+milte|see\s+you)\b/, 7)]);
+  I("ack", "talk", "", [R(/^(ok|okay|k|theek\s+hai|acha|accha|hmm|hm|achha|thik\s+hai|cool|nice)$/, 6)]);
+
+  addVocab("ludo uno jackaroo chess arena eightball numbermatch aaj kal hafte ranking online gift coins charm mood notes report " +
+    "happy salty hyped band chalu minutes reset unmute mute frame banner store naya photo bots player aur phir sabse zyada kitna " +
+    "kaun kaise bata dikha kar raha bhej unread world party error theek khush data seekha sikha seekh sikh khana khaya naam bio studio done deta dete dene diya bheja bhejta");
+
+  /* ---------------------------- ENTITIES ----------------------------- */
+  const MONTHS = { jan: 0, january: 0, feb: 1, february: 1, mar: 2, march: 2, apr: 3, april: 3, may: 4, jun: 5, june: 5, jul: 6, july: 6, aug: 7, august: 7, sep: 8, sept: 8, september: 8, oct: 9, october: 9, nov: 10, november: 10, dec: 11, december: 11 };
+  const GAMES = { ludo: "Ludo", uno: "UNO", jackaroo: "Jackaroo", eightball: "8-Ball", chess: "Chess", arena: "Arena", numbermatch: "Number Match" };
+  const FESTIVALS = { diwali: "Diwali", holi: "Holi", eid: "Eid", christmas: "Christmas", navratri: "Navratri", rakhi: "Rakhi", newyear: "New Year" };
+
+  function peopleNames(env) {
+    const out = [];
+    const ppl = env && env.data && env.data.people ? safe(() => env.data.people(), []) : [];
+    ppl.forEach((p) => {
+      if (!p || !p.name) return;
+      const parts = String(p.name).toLowerCase().split(/\s+/).filter((x) => x.length >= 3);
+      const keys = parts.slice();
+      const suf = String(p.uid || "").replace(/^bot_/, "").toLowerCase();
+      if (suf.length >= 3) keys.push(suf);
+      out.push({ uid: p.uid, name: p.name, isBot: !!p.isBot || /^bot_/.test(p.uid || ""), keys: keys, full: String(p.name).toLowerCase() });
+    });
+    return out;
+  }
+  function safe(fn, dflt) { try { const v = fn(); return v == null ? dflt : v; } catch (e) { return dflt; } }
+
+  function extractEntities(text, env, S, pre) {
+    const raw = String(text || "");
+    const n = pre && pre.n != null ? pre.n : normalize(raw);
+    const toks = tokenize(n);
+    const ent = {};
+    const people = peopleNames(env);
+    // naam / bot match
+    const hits = [];
+    people.forEach((p) => {
+      for (let i = 0; i < toks.length; i++) {
+        if (toks[i].length < 3) continue;
+        if (p.keys.some((k) => k === toks[i] || (k.length >= 4 && toks[i].length >= 4 && fuzzyMatch(k, toks[i]) >= 0.8))) { hits.push({ p, i }); break; }
+      }
+    });
+    // pehle unique full-name hit, warna sab
+    const seen = {}; const subs = [];
+    hits.sort((a, b) => a.i - b.i).forEach((h) => { if (!seen[h.p.uid]) { seen[h.p.uid] = 1; subs.push(h.p); } });
+    if (subs.length) { ent.people = subs; ent.subj = subs[0]; ent.bot = subs.find((p) => p.isBot) || null; ent.user = subs.find((p) => !p.isBot) || null; }
+    // pronoun follow-up
+    if (!ent.subj && S && S.last && S.last.subj && /\b(uska|uski|uske|iska|iski|iske|usne|isne|usko|wo|woh|us)\b/.test(" " + n + " ")) {
+      ent.subj = S.last.subj; ent.pron = true;
+      if (ent.subj.isBot) ent.bot = ent.subj; else ent.user = ent.subj;
+    }
+    ent.allBots = /\b(sab|sabhi|saare|all)\s+bots?\b|\bbots?\s+sab\b|\bsab\s+bot\b/.test(n);
+    ent.girls = /\b(ladki|ladkiyan|girls?|female)\b/.test(n);
+    ent.boys = /\b(ladka|ladke|boys?|male)\b/.test(n);
+    let m;
+    if ((m = n.match(/\b(?:top|pehle|first)\s*(\d{1,2})\b/))) ent.rank = { n: Math.min(20, parseInt(m[1], 10) || 5) };
+    else if ((m = n.match(/\b(?:number|no|nambar|nbr)\s*(\d{1,2})\b/))) ent.rank = { n: parseInt(m[1], 10), single: true };
+    for (const g in GAMES) if (toks.indexOf(g) >= 0) { ent.game = GAMES[g]; break; }
+    if (/\baaj\b/.test(n)) ent.time = "aaj"; else if (/\bkal\b/.test(n)) ent.time = "kal"; else if (/\bhafte\b/.test(n)) ent.time = "hafte"; else if (/\babhi\b/.test(n)) ent.time = "abhi";
+    if (/\b(on|chalu|enable|start|kholo)\b/.test(n)) ent.onoff = "on";
+    if (/\b(off|band|disable|stop|rok)\b/.test(n)) ent.onoff = ent.onoff ? ent.onoff : "off";
+    if (/\b(on|chalu)\b/.test(n) && /\b(off|band)\b/.test(n)) ent.onoff = null;
+    if ((m = n.match(/(\d+)\s*(min|ghanta)\b/))) ent.minutes = parseInt(m[1], 10) * (m[2] === "ghanta" ? 60 : 1);
+    else if ((m = n.match(/\b(\d+)\s*(din|days?)\b/))) ent.days = parseInt(m[1], 10);
+    const nums = n.match(/\b\d+\b/g); if (nums) ent.num = parseInt(nums[0], 10);
+    if (/\b(happy|khush)\b/.test(n)) ent.mood = "happy"; else if (/\b(salty|chidha|gussa)\b/.test(n)) ent.mood = "salty"; else if (/\b(hyped|excited)\b/.test(n)) ent.mood = "hyped";
+    for (const f in FESTIVALS) if (toks.indexOf(f) >= 0) { ent.festival = FESTIVALS[f]; break; }
+    if ((m = raw.match(/https?:\/\/[^\s"')]+/i))) ent.url = m[0];
+    if ((m = raw.match(/["“'‘]([^"”'’]{1,300})["”'’]/))) ent.quoted = m[1].trim();
+    // gift naam
+    const gn = env && env.data && env.data.giftNames ? safe(() => env.data.giftNames(), []) : [];
+    for (const g of gn) { const gl = String(g).toLowerCase(); if (gl.length >= 3 && n.indexOf(gl) >= 0) { ent.gift = g; break; } }
+    ent.n = n; ent.tokens = toks;
+    return ent;
+  }
+
+  /* ----------------------------- CLASSIFY ---------------------------- */
+  function prepare(text, env, S) {
+    const n0 = normalize(text);
+    const ev = [];
+    peopleNames(env).forEach((p) => p.keys.forEach((k) => { if (k.length >= 4 && ev.indexOf(k) < 0) ev.push(k); }));
+    const toks = correctTokens(tokenize(n0), ev);
+    const n = toks.join(" ");
+    const ent = extractEntities(text, env, S, { n });
+    ent.raw = String(text || "");
+    return { n, toks, ent };
+  }
+
+  function scoreIntent(it, n, tokset, ent) {
+    let s = 0;
+    for (const w in it.kws) if (tokset.has(w)) s += it.kws[w];
+    for (const r of it.res) if (r[0].test(n)) s += r[1];
+    for (const w in it.neg) if (tokset.has(w)) s -= it.neg[w];
+    if (it.needs === "bot") s += ent.bot ? 3 : -4;
+    if (it.noEnt === "bot" && ent.bot) s -= 6;
+    return s;
+  }
+  function looksMath(raw) {
+    if (/\d{1,2}[-\/.]\d{1,2}[-\/.]\d{2,4}/.test(raw)) return false;
+    const t = raw.replace(/kitna hota hai|calculate|calc|kya|hai/gi, " ");
+    if (/\d\s*[-+*\/x×÷%^]\s*\d/.test(t) && /^[\s\d+\-*\/x×÷%^().,=?]*$/i.test(t)) return true;
+    return /\d+(\.\d+)?\s*(ka|of)\s*\d+(\.\d+)?\s*(percent|%|pratishat)|\d+(\.\d+)?\s*%\s*of\s*\d+/i.test(raw);
+  }
+  function classify(text, S, env) {
+    const P = prepare(text, env, S);
+    const tokset = new Set(P.toks);
+    const ranked = [];
+    INTENTS.forEach((it) => {
+      const sc = scoreIntent(it, P.n, tokset, P.ent);
+      if (sc >= it.min) ranked.push({ id: it.id, group: it.group, score: sc });
+    });
+    if (looksMath(P.ent.raw)) ranked.push({ id: "calc", group: "util", score: 12 });
+    ranked.sort((a, b) => b.score - a.score);
+    const top = ranked[0] || null;
+    return { text: String(text || ""), n: P.n, tokens: P.toks, ent: P.ent, ranked, top: top ? top.id : null, topScore: top ? top.score : 0,
+      second: ranked[1] ? ranked[1].id : null, secondScore: ranked[1] ? ranked[1].score : 0 };
+  }
+
+  /* ------------------------------ CALC ------------------------------- */
+  function calc(raw) {
+    let s = String(raw).toLowerCase().replace(/kitna hota hai|calculate|calc|kya|hai|\?|=/g, " ").replace(/×|x(?=\s*\d)/g, "*").replace(/÷/g, "/").replace(/,/g, "");
+    let m = s.match(/(\d+(?:\.\d+)?)\s*(?:ka|of)\s*(\d+(?:\.\d+)?)\s*(?:percent|%|pratishat)/);
+    if (m) return parseFloat(m[1]) * parseFloat(m[2]) / 100;
+    m = s.match(/(\d+(?:\.\d+)?)\s*%\s*of\s*(\d+(?:\.\d+)?)/);
+    if (m) return parseFloat(m[1]) * parseFloat(m[2]) / 100;
+    s = s.replace(/\s+/g, "");
+    if (!/^[\d+\-*\/%^().]+$/.test(s)) return null;
+    let i = 0;
+    const peek = () => s[i];
+    function num() {
+      if (peek() === "(") { i++; const v = add(); if (peek() === ")") i++; return v; }
+      let neg = 1; if (peek() === "-") { neg = -1; i++; } else if (peek() === "+") i++;
+      if (peek() === "(") { i++; const v = add(); if (peek() === ")") i++; return neg * v; }
+      const st = i; while (i < s.length && /[\d.]/.test(s[i])) i++;
+      if (st === i) throw new Error("num");
+      return neg * parseFloat(s.slice(st, i));
+    }
+    function pow() { let v = num(); while (peek() === "^") { i++; v = Math.pow(v, num()); } return v; }
+    function mul() { let v = pow(); while (peek() === "*" || peek() === "/" || peek() === "%") { const o = s[i++]; const r = pow(); v = o === "*" ? v * r : o === "/" ? v / r : v % r; } return v; }
+    function add() { let v = mul(); while (peek() === "+" || peek() === "-") { const o = s[i++]; const r = mul(); v = o === "+" ? v + r : v - r; } return v; }
+    try { const v = add(); if (i !== s.length || !isFinite(v)) return null; return v; } catch (e) { return null; }
+  }
+
+  /* ----------------------------- SESSION ----------------------------- */
+  const KEYS = { cfg: "sg_asst_cfg", flirt: "sg_asst_flirt", unknown: "sg_asst_unknown", taught: "sg_asst_taught", notes: "sg_asst_notes",
+    actions: "sg_asst_actions", facts: "sg_asst_facts", alias: "sg_asst_alias", macros: "sg_asst_macros" };
+  function memStore() { const m = {}; return { get: (k, d) => (k in m ? JSON.parse(m[k]) : d), set: (k, v) => { m[k] = JSON.stringify(v); } }; }
+  function nowOf(env) { return env && env.now ? env.now() : new Date(); }
+
+  function createSession(env) {
+    env = env || {}; env.store = env.store || memStore();
+    const g = (k, d) => { try { const v = env.store.get(KEYS[k], d); return v == null ? d : v; } catch (e) { return d; } };
+    const S = {
+      cfg: Object.assign({ name: "Mini", callMe: "Boss", flirtOn: true, intensity: "medium" }, g("cfg", {})),
+      flirt: Object.assign({ stage: 0, hits: 0, ts: 0 }, g("flirt", {})),
+      taught: g("taught", []), facts: g("facts", []), alias: g("alias", []), macros: g("macros", []),
+      notes: g("notes", []), unknown: g("unknown", []), actions: g("actions", []),
+      hist: [], last: {}, pending: null, careUntil: 0, riddle: null, lastUserTs: 0, lastQ: "", lastA: ""
+    };
+    return S;
+  }
+  function persist(S, env, k) { try { env.store.set(KEYS[k], k === "cfg" ? S.cfg : S[k]); } catch (e) {} }
+  const ctxOf = (S) => ({ boss: S.cfg.callMe, name: S.cfg.name });
+  const say = (S, key, rnd) => LN.get(key, ctxOf(S), rnd);
+  function logAction(S, env, type, desc) {
+    S.actions.push({ ts: nowOf(env).getTime(), type, desc }); if (S.actions.length > 100) S.actions = S.actions.slice(-100);
+    persist(S, env, "actions");
+  }
+  function moodNow(S, env) {
+    const h = nowOf(env).getHours();
+    if (h >= 1 && h < 5) return "sleepy";
+    if (S.lastUserTs && nowOf(env).getTime() - S.lastUserTs > 6 * 3600e3) return "hurt";
+    if (env.data && typeof env.data.bigEvent === "function" && safe(() => env.data.bigEvent(), false)) return "excited";
+    return "happy";
+  }
+  function flirtBump(S, env) {
+    const f = S.flirt, now = nowOf(env).getTime();
+    if (f.ts && now - f.ts > 12 * 3600e3) f.stage = Math.max(0, f.stage - 1);
+    f.hits++; f.ts = now;
+    const every = S.cfg.intensity === "high" ? 2 : S.cfg.intensity === "low" ? 5 : 3;
+    const cap = S.cfg.intensity === "low" ? 1 : 3;
+    if (f.hits % every === 0) f.stage = Math.min(cap, f.stage + 1);
+    persist(S, env, "flirt");
+  }
+  function flirtLine(S, env, kind) {
+    flirtBump(S, env);
+    return LN.moodWrap(LN.flirt(kind, S.flirt.stage, ctxOf(S)), moodNow(S, env));
+  }
+
+  /* ------------------------- LEARNING (training) ---------------------- */
+  const tokOnly = (s) => tokenize(normalize(s)).filter((t) => t.length > 0);
+  const STOP = new Set(["kya", "hai", "ka", "mein", "ko", "se", "ye", "wo", "tum", "mera", "tera", "bata", "mujhe", "aur", "ho", "hu"]);
+  function simTokens(a, b) {
+    if (!a.length || !b.length) return 0;
+    let m = 0; const used = new Set();
+    a.forEach((t) => { for (let j = 0; j < b.length; j++) { if (used.has(j)) continue; if (fuzzyMatch(t, b[j]) >= 0.8) { used.add(j); m++; break; } } });
+    return (2 * m) / (a.length + b.length);
+  }
+  function bestTaught(S, text) {
+    const q = tokOnly(text); let best = null, bs = 0;
+    S.taught.forEach((t) => { const sc = simTokens(q, t.qt || tokOnly(t.q)); if (sc > bs) { bs = sc; best = t; } });
+    return { entry: best, score: bs };
+  }
+  function bestFact(S, text) {
+    const q = tokOnly(text).filter((t) => !STOP.has(t)); if (!q.length) return null;
+    let best = null, bs = 0;
+    S.facts.forEach((f) => {
+      const ft = tokOnly(f.text).filter((t) => !STOP.has(t));
+      let m = 0; q.forEach((t) => { if (ft.some((x) => fuzzyMatch(t, x) >= 0.8)) m++; });
+      const sc = m / q.length; if (sc > bs) { bs = sc; best = f; }
+    });
+    return bs >= 0.6 ? best : null;
+  }
+  function teachQA(S, env, q, a) {
+    q = q.trim(); a = a.trim(); if (!q || !a) return false;
+    const ex = bestTaught(S, q);
+    if (ex.entry && ex.score >= 0.9) { ex.entry.a = a; ex.entry.ts = nowOf(env).getTime(); }
+    else S.taught.push({ id: "t" + Date.now().toString(36) + Math.floor(Math.random() * 99), q, a, qt: tokOnly(q), ts: nowOf(env).getTime(), hits: 0 });
+    if (S.taught.length > 500) S.taught = S.taught.slice(-500);
+    // unknown list se hata do
+    S.unknown = S.unknown.filter((u) => simTokens(tokOnly(u.q), tokOnly(q)) < 0.85);
+    persist(S, env, "taught"); persist(S, env, "unknown");
+    return true;
+  }
+  function parseLearn(raw) {
+    let m;
+    if ((m = raw.match(/^\s*(?:macro|shortcut|alias|kaam\s+seekh\w*|kaam\s+sikh\w*)\s*[:\-]\s*(.+?)\s*=\s*([\s\S]+)$/i))) {
+      const steps = m[2].split(/\s*(?:;|\|)\s*/).map((x) => x.trim()).filter(Boolean);
+      return steps.length > 1 ? { type: "macro", name: m[1].trim(), steps } : { type: "alias", from: m[1].trim(), to: m[2].trim() };
+    }
+    if ((m = raw.match(/^\s*(?:seekh|sikh|sikho|seekho|sikha|learn|teach|yaad\s+rakh\w*|yaad\s+rakho|remember)\w*\s*[:\-]\s*(.+?)\s*(?:=>|->|=)\s*([\s\S]+)$/i)))
+      return { type: "qa", q: m[1], a: m[2] };
+    if ((m = raw.match(/^\s*(?:yaad\s+rakh\w*|yaad\s+rakho|remember|note\s+rakh)\s*[:\-]\s*([\s\S]+)$/i))) return { type: "fact", text: m[1].trim() };
+    if ((m = raw.match(/^\s*(?:bhool\s+ja\w*|bhul\s+ja\w*|forget)\s*[:\-]?\s*([\s\S]+)$/i))) return { type: "forget", what: m[1].trim() };
+    if ((m = raw.match(/^\s*sahi(?:\s+jawab)?\s*[:\-]\s*([\s\S]+)$/i))) return { type: "fix", a: m[1].trim() };
+    return null;
+  }
+  function addUnknown(S, env, text) {
+    const q = String(text).slice(0, 200);
+    if (S.unknown.some((u) => simTokens(tokOnly(u.q), tokOnly(q)) >= 0.9)) return;
+    S.unknown.push({ q, ts: nowOf(env).getTime() }); if (S.unknown.length > 200) S.unknown = S.unknown.slice(-200);
+    persist(S, env, "unknown");
+  }
+  function expandAlias(S, text) {
+    const t = tokOnly(text); if (!t.length) return null;
+    for (const a of S.alias) { if (simTokens(t, tokOnly(a.from)) >= 0.85) return a.to; }
+    return null;
+  }
+  function findMacro(S, text) {
+    const t = tokOnly(text); if (!t.length) return null;
+    for (const m of S.macros) { if (simTokens(t, tokOnly(m.name)) >= 0.85) return m; }
+    return null;
+  }
+
+  /* ----------------------------- HANDLERS ---------------------------- */
+  const MEDAL = ["🥇", "🥈", "🥉"];
+  const IDEAS = ["Bots ki yaadash (kal kya hua, kitni baar haraya)", "Bots ke apne rishte (BFF / rivals aapas mein)", "Bots aapas mein Ludo/UNO khelein, main spectate karun",
+    "Bots ki zindagi (subah/dopahar/raat ka status)", "Party room mein bot host (gaana/baatein)", "Quiz Duel (GK / Bollywood / cricket)", "Word chain / Antakshari",
+    "Number Guess, Tic-Tac-Toe, Memory Match", "Mini tournament (4 bots bracket)", "Daily Boss battle", "Daily login streak + gift", "Lucky Spin wheel",
+    "Bada gift mile to sab bots reaction dein", "Bots ki wish-list (\"mujhe Heart gift chahiye\")", "Bots ke stickers/reactions", "Bot stories (24h)",
+    "Festival/birthday wishes", "Bot polls", "Weekly leaderboard with bots", "Rivalry / \"Nemesis\" tag", "Achievements/badges", "Bot DP/data ka cloud backup (Firebase)",
+    "Real AI (API) se bots ke jawab", "Settings screen (bots on/off, flirt on/off, gift limit)", "Error log"];
+  const WISHES = { Diwali: ["Happy Diwali {naam}! 🪔✨", "Diwali ki shubhkamnayein 🎆", "Roshni ka tyohaar mubarak 🪔"], Holi: ["Happy Holi! 🎨", "Holi hai! Rang barse 🌈"], Eid: ["Eid Mubarak! 🌙✨", "Eid ki dher saari mubarakbaad 🌙"],
+    Christmas: ["Merry Christmas! 🎄", "Happy Christmas 🎅"], Navratri: ["Navratri ki shubhkamnayein 🙏", "Jai Mata Di 🙏✨"], Rakhi: ["Happy Raksha Bandhan! 🧵", "Rakhi ki badhai 🧵"], "New Year": ["Happy New Year! 🎉", "Naya saal mubarak 🥳"] };
+  const DAYS = ["Ravivar", "Somvar", "Mangalvar", "Budhvar", "Guruvar", "Shukravar", "Shanivar"];
+  const MOODE = { happy: "😊", salty: "😤", hyped: "🤩" };
+
+  function D(env, name) {
+    if (!env || !env.data || typeof env.data[name] !== "function") return undefined;
+    try { return env.data[name].apply(env.data, Array.prototype.slice.call(arguments, 2)); } catch (e) { return undefined; }
+  }
+  const noData = (S) => ({ bubbles: ["Hmm 🥺 ye data abhi mere paas nahi aa raha " + S.cfg.callMe + " (app poori load hone do ya thodi der baad try karo)"] });
+  const fmtN = (n) => Number(n || 0).toLocaleString("en-IN");
+  const first = (nm) => String(nm || "").split(" ")[0];
+  const rankCard = (title, rows, unit) => ({ type: "rank", title, rows: rows.map((r, i) => ({ pos: i + 1, medal: MEDAL[i] || "▫️", name: r.name, uid: r.uid, val: r.val != null ? fmtN(r.val) + (unit || "") : "" })) });
+
+  const H = {};
+  H.top_rank = (c) => {
+    const { S, env, ent } = c;
+    const n = (ent.rank && ent.rank.n) || 5, off = c.more ? (S.last.offset || 0) + (S.last.size || 0) : 0;
+    const period = ent.time === "aaj" ? "today" : ent.time === "hafte" ? "week" : "all";
+    const rows = D(env, "top", n + off, period);
+    if (rows === undefined) return noData(S);
+    const part = rows.slice(off, off + n);
+    if (!part.length) return { bubbles: ["Ranking mein aur koi nahi mila 🤷"] };
+    S.last.offset = off; S.last.size = n; S.last.rows = part; S.last.subj = { uid: part[0].uid, name: part[0].name, isBot: /^bot_/.test(part[0].uid || "") };
+    const lbl = period === "today" ? "aaj ka" : period === "week" ? "is hafte ka" : "overall";
+    return { bubbles: [ent.rank && ent.rank.single ? "Number " + n + " pe hain " + part[0].name + " 👑" : "Ye lo " + lbl + " top " + part.length + " 🏆"], cards: [rankCard("🏆 Ranking", part.map((r) => ({ name: r.name, uid: r.uid, val: r.pts }), " pts"), " pts")] };
+  };
+  H.my_rank = (c) => {
+    const r = D(c.env, "myRank");
+    if (!r) return noData(c.S);
+    return { bubbles: ["Aapki rank #" + r.rank + (r.total ? " (" + r.total + " mein se)" : "") + (r.pts != null ? ", " + fmtN(r.pts) + " pts" : "") + " 💪"] };
+  };
+  H.my_coins = (c) => { const m = D(c.env, "me"); return m && m.coins != null ? { bubbles: ["Aapke paas " + fmtN(m.coins) + " 🪙 coins hain" + (m.charm != null ? ", charm " + fmtN(m.charm) + " ✨" : "")] } : noData(c.S); };
+  const topBy = (kind, title, unit) => (c) => {
+    const rows = D(c.env, "topBy", kind, (c.ent.rank && c.ent.rank.n) || 3);
+    if (!rows) return noData(c.S);
+    if (!rows.length) return { bubbles: ["Is par abhi koi data nahi mila 🤷"] };
+    return { bubbles: [title + " mein sabse aage: " + rows[0].name + " 🎉"], cards: [rankCard(title, rows, unit)] };
+  };
+  H.top_coins = topBy("coins", "🪙 Coins", ""); H.top_gifter = topBy("gifts", "🎁 Gift dene wale", " gifts"); H.top_charm = topBy("charm", "✨ Charm", "");
+  H.who_online = (c) => {
+    const rows = D(c.env, "onlinePlayers", 10);
+    if (!rows) return noData(c.S);
+    return { bubbles: [rows.length ? rows.length + " player online hain 🟢" : "Abhi koi asli player online nahi dikh raha 🌙"], cards: rows.length ? [{ type: "list", title: "🟢 Online", rows: rows.map((r) => r.name + (r.activity ? " — " + r.activity : "")) }] : [] };
+  };
+  H.new_players = (c) => {
+    const rows = D(c.env, "newPlayers", 5);
+    if (!rows) return noData(c.S);
+    return { bubbles: [rows.length ? "Naye aaye hue players 👋" : "Abhi koi naya nahi mila"], cards: rows.length ? [{ type: "list", title: "🆕 Naye", rows: rows.map((r) => r.name) }] : [] };
+  };
+  H.player_info = (c) => {
+    const s = c.ent.subj || c.S.last.subj;
+    if (!s) return { bubbles: ["Kiski profile? Naam bata do " + c.S.cfg.callMe + " 🙂"] };
+    const p = D(c.env, "player", s.uid);
+    if (!p) return noData(c.S);
+    c.S.last.subj = s;
+    return { bubbles: [p.name + " ki profile ye rahi 👇"], cards: [{ type: "list", title: "👤 " + p.name, rows: ["Level/EXP: " + (p.level != null ? p.level + " / " : "") + fmtN(p.exp), "VIP: " + (p.vip || "—"), "Charm: " + fmtN(p.charm), "Rank: " + (p.rank ? "#" + p.rank : "—"), p.online ? "🟢 online" : "🌙 offline", p.activity ? "Activity: " + p.activity : ""].filter(Boolean) }] };
+  };
+  H.user_gifts = (c) => {
+    const s = c.ent.subj || c.S.last.subj;
+    if (!s) return { bubbles: ["Kiske gifts? Naam bata do 🙂"] };
+    const g = D(c.env, "userGifts", s.uid);
+    if (!g) return noData(c.S);
+    return { bubbles: [first(s.name) + " ne " + fmtN(g.sent) + " gift diye aur " + fmtN(g.received) + " mile hain 🎁"] };
+  };
+  const botRow = (b) => ({ name: b.name, online: !!b.online, mood: b.mood || "happy", moodEmoji: MOODE[b.mood || "happy"] || "😊", tag: b.tag || "" });
+  H.bots_online = (c) => {
+    const bs = D(c.env, "bots"); if (!bs) return noData(c.S);
+    const on = bs.filter((b) => b.online);
+    return { bubbles: [on.length + " bots online hain 🟢 (total " + bs.length + ")"], cards: [{ type: "bots", title: "🤖 Bots", rows: on.slice(0, 12).map(botRow) }] };
+  };
+  H.bots_count = (c) => { const bs = D(c.env, "bots"); return bs ? { bubbles: ["Total " + bs.length + " bots hain (" + bs.filter((b) => b.g === "f").length + " ladki, " + bs.filter((b) => b.g === "m").length + " ladka) 🤖"] } : noData(c.S); };
+  H.bot_status = (c) => {
+    const b = c.ent.bot || (c.S.last.subj && c.S.last.subj.isBot && c.S.last.subj);
+    if (!b) return { bubbles: ["Kis bot ki baat kar rahe ho? Naam bolo 🙂"] };
+    const st = D(c.env, "botInfo", b.uid); if (!st) return noData(c.S);
+    c.S.last.subj = b;
+    return { bubbles: [first(st.name) + " abhi " + (st.online ? "online hai 🟢" : "offline hai 🌙") + (st.activity ? ", " + st.activity : "") + ", mood " + (st.mood || "happy") + " " + (MOODE[st.mood || "happy"] || "")], cards: [{ type: "bots", title: "🤖 " + st.name, rows: [botRow(st)] }] };
+  };
+  H.bot_talkative = (c) => {
+    const rows = D(c.env, "botTalk"); if (!rows) return noData(c.S);
+    if (!rows.length) return { bubbles: ["World Chat mein abhi bots chup hain 🤫"] };
+    return { bubbles: [first(rows[0].name) + " sabse zyada bol rahi/raha hai 🗣️"], cards: [rankCard("🗣️ Msgs (World)", rows.slice(0, 3).map((r) => ({ name: r.name, uid: r.uid, val: r.count })), " msgs")] };
+  };
+  H.bot_mood = (c) => {
+    const bs = D(c.env, "bots"); if (!bs) return noData(c.S);
+    const bad = bs.filter((b) => b.mood && b.mood !== "happy");
+    return bad.length ? { bubbles: [bad.length + " bots ka mood abhi alag hai 😤"], cards: [{ type: "bots", title: "Mood", rows: bad.map(botRow) }] } : { bubbles: ["Sab bots ka mood theek hai 😊"] };
+  };
+  H.bot_beat_me = (c) => {
+    const rows = D(c.env, "botsBeatMe"); if (!rows) return noData(c.S);
+    if (!rows.length) return { bubbles: ["Abhi kisi bot ne lagatar nahi haraya 😎 (ya games kam khele)"] };
+    return { bubbles: [first(rows[0].name) + " ne aapko sabse zyada haraya 😏"], cards: [rankCard("😏 Haar (lagatar)", rows.slice(0, 3).map((r) => ({ name: r.name, uid: r.uid, val: r.losses })), " haar")] };
+  };
+  H.bot_bff = (c) => {
+    const rows = D(c.env, "myBonds"); if (!rows) return noData(c.S);
+    return rows.length ? { bubbles: ["Aapke rishte 💞"], cards: [{ type: "list", title: "Bonds", rows: rows.map((r) => r.name + " — " + r.type) }] } : { bubbles: ["Abhi kisi bot ke saath BFF/Bro bond nahi hai 🥺 2 game saath khelo!"] };
+  };
+  H.gifts_today = (c) => {
+    const g = D(c.env, "giftsToday"); if (!g) return noData(c.S);
+    return { bubbles: ["Aaj " + g.received + " gift mile 🎁 aur " + g.sent + " diye."], cards: g.items && g.items.length ? [{ type: "list", title: "🎁 Gifts", rows: g.items.slice(0, 8).map((i) => i.name + (i.from ? " — " + first(i.from) : "") + (i.qty > 1 ? " x" + i.qty : "")) }] : [] };
+  };
+  H.gifts_from_bots = (c) => {
+    const g = D(c.env, "giftsFromBots"); if (!g) return noData(c.S);
+    return g.length ? { bubbles: ["Bots ne ye gift diye 🎁"], cards: [{ type: "list", title: "Bots ke gifts", rows: g.slice(0, 8).map((i) => first(i.from) + " → " + i.name) }] } : { bubbles: ["Abhi tak kisi bot ka gift record nahi mila"] };
+  };
+  H.priciest_gift = (c) => {
+    const g = D(c.env, "giftCatalog"); if (!g) return noData(c.S);
+    const top = g.slice().sort((a, b) => (b.price || 0) - (a.price || 0)).slice(0, 3);
+    return { bubbles: ["Sabse mehnga: " + top[0].name + " (" + fmtN(top[0].price) + " 🪙)"], cards: [{ type: "list", title: "💎 Mehnge gifts", rows: top.map((t) => t.name + " — " + fmtN(t.price)) }] };
+  };
+  H.gift_wallet = (c) => {
+    const w = D(c.env, "wallet"); if (!w) return noData(c.S);
+    return w.length ? { bubbles: ["Aapka gift wallet 🎁"], cards: [{ type: "list", title: "Wallet", rows: w.slice(0, 12).map((i) => i.name + " x" + i.count) }] } : { bubbles: ["Wallet abhi khaali hai 🥺"] };
+  };
+  H.reward_cap = (c) => { const r = D(c.env, "rewardCap"); return r ? { bubbles: ["Aaj bots ne " + r.used + "/" + r.cap + " reward diye. " + Math.max(0, r.cap - r.used) + " bache hain 🎁"] } : noData(c.S); };
+  H.unread = (c) => { const u = D(c.env, "unread"); return u ? { bubbles: [u.count ? u.count + " unread chats hain 💬" + (u.names && u.names.length ? " (" + u.names.slice(0, 4).map(first).join(", ") + ")" : "") : "Koi unread nahi 🎉"] } : noData(c.S); };
+  H.world_recent = (c) => {
+    const n = Math.min(10, c.ent.num || 5), rows = D(c.env, "worldRecent", n); if (!rows) return noData(c.S);
+    return rows.length ? { bubbles: ["World Chat ke last " + rows.length + " msgs 🌍"], cards: [{ type: "list", title: "🌍 World", rows: rows.map((m) => first(m.name) + ": " + String(m.text || "").slice(0, 60)) }] } : { bubbles: ["World Chat abhi shaant hai 🤫"] };
+  };
+  H.who_msged = (c) => { const u = D(c.env, "unread"); if (!u) return noData(c.S); return { bubbles: [u.names && u.names.length ? "Aapko in logon ne msg kiya: " + u.names.slice(0, 5).join(", ") + " 💬" : "Abhi kisi ka naya msg nahi hai"] }; };
+  H.popular_game = (c) => {
+    const rows = D(c.env, "popularGames"); if (!rows) return noData(c.S);
+    return rows.length ? { bubbles: [rows[0].game + " sabse zyada khela ja raha hai 🎮"], cards: [rankCard("🎮 Games", rows.slice(0, 4).map((r) => ({ name: r.game, val: r.count })), " players")] } : { bubbles: ["Abhi koi game nahi chal raha 😴"] };
+  };
+  H.party_rooms = (c) => { const r = D(c.env, "partyRooms"); return r ? { bubbles: [r.length ? r.length + " party rooms khule hain 🎉" : "Abhi koi party room khula nahi 😴"], cards: r.length ? [{ type: "list", title: "🎉 Rooms", rows: r.slice(0, 6).map((x) => x.name + (x.count ? " (" + x.count + ")" : "")) }] : [] } : noData(c.S); };
+  H.who_where = (c) => {
+    const rows = D(c.env, "whoWhere"); if (!rows) return noData(c.S);
+    return rows.length ? { bubbles: ["Kaun kahan hai 👀"], cards: [{ type: "list", title: "Activity", rows: rows.slice(0, 10).map((r) => first(r.name) + " — " + r.activity) }] } : { bubbles: ["Sab shaant hain abhi"] };
+  };
+  H.app_health = (c) => {
+    const h = D(c.env, "health"); if (!h) return noData(c.S);
+    const ok = !h.errors;
+    return { bubbles: [ok ? "App bilkul theek hai " + c.S.cfg.callMe + " ✅" : "App chal raha hai par " + h.errors + " error aaye hain ⚠️ ('errors dikhao' bolo)"], cards: [{ type: "list", title: "🩺 Health", rows: ["Mode: " + (h.online ? "Online" : "Offline"), "Users: " + h.users, "Storage: " + h.storageKB + " KB", "Cache: " + (h.cache || "?"), "Bots: " + h.bots] }] };
+  };
+  H.errors = (c) => {
+    const e = D(c.env, "errors", 5); if (!e) return noData(c.S);
+    return e.length ? { bubbles: ["Ye error mile ⚠️"], cards: [{ type: "list", title: "Errors", rows: e.map((x) => String(x.msg || x).slice(0, 80)) }] } : { bubbles: ["Koi error nahi aaya 🎉"] };
+  };
+  H.daily_report = (c) => {
+    const r = D(c.env, "report"); if (!r) return noData(c.S);
+    const L = ["🤖 " + r.botsOnline + "/" + r.botsTotal + " bots online"];
+    if (r.top3 && r.top3.length) L.push("🏆 Top 3: " + r.top3.map((t, i) => MEDAL[i] + " " + first(t.name)).join("  "));
+    L.push("🎁 Gifts: " + r.giftsGot + " mile, " + r.giftsSent + " diye");
+    if (r.moods) L.push("😤 Mood alag: " + r.moods);
+    L.push("💞 BFF requests: " + r.bffAsked + " aayi, " + r.bffDeclined + " decline");
+    L.push(r.errors ? "⚠️ " + r.errors + " error" : "✅ Koi error nahi");
+    if (r.unread) L.push("💬 " + r.unread + " unread");
+    return { bubbles: ["Aaj ka report ready hai " + c.S.cfg.callMe + " 📊"], cards: [{ type: "list", title: "📊 Daily Report", rows: L }] };
+  };
+  // ---- utility ----
+  H.note_add = (c) => {
+    const t = c.raw.replace(/^\s*(yaad\s+dila\w*|remind\s*me|note\s+kar|note|todo|task\s+add)\s*[:\-]?\s*/i, "").trim();
+    if (!t) return { bubbles: ["Kya yaad dilana hai? 'yaad dilao: ...' likho 📝"] };
+    const id = (c.S.notes.reduce((m, n) => Math.max(m, n.id), 0)) + 1;
+    c.S.notes.push({ id, text: t.slice(0, 200), done: false, ts: nowOf(c.env).getTime() }); persist(c.S, c.env, "notes");
+    return { bubbles: ["Note #" + id + " ✅ " + t.slice(0, 60)] };
+  };
+  H.notes_show = (c) => {
+    const open = c.S.notes.filter((n) => !n.done);
+    return open.length ? { bubbles: [open.length + " pending notes 📝"], cards: [{ type: "list", title: "📝 Notes", rows: open.map((n) => "#" + n.id + " " + n.text) }] } : { bubbles: ["Koi pending note nahi 🎉"] };
+  };
+  H.task_done = (c) => {
+    const m = c.n.match(/\d+/); const id = m ? parseInt(m[0], 10) : 0;
+    const n = c.S.notes.find((x) => x.id === id);
+    if (!n) return { bubbles: ["#" + id + " naam ka koi note nahi mila 🤔"] };
+    n.done = true; persist(c.S, c.env, "notes"); return { bubbles: ["Task #" + id + " done ✅ shabaash " + c.S.cfg.callMe + "!"] };
+  };
+  H.reminder = (c) => {
+    const mins = c.ent.minutes; if (!mins) return { bubbles: ["Kitne minute baad? '10 min baad yaad dilana' likho ⏰"] };
+    const what = c.raw.replace(/\d+\s*(min\w*|minute\w*|ghant\w*|hours?|hrs?)\s*(baad)?/ig, "").replace(/\b(yaad\s+dila\w*|remind\w*|mujhe|ki|ka|ko)\b/ig, "").replace(/[:\-]/g, "").trim() || "Reminder!";
+    return { bubbles: ["Theek hai ⏰ " + mins + " min baad yaad dilaungi (app khula rehna chahiye)"], actions: [{ type: "remind", ms: mins * 60000, text: what }] };
+  };
+  H.calc = (c) => { const v = calc(c.raw); return v == null ? { bubbles: ["Ye calculate nahi hua 🙈 aise likho: 25*4+10"] } : { bubbles: ["= " + (Math.round(v * 1e6) / 1e6).toLocaleString("en-IN") + " 🧮"] }; };
+  H.date_time = (c) => {
+    const d = nowOf(c.env); const hh = d.getHours() % 12 || 12, mm = String(d.getMinutes()).padStart(2, "0");
+    return { bubbles: [DAYS[d.getDay()] + ", " + d.getDate() + "/" + (d.getMonth() + 1) + "/" + d.getFullYear() + " — " + hh + ":" + mm + (d.getHours() >= 12 ? " PM" : " AM") + " 🕒"] };
+  };
+  function parseDate(raw, now) {
+    let m = raw.match(/(\d{1,2})[\/\-.](\d{1,2})(?:[\/\-.](\d{2,4}))?/);
+    if (m) { let y = m[3] ? parseInt(m[3], 10) : now.getFullYear(); if (y < 100) y += 2000; return new Date(y, parseInt(m[2], 10) - 1, parseInt(m[1], 10)); }
+    m = raw.toLowerCase().match(/(\d{1,2})\s*(jan\w*|feb\w*|mar\w*|apr\w*|may|jun\w*|jul\w*|aug\w*|sep\w*|oct\w*|nov\w*|dec\w*)/);
+    if (m) { const mo = MONTHS[m[2]] != null ? MONTHS[m[2]] : MONTHS[m[2].slice(0, 3)]; let d = new Date(now.getFullYear(), mo, parseInt(m[1], 10)); if (d < new Date(now.getFullYear(), now.getMonth(), now.getDate())) d = new Date(now.getFullYear() + 1, mo, parseInt(m[1], 10)); return d; }
+    return null;
+  }
+  H.days_left = (c) => {
+    const now = nowOf(c.env), d = parseDate(c.raw, now);
+    if (!d) return { bubbles: ["Kaunsi date? '25 december' ya '25/12/2026' likho 📅"] };
+    const days = Math.ceil((d - new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 864e5);
+    return { bubbles: [days >= 0 ? days + " din baaki hain 📅" : Math.abs(days) + " din pehle nikal chuka 🙈"] };
+  };
+  H.idea = (c) => {
+    const i = IDEAS[Math.floor(Math.random() * IDEAS.length)];
+    c.S.pending = { kind: "idea", idea: i };
+    return { bubbles: ["💡 Idea: " + i + "\nIsko banana hai? (haan/nahi)"] };
+  };
+  // ---- talk ----
+  const simple = (key) => (c) => ({ bubbles: [LN.moodWrap(say(c.S, key), moodNow(c.S, c.env))] });
+  ["howru", "whatdoing", "food", "motivation", "quote", "song", "whoru", "thanks", "bye", "greet", "sad", "bored", "tired", "happy", "stressed"].forEach((k) => { H[k] = simple(k); });
+  H.joke = (c) => ({ bubbles: [LN.pick(LN.LINES.jokes, "jk")] });
+  H.shayari = (c) => ({ bubbles: [LN.pick(LN.LINES.shayari, "sh")] });
+  H.riddle = (c) => { const r = LN.pick(LN.LINES.riddles, "rd"); c.S.riddle = r; return { bubbles: ["🧩 " + r.q + "\n(jawab do, ya 'pata nahi' bolo)"] }; };
+  H.bot_q = (c) => ({ bubbles: [say(c.S, "botq")] });
+  H.ack = (c) => ({ bubbles: [LN.pick(["Okay " + c.S.cfg.callMe + " 🙂", "Hmm 😊 aur kuch?", "Theek hai ✨"], "ack")] });
+  H.gm = (c) => ({ bubbles: [c.S.cfg.flirtOn && c.S.mode !== "serious" ? flirtLine(c.S, c.env, "gm") : say(c.S, "gm")] });
+  H.gn = (c) => ({ bubbles: [c.S.cfg.flirtOn && c.S.mode !== "serious" ? flirtLine(c.S, c.env, "gn") : say(c.S, "gn")] });
+  H.sad = (c) => { c.S.careUntil = nowOf(c.env).getTime() + 15 * 60000; return { bubbles: [say(c.S, "sad")] }; };
+  H.stressed = (c) => { c.S.careUntil = nowOf(c.env).getTime() + 15 * 60000; return { bubbles: [say(c.S, "stressed")] }; };
+  H.tired = (c) => { c.S.careUntil = nowOf(c.env).getTime() + 10 * 60000; return { bubbles: [say(c.S, "tired")] }; };
+  // ---- flirt ----
+  const FK = { compliment: "compliment", love: "love", propose: "propose", single_q: "single", miss: "miss", cuteword: "cute" };
+  function flirtHandler(id) {
+    return (c) => {
+      const S = c.S, now = nowOf(c.env).getTime();
+      if (now < S.careUntil) return { bubbles: ["Abhi aap thoda down lag rahe ho 🥺 pehle aapki baat — kya hua? Baaki cute baatein baad mein 💖"] };
+      if (!S.cfg.flirtOn || S.mode === "serious") {
+        const plain = { compliment: "thanks", love: "whoru", propose: "botq", single_q: "botq", miss: "greet", cuteword: "greet" }[id] || "thanks";
+        return { bubbles: [say(S, plain)] };
+      }
+      return { bubbles: [flirtLine(S, c.env, FK[id])] };
+    };
+  }
+  Object.keys(FK).forEach((k) => { H[k] = flirtHandler(k); });
+  H.naraz = (c) => (/\b(sorry|maaf)\b/.test(c.n) ? { bubbles: [say(c.S, "sorry_ok")] } : { bubbles: [LN.pick(["Naraz? Main? Bilkul nahi " + c.S.cfg.callMe + " 😄 bas thoda nakhra 🙈", "Hmm thodi si naraz thi, ab nahi 😜 chalo manaa liya!", "Aap aaye to sab theek 💖"], "nz")] });
+  H.flirt_stop = (c) => { c.S.flirt.stage = 0; c.S.flirt.hits = 0; c.S.mode = "serious"; persist(c.S, c.env, "flirt"); return { bubbles: [say(c.S, "flirt_off_ok")] }; };
+  H.flirt_on = (c) => { c.S.mode = "normal"; c.S.cfg.flirtOn = true; persist(c.S, c.env, "cfg"); return { bubbles: [say(c.S, "flirt_on_ok")] }; };
+
+  /* ------------------------ CONTROLS (commands) ---------------------- */
+  function act(c, name) { const a = c.env && c.env.act; return a && typeof a[name] === "function" ? a[name].apply(a, Array.prototype.slice.call(arguments, 2)) : undefined; }
+  const hasAct = (c, name) => !!(c.env && c.env.act && typeof c.env.act[name] === "function");
+  function targetBots(c) {
+    const all = D(c.env, "bots") || [];
+    if (c.ent.allBots) return all.filter((b) => (c.ent.girls ? b.g === "f" : c.ent.boys ? b.g === "m" : true));
+    return (c.ent.people || []).filter((p) => p.isBot);
+  }
+  function confirmAsk(c, name, args, desc) {
+    c.S.pending = { kind: "act", name, args, desc };
+    return { bubbles: [desc + "\nPakka? (haan/nahi) 🙏"] };
+  }
+  function runAct(c, name, args, desc) {
+    if (!hasAct(c, name)) return { bubbles: ["Ye kaam abhi mere se nahi ho pa raha 🥺 (BotSystem patch check karo)"] };
+    let r; try { r = c.env.act[name].apply(c.env.act, args); } catch (e) { return { bubbles: ["Hmm, kaam mein error aaya 😕 " + String(e.message || e).slice(0, 60)] }; }
+    logAction(c.S, c.env, name, desc);
+    return { bubbles: [say(c.S, "ok") + " " + desc], result: r };
+  }
+  const needBot = (c) => ({ bubbles: ["Kis bot ke liye? Naam bolo ya 'sab bots' 🙂"] });
+
+  H.mute = (c) => {
+    const min = c.ent.minutes || 30;
+    if (c.ent.allBots) return confirmAsk(c, "muteAll", [min], "Sab bots ko " + min + " min ke liye chup karaun?");
+    const b = c.ent.bot; if (!b) return needBot(c);
+    return runAct(c, "mute", [b.uid, min], first(b.name) + " ko " + min + " min ke liye chup kar diya 🤫");
+  };
+  H.unmute = (c) => {
+    if (c.ent.allBots || /\bsab\b/.test(c.n)) return runAct(c, "unmuteAll", [], "Sab bots ko bolne de diya 🔊");
+    const b = c.ent.bot; if (!b) return needBot(c);
+    return runAct(c, "unmute", [b.uid], first(b.name) + " ab bol sakti/sakta hai 🔊");
+  };
+  H.flirt_bots = (c) => { const on = c.ent.onoff === "on"; return runAct(c, "setConfig", ["flirt", on], "Bots ka flirt " + (on ? "chalu" : "band") + " ✅"); };
+  H.reward_cap_set = (c) => { const n = c.ent.num; if (n == null) return { bubbles: ["Kitna cap? 'reward cap 10 kar' likho 🎁"] }; return runAct(c, "setConfig", ["dailyRewardCap", n], "Daily reward cap " + n + " kar diya 🎁"); };
+  H.invite_gap = (c) => { const m = c.ent.minutes || c.ent.num; if (!m) return { bubbles: ["Kitne minute ka gap? 'bot invite gap 15 min' likho ⏱️"] }; return runAct(c, "setConfig", ["botInviteEveryMs", m * 60000], "Bot invite gap " + m + " min kar diya ⏱️"); };
+  H.world_say = (c) => {
+    const b = c.ent.bot; if (!b) return needBot(c);
+    if (!c.ent.quoted) { c.S.pending = { kind: "say_text", uid: b.uid, name: b.name, where: "world" }; return { bubbles: [first(b.name) + " se World Chat mein kya bulwana hai? Text likho (ya 'cancel') ✍️"] }; }
+    return confirmAsk(c, "postWorld", [b.uid, c.ent.quoted], first(b.name) + " se World Chat mein bulwaun: “" + c.ent.quoted + "”?");
+  };
+  H.dm_bot = (c) => {
+    const b = c.ent.bot; if (!b) return needBot(c);
+    if (!c.ent.quoted) { c.S.pending = { kind: "say_text", uid: b.uid, name: b.name, where: "dm" }; return { bubbles: [first(b.name) + " ko DM mein kya bhejun? Text likho (ya 'cancel') ✍️"] }; }
+    return runAct(c, "dm", [b.uid, c.ent.quoted], first(b.name) + " ke DM mein bhej diya 💬");
+  };
+  H.wish_all = (c) => {
+    const f = c.ent.festival; if (!f) return { bubbles: ["Kaunsa festival? Diwali / Holi / Eid / Christmas / Navratri / Rakhi / New Year 🎉"] };
+    return confirmAsk(c, "wishAll", [f, WISHES[f]], "Sab (online) bots se " + f + " ki wish karwaun?");
+  };
+  H.set_mood = (c) => {
+    const b = c.ent.bot, m = c.ent.mood; if (!b) return needBot(c);
+    if (!m) return { bubbles: ["Kaunsa mood? happy / salty / hyped 🙂"] };
+    return runAct(c, "setMood", [b.uid, m], first(b.name) + " ka mood " + m + " kar diya " + (MOODE[m] || ""));
+  };
+  H.reset_bots = (c) => confirmAsk(c, "resetBots", [], "⚠️ Bots ka saara data (games, flirt stage, BFF history) reset karun? DP/naam bache rahenge.");
+  H.open_studio = (c) => runAct(c, "openStudio", [], "Bot Studio khol diya 🎨");
+  H.settings = (c) => runAct(c, "openSettings", [], "Settings khol di ⚙️");
+  H.clear_history = (c) => confirmAsk(c, "clearHistory", [], "Mini ki chat history saaf kar dun?");
+  H.reset_look = (c) => {
+    const bs = targetBots(c); if (!bs.length) return needBot(c);
+    return confirmAsk(c, "resetLook", [bs.map((b) => b.uid)], bs.length + " bot(s) ka DP/frame original kar dun?");
+  };
+  H.rename_bot = (c) => {
+    const b = c.ent.bot; if (!b) return needBot(c);
+    const isBio = /\bbio\b/.test(c.n), val = c.ent.quoted || (c.raw.match(/(?:naam|name|bio)\s+(.+?)\s+(?:rakh|badal|kar)/i) || [])[1];
+    if (!val) return { bubbles: ["Kya rakhun? Quote mein likho: 'Aarohi ka naam \"Aru\" rakh do' ✍️"] };
+    return runAct(c, "setBotLook", [b.uid, isBio ? { bio: val.slice(0, 80) } : { name: val.slice(0, 24) }], first(b.name) + (isBio ? " ki bio" : " ka naam") + " badal diya ✏️");
+  };
+  H.set_dp = (c) => {
+    const imgs = (c.opts && c.opts.images) || [];
+    if (!imgs.length) return { bubbles: ["Pehle 📎 se photo(s) attach karo " + c.S.cfg.callMe + ", phir bolo 'sab bots ka dp laga do' 📷"] };
+    const bs = targetBots(c);
+    if (!bs.length) return { bubbles: ["Kin bots ko? Naam bolo ya 'sab bots' / 'ladki bots' / 'ladka bots' 🙂"] };
+    const map = bs.map((b, i) => [b.uid, imgs[i % imgs.length]]);
+    const desc = bs.length === 1 ? first(bs[0].name) + " ko photo laga dun?" : imgs.length + " photo(s) " + bs.length + " bots mein baant dun?" + (imgs.length < bs.length ? " (photos repeat hongi)" : "");
+    if (bs.length === 1) return runAct(c, "setBotLook", [bs[0].uid, { avatar: imgs[0] }], first(bs[0].name) + " ka DP laga diya 📷");
+    return confirmAsk(c, "setManyDp", [map], desc);
+  };
+  function resolveFrame(c, n) {
+    const list = D(c.env, "frameList") || [];
+    const words = n.split(" ").filter((w) => w.length >= 3 && !/^(laga|frame|bots?|sab|kar|ko|ka|set|badal|banner|dena|do)$/.test(w));
+    let best = null, bs = 0;
+    list.forEach((f) => {
+      const ft = tokOnly(f.name + " " + f.id.replace(/_/g, " "));
+      const sc = words.reduce((a, w) => a + (ft.some((x) => fuzzyMatch(w, x) >= 0.85) ? 1 : 0), 0);
+      if (sc > bs) { bs = sc; best = f; }
+    });
+    return bs ? best : null;
+  }
+  H.set_frame = (c) => {
+    const isBanner = /\bbanner\b/.test(c.n);
+    const bs = targetBots(c); if (!bs.length) return needBot(c);
+    let id = null, label = "";
+    if (isBanner) { const m = c.raw.match(/bn-[a-z0-9-]+/i); id = m ? m[0].toLowerCase() : null; label = id; }
+    else {
+      const f = resolveFrame(c, c.n); if (f) { id = f.id; label = f.name; }
+      else if (c.opts && c.opts.images && c.opts.images.length && hasAct(c, "addLocalFrame")) {
+        const nm = "Mini Frame " + Math.floor(Math.random() * 900 + 100);
+        id = act(c, "addLocalFrame", nm, c.opts.images[0]); label = nm;
+      }
+    }
+    if (!id) return { bubbles: [isBanner ? "Banner id likho (jaise bn-galaxy) 🎨" : "Kaunsa frame? Naam bolo (jaise 'crown', 'neon') ya naya frame image attach karo 🖼️"] };
+    const key = isBanner ? "banner" : "frame";
+    if (bs.length === 1) return runAct(c, "setBotLook", [bs[0].uid, { [key]: id }], first(bs[0].name) + " ko " + label + " " + key + " laga diya ✨");
+    return confirmAsk(c, "setManyLook", [bs.map((b) => b.uid), { [key]: id }], bs.length + " bots ko " + label + " " + key + " laga dun?");
+  };
+  H.store_frame = (c) => {
+    const imgs = (c.opts && c.opts.images) || [], url = c.ent.url;
+    const nm = (c.raw.match(/(?:naam|name)\s*[:=]?\s*["“']?([^"”'\n,]+?)["”']?(?:\s+(?:price|rate|coins?)\b|$)/i) || [])[1] || c.ent.quoted || "New Frame";
+    const pm = c.raw.match(/(?:price|rate|coins?)\s*[:=]?\s*(\d{1,5})|(\d{1,5})\s*coins?/i); const price = pm ? parseInt(pm[1] || pm[2], 10) : 100;
+    if (url) return confirmAsk(c, "addStoreFrame", [{ url, name: nm.trim().slice(0, 40), price }], "Store mein “" + nm.trim() + "” frame " + fmtN(price) + " 🪙 par add karun? (sabko dikhega)");
+    if (imgs.length && hasAct(c, "addLocalFrame")) {
+      const id = act(c, "addLocalFrame", nm.trim(), imgs[0]);
+      logAction(c.S, c.env, "addLocalFrame", nm);
+      return { bubbles: ["Frame “" + nm.trim() + "” bana liya (sirf is phone mein) ✅ Bots ko lagana ho to bolo '" + nm.trim() + " frame sab bots ko laga do'.", "Public store ke liye frame ka https link chahiye (GitHub pe frames/ folder mein upload karke link do): 'store pe naya frame https://... naam X price 150' 🛍️"], localFrame: id };
+    }
+    return { bubbles: ["Store mein frame lagane ke liye https image link do (webp/png): 'store pe naya frame https://... naam Royal price 150'. Ya image attach karo to local frame bana dungi 🖼️"] };
+  };
+
+  /* --------------------- learning handlers + help -------------------- */
+  H.list_taught = (c) => {
+    const S = c.S, rows = [];
+    S.taught.slice(-8).forEach((t) => rows.push("Q: " + t.q + " → " + t.a.slice(0, 40)));
+    S.alias.slice(-4).forEach((a) => rows.push("alias: " + a.from + " = " + a.to));
+    S.macros.slice(-4).forEach((m) => rows.push("macro: " + m.name + " = " + m.steps.join(" ; ")));
+    S.facts.slice(-6).forEach((f) => rows.push("yaad: " + f.text.slice(0, 50)));
+    return rows.length ? { bubbles: ["Ab tak ye sikha hai 🧠 (" + (S.taught.length + S.alias.length + S.macros.length + S.facts.length) + " cheezein)"], cards: [{ type: "list", title: "🧠 Seekha hua", rows }] } : { bubbles: ["Abhi kuch nahi sikhaya 🥺 'seekh: sawal = jawab' likho!"] };
+  };
+  H.unknown_list = (c) => c.S.unknown.length ? { bubbles: [c.S.unknown.length + " sawal samajh nahi aaye the 🤔 inka jawab sikha do: 'seekh: sawal = jawab'"], cards: [{ type: "list", title: "❓ Unknown", rows: c.S.unknown.slice(-8).map((u) => u.q) }] } : { bubbles: ["Koi unknown sawal nahi 🎉"] };
+  H.forget = (c) => forgetWhat(c, c.raw.replace(/^\s*(bhool\s+ja\w*|bhul\s+ja\w*|forget)\s*[:\-]?\s*/i, ""));
+  function forgetWhat(c, what) {
+    const S = c.S; const t = tokOnly(what); let n = 0;
+    if (!t.length) return { bubbles: ["Kya bhoolun? 'bhool ja: sawal' likho 🙂"] };
+    const keepNot = (arr, f) => arr.filter((x) => { const hit = simTokens(t, f(x)) >= 0.7; if (hit) n++; return !hit; });
+    S.taught = keepNot(S.taught, (x) => x.qt || tokOnly(x.q)); S.alias = keepNot(S.alias, (x) => tokOnly(x.from));
+    S.macros = keepNot(S.macros, (x) => tokOnly(x.name));
+    S.facts = S.facts.filter((f) => { const ft = tokOnly(f.text); const hit = simTokens(t, ft) >= 0.6 || (t.length >= 2 && t.every((w) => ft.some((x) => fuzzyMatch(w, x) >= 0.85))); if (hit) n++; return !hit; });
+    ["taught", "alias", "macros", "facts"].forEach((k) => persist(S, c.env, k));
+    return { bubbles: [n ? "Bhool gayi ✅ (" + n + " cheez hata di)" : "Aisa kuch yaad hi nahi tha 🤷"] };
+  }
+  H.wrong = (c) => {
+    const S = c.S;
+    if (!S.lastQ) return { bubbles: ["Kya galat tha? Pehle kuch puchho 🙂"] };
+    S.pending = { kind: "fix", q: S.lastQ };
+    return { bubbles: ["Sorry " + S.cfg.callMe + " 🥺 sahi jawab kya hoga? Likh do, main yaad rakh lungi (ya 'rehne do')."] };
+  };
+  H.help = (c) => ({ bubbles: ["Main ye sab kar sakti hoon " + c.S.cfg.callMe + " 💖"], cards: [{ type: "list", title: "✨ Mini kya kar sakti hai", rows: [
+    "🏆 'top 5', 'meri rank', 'kaun online hai', 'X ki profile'", "🤖 'bots online', 'Aarohi kya kar rahi hai', 'kis bot ka mood kharab'",
+    "🎁 'aaj kitne gift mile', 'gift wallet', 'reward cap'", "📊 'daily report', 'app theek hai?', 'errors dikhao'",
+    "📝 'yaad dilao: ...', 'notes dikhao', '10 min baad yaad dilana', '25*4+10'",
+    "🎛️ 'Aarohi chup kar 30 min', 'sab bots on', 'reward cap 10 kar', 'Diwali wish'",
+    "📷 photo attach karke: 'sab bots ka dp laga do' / 'ladki bots ko'", "🖼️ 'Vikram ko crown frame laga do', 'store pe naya frame https://.. naam X price 150'",
+    "🧠 Sikhao: 'seekh: sawal = jawab', 'alias: bhai = top 5', 'macro: subah = report ; top 5 ; bots online', 'yaad rakh: mera fav game ludo hai', 'sahi: ...'",
+    "💬 Aur baatein bhi: joke, shayari, riddle, flirt (halka 😜), 'serious baat karo'"] }] });
+
+  /* ----------------------------- REPLY ------------------------------- */
+  const EXAMPLES = { top_rank: "top 5 kaun", my_rank: "meri rank kya hai", top_coins: "sabse zyada coins kiske paas", top_gifter: "kaun sabse zyada gift deta hai",
+    top_charm: "sabse zyada charm kiske paas", who_online: "kaun online hai", new_players: "naye players kaun", player_info: "Aarohi ki profile dikhao",
+    bots_online: "kaun se bots online hain", bots_count: "kitne bots hain", bot_status: "Aarohi abhi kya kar rahi hai", bot_talkative: "kaun sabse zyada bolta hai",
+    bot_mood: "kis bot ka mood kharab hai", bot_beat_me: "kis bot ne mujhe sabse zyada haraya", bot_bff: "kaun mera BFF hai", gifts_today: "aaj kitne gift mile",
+    gifts_from_bots: "kis bot ne gift diya", priciest_gift: "sabse mehnga gift kaunsa hai", gift_wallet: "mera gift wallet dikhao", reward_cap: "reward cap kitna bacha",
+    unread: "unread kitne hain", world_recent: "world chat mein kya chal raha hai", popular_game: "kaun sa game sabse zyada khela ja raha hai", party_rooms: "party rooms kitne khule hain",
+    app_health: "app theek hai?", errors: "koi error aaya?", daily_report: "daily report do", notes_show: "notes dikhao", date_time: "aaj ki date kya hai", idea: "naya feature idea do",
+    joke: "joke sunao", help: "help" };
+  const TASK_GROUPS = { data: 1, bots: 1, gift: 1, chat: 1, game: 1, health: 1, util: 1 };
+  const EXPLICIT = /\b(sex|sexy\s+pic|nude|nangi|boobs|porn|xxx|chut|lund|gaand)\b/;
+  const CRISIS = /(mar\s+jana\s+chahta|marna\s+chahta|jeena\s+nahi|jina\s+nahi|suicide|khud\s+ko\s+(khatam|nuksan|hurt|maar)|jaan\s+de\s+du|zindagi\s+khatam|kill\s+myself|end\s+my\s+life|apni\s+jaan\s+le|sab\s+khatam\s+kar)/;
+  const isYes = (n) => /^(haan|han|ha|yes|y|ok|okay|kar|kar\s+do|pakka|done|ji|ji\s+haan|haan\s+kar|haan\s+kar\s+do|theek\s+hai|bilkul)$/.test(n);
+  const isNo = (n) => /^(nahi|no|n|cancel|rehne\s+do|rehne|ruko|ruk|mat\s+kar|nahi\s+chahiye)$/.test(n);
+
+  function execPending(c, p) {
+    c.S.pending = null;
+    if (p.name === "setManyDp") { let k = 0; p.args[0].forEach((pr) => { if (act(c, "setBotLook", pr[0], { avatar: pr[1] }) !== undefined || hasAct(c, "setBotLook")) k++; }); logAction(c.S, c.env, "setManyDp", k + " bots DP"); return { bubbles: [say(c.S, "ok") + " " + k + " bots ka DP laga diya 📷"] }; }
+    if (p.name === "setManyLook") { p.args[0].forEach((u) => act(c, "setBotLook", u, p.args[1])); logAction(c.S, c.env, "setManyLook", p.desc); return { bubbles: [say(c.S, "ok") + " " + p.args[0].length + " bots update ✨"] }; }
+    if (p.name === "resetLook") { p.args[0].forEach((u) => act(c, "resetLook", u)); logAction(c.S, c.env, "resetLook", p.desc); return { bubbles: [say(c.S, "ok") + " Original look wapas 🔄"] }; }
+    if (p.name === "clearHistory") { const r = runAct(c, "clearHistory", [], "History saaf 🧹"); return r; }
+    return runAct(c, p.name, p.args, p.desc.split("\n")[0].replace(/\?$/, "") + " ✅");
+  }
+
+  function reply(text, S, env, opts) {
+    env = env || {}; env.store = env.store || memStore(); opts = opts || {};
+    const out = { bubbles: [], cards: [], actions: [], intents: [], suggestions: [] };
+    const now = nowOf(env).getTime();
+    try { run(String(text == null ? "" : text).trim(), 0, out, S, env, opts); }
+    catch (e) { out.bubbles.push("Oops 🙈 mujhse kuch gadbad ho gayi: " + String(e && e.message || e).slice(0, 60)); out.error = String(e && e.stack || e); }
+    if (!out.bubbles.length && !out.cards.length) out.bubbles.push(say(S, "nothing"));
+    S.lastUserTs = now;
+    S.hist.push({ text: String(text || ""), intents: out.intents.slice(), ts: now }); if (S.hist.length > 12) S.hist.shift();
+    return out;
+  }
+  function merge(out, r) {
+    if (!r) return;
+    (r.bubbles || []).forEach((b) => out.bubbles.push(b)); (r.cards || []).forEach((x) => out.cards.push(x)); (r.actions || []).forEach((x) => out.actions.push(x));
+    if (r.localFrame) out.localFrame = r.localFrame;
+  }
+
+  function run(raw, depth, out, S, env, opts) {
+    const n0 = normalize(raw);
+    const base = { S, env, raw, n: n0, ent: {}, opts };
+    if (!raw && !(opts.images && opts.images.length)) { out.bubbles.push(say(S, "nothing")); return; }
+    if (!raw) { out.bubbles.push("📷 " + opts.images.length + " photo mil gayi " + S.cfg.callMe + "! Ab bolo — jaise 'sab bots ka dp laga do', 'Aarohi ko ye photo laga do' ya 'store pe naya frame' 💖"); out.intents.push("images_only"); return; }
+    if (CRISIS.test(raw.toLowerCase())) { out.bubbles.push(say(S, "crisis")); out.intents.push("crisis"); S.careUntil = nowOf(env).getTime() + 30 * 60000; return; }
+
+    /* --- pending (haan/nahi, extra text, correction) --- */
+    const p = S.pending;
+    if (p) {
+      if (p.kind === "act") {
+        if (isYes(n0)) { merge(out, execPending(base, p)); out.intents.push("confirm_yes"); return; }
+        if (isNo(n0)) { S.pending = null; out.bubbles.push(say(S, "cancelled")); out.intents.push("confirm_no"); return; }
+        S.pending = null; // kuch aur bola -> pending chhod do
+      } else if (p.kind === "idea") {
+        if (isYes(n0)) { S.pending = null; const id = S.notes.reduce((m, x) => Math.max(m, x.id), 0) + 1; S.notes.push({ id, text: "Banana hai: " + p.idea, done: false, ts: nowOf(env).getTime() }); persist(S, env, "notes"); out.bubbles.push("Note #" + id + " kar liya ✅ MASTER_PROMPT ke saath bolna: ‘" + p.idea.slice(0, 40) + "’ banao 💪"); out.intents.push("confirm_yes"); return; }
+        if (isNo(n0)) { S.pending = null; out.bubbles.push("Okay, doosra idea? bolo 'naya idea' 😄"); out.intents.push("confirm_no"); return; }
+        S.pending = null;
+      } else if (p.kind === "say_text") {
+        S.pending = null;
+        if (isNo(n0)) { out.bubbles.push(say(S, "cancelled")); return; }
+        const r = runAct(base, p.where === "dm" ? "dm" : "postWorld", [p.uid, raw], first(p.name) + (p.where === "dm" ? " ko DM bhej diya 💬" : " se World Chat mein bulwa diya 🌍"));
+        merge(out, r); out.intents.push(p.where === "dm" ? "dm_bot" : "world_say"); return;
+      } else if (p.kind === "fix") {
+        S.pending = null;
+        if (isNo(n0) || /rehne\s+do/.test(raw.toLowerCase())) { out.bubbles.push(say(S, "cancelled")); return; }
+        teachQA(S, env, p.q, raw.replace(/^\s*sahi\s*[:\-]\s*/i, ""));
+        out.bubbles.push("Samajh gayi ✅ ab se ‘" + p.q.slice(0, 40) + "’ pe ye bolungi. Thanks " + S.cfg.callMe + " 💖"); out.intents.push("learn_fix"); return;
+      }
+    }
+    if (S.riddle) {
+      const r = S.riddle;
+      if (n0 && n0.indexOf(r.a) >= 0) { S.riddle = null; out.bubbles.push("Wah! Sahi jawab 🎉 " + r.a + "!"); out.intents.push("riddle_ans"); return; }
+      if (/pata\s+nahi|nahi\s+pata|give\s+up|batao|bata\s+do|hint/.test(n0 + " " + raw.toLowerCase()) && n0.split(" ").length <= 4) { S.riddle = null; out.bubbles.push("Jawab tha: " + r.a + " 😄"); out.intents.push("riddle_ans"); return; }
+      if (n0.split(" ").length <= 2 && !classify(raw, S, env).top) { out.bubbles.push("Nahi 😜 ek aur try karo, ya 'pata nahi' bolo"); return; }
+      S.riddle = null;
+    }
+    if (isYes(n0) || isNo(n0)) { if (/^(haan|han|ha|yes|ji|nahi|no)$/.test(n0)) { out.bubbles.push(say(S, "confirm_yes_none")); out.intents.push("yes_no_none"); return; } }
+
+    /* --- sikhana (training) --- */
+    const L = parseLearn(raw);
+    if (L) {
+      if (L.type === "qa") { teachQA(S, env, L.q, L.a); out.bubbles.push("Seekh liya ✅ ‘" + L.q.slice(0, 40) + "’ → ‘" + L.a.slice(0, 40) + "’ 🧠"); out.intents.push("teach_qa"); return; }
+      if (L.type === "fact") { S.facts.push({ text: L.text.slice(0, 200), ts: nowOf(env).getTime() }); if (S.facts.length > 200) S.facts.shift(); persist(S, env, "facts"); out.bubbles.push("Yaad rakh liya ✅ " + L.text.slice(0, 60) + " 🧠"); out.intents.push("teach_fact"); return; }
+      if (L.type === "alias") { S.alias = S.alias.filter((a) => simTokens(tokOnly(a.from), tokOnly(L.from)) < 0.9); S.alias.push({ from: L.from, to: L.to }); persist(S, env, "alias"); out.bubbles.push("Done ✅ ab ‘" + L.from + "’ bologe to main ‘" + L.to + "’ samjhungi 🧠"); out.intents.push("teach_alias"); return; }
+      if (L.type === "macro") { S.macros = S.macros.filter((m) => simTokens(tokOnly(m.name), tokOnly(L.name)) < 0.9); S.macros.push({ name: L.name, steps: L.steps }); persist(S, env, "macros"); out.bubbles.push("Macro ready ✅ ‘" + L.name + "’ bologe to " + L.steps.length + " kaam ek saath karungi 🧠"); out.intents.push("teach_macro"); return; }
+      if (L.type === "forget") { merge(out, forgetWhat(base, L.what)); out.intents.push("forget"); return; }
+      if (L.type === "fix") { if (!S.lastQ) { out.bubbles.push("Pehle kuch puchho phir sahi jawab do 🙂"); return; } teachQA(S, env, S.lastQ, L.a); out.bubbles.push("Samajh gayi ✅ ab se ‘" + S.lastQ.slice(0, 40) + "’ pe ye bolungi 🧠"); out.intents.push("learn_fix"); return; }
+    }
+    /* --- alias / macro --- */
+    if (depth < 2) {
+      const mac = findMacro(S, raw);
+      if (mac) { out.intents.push("macro"); mac.steps.forEach((st) => run(st, depth + 1, out, S, env, opts)); return; }
+      const al = expandAlias(S, raw);
+      if (al) { run(al, depth + 1, out, S, env, opts); return; }
+    }
+    /* --- follow-ups: aur / next / pichla --- */
+    if (/^(aur|aur\s+dikha|next|aage|more|baaki|baki|aur\s+bata|aur\s+kuch)$/.test(n0) && S.last.intent && H[S.last.intent]) {
+      const c = { S, env, raw: S.last.raw || "", n: normalize(S.last.raw || ""), ent: S.last.ent || {}, opts, more: true };
+      merge(out, H[S.last.intent](c)); out.intents.push(S.last.intent); return;
+    }
+    if (/^(pichla\s+wala|pichla|wahi\s+phir|phir\s+se|dobara)$/.test(n0) && S.last.intent && H[S.last.intent]) {
+      const c = { S, env, raw: S.last.raw || "", n: normalize(S.last.raw || ""), ent: S.last.ent || {}, opts };
+      merge(out, H[S.last.intent](c)); out.intents.push(S.last.intent); return;
+    }
+    /* --- user ne jo sikhaya (Q&A) --- */
+    const bt = bestTaught(S, raw);
+    if (bt.entry && bt.score >= 0.8) { bt.entry.hits = (bt.entry.hits || 0) + 1; persist(S, env, "taught"); out.bubbles.push(bt.entry.a); out.intents.push("taught"); S.lastQ = raw; return; }
+    if (EXPLICIT.test(raw.toLowerCase())) { out.bubbles.push(say(S, "softrefuse")); out.intents.push("softrefuse"); return; }
+
+    /* --- multi-intent --- */
+    const whole = classify(raw, S, env);
+    if (depth < 2 && !whole.ent.quoted && whole.topScore < 12) {
+      const segs = raw.split(/\s+(?:aur|and|phir|fir|then)\s+|\s*;\s*|\s+\+\s+/i).map((x) => x.trim()).filter(Boolean);
+      if (segs.length >= 2 && segs.length <= 3 && segs.every((s) => s.split(/\s+/).length >= 2)) {
+        const cls = segs.map((s) => classify(s, S, env));
+        if (cls.every((x) => x.top && H[x.top]) && new Set(cls.map((x) => x.top)).size >= 2 && !cls.every((x) => x.ranked[0].group === "flirt")) {
+          cls.forEach((x, i) => { run(segs[i], depth + 1, out, S, env, opts); });
+          return;
+        }
+      }
+    }
+    handleOne(whole, raw, out, S, env, opts, base);
+  }
+
+  function handleOne(cl, raw, out, S, env, opts, base) {
+    const ranked = cl.ranked.filter((r) => H[r.id]);
+    const top = ranked[0];
+    const c = Object.assign({}, base, { n: cl.n, ent: cl.ent, cl, raw, opts });
+    // images ke saath DP/frame ka matlab
+    if ((!top || top.score < 6) && opts.images && opts.images.length && /\b(dp|photo|photos|pic|pics|image|laga|lagao)\b/.test(cl.n + " ")) { merge(out, H.set_dp(c)); out.intents.push("set_dp"); return; }
+    if (!top) {
+      const fact = /\b(kya|kaun|kab|kitna|kaunsa|konsa|batao|bata)\b|\?/.test(cl.n + raw) ? bestFact(S, raw) : null;
+      if (fact) { out.bubbles.push("Aapne bataya tha: " + fact.text + " 🧠"); out.intents.push("fact"); S.lastQ = raw; return; }
+      return unknown(raw, cl, out, S, env);
+    }
+    if (top.score < 4 && !["greet", "ack", "thanks", "bye"].includes(top.id)) {
+      const fact = bestFact(S, raw); if (fact) { out.bubbles.push("Aapne bataya tha: " + fact.text + " 🧠"); out.intents.push("fact"); return; }
+    }
+    // clarify
+    const sec = ranked[1];
+    if (sec && top.score < 8 && sec.score >= top.score * 0.85 && sec.group !== top.group && TASK_GROUPS[top.group] && TASK_GROUPS[sec.group]) {
+      out.bubbles.push("Aap " + (EXAMPLES[top.id] || top.id) + " puch rahe ho, ya " + (EXAMPLES[sec.id] || sec.id) + "? 🤔"); out.intents.push("clarify"); return;
+    }
+    // flirt + kaam: pehle kaam
+    let flirtKind = null;
+    if (TASK_GROUPS[top.group]) { const f = ranked.find((r) => r.group === "flirt" && FK[r.id]); if (f) flirtKind = FK[f.id]; }
+    let run1 = top;
+    if (top.group === "flirt" && FK[top.id]) { const t = ranked.find((r) => TASK_GROUPS[r.group]); if (t) { flirtKind = FK[top.id]; run1 = t; } }
+    c.ent = cl.ent;
+    const res = H[run1.id](c);
+    merge(out, res); out.intents.push(run1.id);
+    if (flirtKind && S.cfg.flirtOn && S.mode !== "serious" && S.cfg.intensity !== "low" && nowOf(env).getTime() >= S.careUntil) {
+      out.bubbles.push(flirtLine(S, env, flirtKind)); out.intents.push("flirt_tail");
+    }
+    S.last.intent = run1.id; S.last.raw = raw; S.last.ent = cl.ent; if (cl.ent.subj) S.last.subj = cl.ent.subj;
+    if (run1.group !== "learn" && run1.id !== "wrong") S.lastQ = raw;
+    S.lastA = out.bubbles[out.bubbles.length - 1] || "";
+  }
+
+  function unknown(raw, cl, out, S, env) {
+    addUnknown(S, env, raw);
+    const sug = cl.ranked.filter((r) => EXAMPLES[r.id]).slice(0, 3).map((r) => EXAMPLES[r.id]);
+    if (sug.length < 3) {
+      const q = tokOnly(raw);
+      Object.keys(EXAMPLES).map((k) => ({ k, s: simTokens(q, tokOnly(EXAMPLES[k])) })).filter((x) => x.s > 0.15).sort((a, b) => b.s - a.s).forEach((x) => { if (sug.length < 3 && sug.indexOf(EXAMPLES[x.k]) < 0) sug.push(EXAMPLES[x.k]); });
+    }
+    if (sug.length < 2) ["top 5 kaun", "bots online", "daily report"].forEach((x) => { if (sug.length < 3 && sug.indexOf(x) < 0) sug.push(x); });
+    const t = bestTaught(S, raw);
+    out.suggestions = sug;
+    out.bubbles.push(say(S, "unknown_intro") + "\n" + sug.map((x) => "• " + x).join("\n") + (t.entry && t.score >= 0.5 ? "\n(ya shayad ye: ‘" + t.entry.q + "’)" : ""));
+    out.bubbles.push(LN.get("unknown_teach", Object.assign({ q: raw.slice(0, 30) }, ctxOf(S))));
+    out.intents.push("unknown");
+  }
+
+  /* ----------------------------- EXPORTS ----------------------------- */
+  const API = { normalize, fuzzyMatch, fold, dist, classify, extractEntities, reply, createSession, calc, tokenize, moodNow, EXAMPLES, INTENT_IDS: INTENTS.map((i) => i.id), KEYS, IDEAS, WISHES, MONTHS };
+  if (typeof module !== "undefined" && module.exports) module.exports = API;
+  else root.AssistantBrain = API;
+})(typeof window !== "undefined" ? window : globalThis);

@@ -1,0 +1,279 @@
+/* =====================================================================
+   assistant-ui.js  —  Mini (developer-only assistant) ka chat UI
+   • Sirf isDevSession() true ho tab render hota hai; warna window.Assistant undefined
+   • Offline: koi network call nahi, Firestore mein kuch nahi (history sirf localStorage)
+   ===================================================================== */
+"use strict";
+(function () {
+  const HKEY = "sg_asst_hist", UKEY = "sg_asst_ui", RKEY = "sg_asst_lastreport";
+  let S = null, env = null, started = false, busy = false, pendingImgs = [], el = {};
+  const $q = (s, r) => (r || document).querySelector(s);
+  const ls = { get: (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }, set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } };
+  const isDev = () => { try { return typeof isDevSession === "function" && !!isDevSession(); } catch (e) { return false; } };
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const rnd = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
+  const today = () => new Date().toISOString().slice(0, 10);
+
+  /* cartoon avatar (SVG, kisi asli insaan ki photo nahi) */
+  const AVATAR = "data:image/svg+xml;utf8," + encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff8ad8"/><stop offset="1" stop-color="#8f6bff"/></linearGradient></defs>' +
+    '<circle cx="48" cy="48" r="48" fill="url(#g)"/><path d="M20 58c-4-30 14-42 28-42s32 12 28 42c-6-14-14-20-28-20S26 44 20 58z" fill="#3a2350"/>' +
+    '<circle cx="48" cy="52" r="24" fill="#ffd9c2"/><path d="M26 48c8-4 16-12 22-18 6 8 14 14 22 18-2-14-12-24-22-24S28 34 26 48z" fill="#3a2350"/>' +
+    '<ellipse cx="39" cy="54" rx="3.2" ry="4.2" fill="#2b1a3a"/><ellipse cx="57" cy="54" rx="3.2" ry="4.2" fill="#2b1a3a"/><circle cx="40" cy="52.6" r="1.1" fill="#fff"/><circle cx="58" cy="52.6" r="1.1" fill="#fff"/>' +
+    '<ellipse cx="33" cy="63" rx="4.5" ry="2.8" fill="#ff9db8" opacity=".7"/><ellipse cx="63" cy="63" rx="4.5" ry="2.8" fill="#ff9db8" opacity=".7"/><path d="M42 66q6 6 12 0" stroke="#c4476b" stroke-width="2.2" fill="none" stroke-linecap="round"/>' +
+    '<path d="M62 22l10-6 2 12zM62 22l-4-10 12 2z" fill="#ff4f9a"/><circle cx="62" cy="22" r="3.4" fill="#ffd1e6"/></svg>');
+
+  const CSS = `
+  #miniFab{position:fixed;right:14px;bottom:84px;z-index:9990;width:46px;height:46px;border-radius:50%;border:2px solid #fff;background:#8f6bff url("${AVATAR}") center/cover;box-shadow:0 4px 14px rgba(143,107,255,.55);cursor:pointer;padding:0}
+  #miniFab .dot{position:absolute;top:-2px;right:-2px;width:12px;height:12px;border-radius:50%;background:#ff3d71;border:2px solid #fff;display:none}
+  #miniFab.has .dot{display:block}
+  #miniRow{display:flex;align-items:center;gap:10px;padding:10px 12px;margin:6px 8px;border-radius:14px;cursor:pointer;background:linear-gradient(135deg,rgba(255,138,216,.22),rgba(143,107,255,.22));border:1px solid rgba(255,138,216,.45)}
+  #miniRow img{width:44px;height:44px;border-radius:50%}
+  #miniRow b{display:block;font-size:15px}#miniRow small{opacity:.75;font-size:12px}
+  #miniRow .dot{margin-left:auto;width:10px;height:10px;border-radius:50%;background:#ff3d71;display:none}#miniRow.has .dot{display:block}
+  #miniApp{--mbg:#fff7fc;--mfg:#2b1a3a;--mcard:#fff;--mme:#8f6bff;--mmefg:#fff;--mher:#ffe4f3;--mline:rgba(143,107,255,.25);position:fixed;inset:0;z-index:99990;display:none;flex-direction:column;background:var(--mbg);color:var(--mfg);font:14px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;height:100vh;height:100dvh}
+  #miniApp.show{display:flex}
+  @media (prefers-color-scheme:dark){#miniApp{--mbg:#150f22;--mfg:#f4eaff;--mcard:#241a38;--mher:#2e2147;--mline:rgba(255,138,216,.25)}}
+  #miniApp .hd{display:flex;align-items:center;gap:10px;padding:10px 12px;background:linear-gradient(135deg,#ff6fc8,#8f6bff);color:#fff;padding-top:max(10px,env(safe-area-inset-top))}
+  #miniApp .hd img{width:38px;height:38px;border-radius:50%;border:2px solid #fff}
+  #miniApp .hd .t{flex:1;min-width:0}#miniApp .hd .t b{display:block;font-size:16px}#miniApp .hd .t small{opacity:.9;font-size:12px}
+  #miniApp .hd button{background:rgba(255,255,255,.2);border:0;color:#fff;width:34px;height:34px;border-radius:50%;font-size:16px;cursor:pointer}
+  #miniMsgs{flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:8px;-webkit-overflow-scrolling:touch}
+  .mb{max-width:86%;padding:8px 12px;border-radius:16px;white-space:pre-wrap;word-wrap:break-word;position:relative}
+  .mb.her{align-self:flex-start;background:var(--mher);border-bottom-left-radius:4px}
+  .mb.me{align-self:flex-end;background:var(--mme);color:var(--mmefg);border-bottom-right-radius:4px}
+  .mb time{display:block;font-size:10px;opacity:.55;margin-top:2px;text-align:right}
+  .mb .imgs{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:4px}.mb .imgs img{width:54px;height:54px;object-fit:cover;border-radius:8px}
+  .mcard{align-self:flex-start;max-width:92%;background:var(--mcard);border:1px solid var(--mline);border-radius:14px;padding:8px 10px}
+  .mcard h4{margin:0 0 6px;font-size:13px}.mcard .r{display:flex;gap:8px;align-items:center;padding:3px 0;font-size:13px;border-top:1px dashed var(--mline)}.mcard .r:first-of-type{border-top:0}
+  .mcard .r .v{margin-left:auto;font-weight:600;opacity:.85}
+  .mcard .chip{display:inline-block;padding:2px 8px;border-radius:10px;font-size:12px;background:var(--mher);margin:2px 3px 2px 0}
+  .typing{align-self:flex-start;background:var(--mher);padding:10px 14px;border-radius:16px;display:flex;gap:4px}
+  .typing i{width:7px;height:7px;border-radius:50%;background:#8f6bff;animation:mbd 1s infinite}.typing i:nth-child(2){animation-delay:.15s}.typing i:nth-child(3){animation-delay:.3s}
+  @keyframes mbd{0%,60%,100%{transform:translateY(0);opacity:.5}30%{transform:translateY(-5px);opacity:1}}
+  #miniChips{display:flex;gap:6px;overflow-x:auto;padding:6px 10px;scrollbar-width:none}#miniChips::-webkit-scrollbar{display:none}
+  #miniChips button{flex:none;border:1px solid var(--mline);background:var(--mcard);color:var(--mfg);padding:6px 11px;border-radius:16px;font-size:13px;cursor:pointer}
+  #miniPrev{display:none;gap:6px;padding:4px 10px;overflow-x:auto}#miniPrev.show{display:flex}
+  #miniPrev div{position:relative;flex:none}#miniPrev img{width:48px;height:48px;object-fit:cover;border-radius:8px;border:1px solid var(--mline)}
+  #miniPrev button{position:absolute;top:-5px;right:-5px;width:18px;height:18px;border-radius:50%;border:0;background:#ff3d71;color:#fff;font-size:11px;line-height:18px;padding:0}
+  #miniIn{display:flex;gap:6px;padding:8px 10px;padding-bottom:max(8px,env(safe-area-inset-bottom));border-top:1px solid var(--mline);background:var(--mbg)}
+  #miniIn input[type=text]{flex:1;min-width:0;font-size:16px;padding:9px 12px;border-radius:20px;border:1px solid var(--mline);background:var(--mcard);color:var(--mfg);outline:0}
+  #miniIn button{border:0;border-radius:50%;width:40px;height:40px;font-size:18px;cursor:pointer;background:var(--mcard);color:var(--mfg);border:1px solid var(--mline)}
+  #miniIn button.send{background:linear-gradient(135deg,#ff6fc8,#8f6bff);color:#fff;border:0}
+  #miniSet{position:absolute;inset:0;background:var(--mbg);z-index:3;overflow-y:auto;padding:14px;display:none}#miniSet.show{display:block}
+  #miniSet label{display:block;margin:10px 0 3px;font-size:12px;opacity:.8}
+  #miniSet input[type=text],#miniSet select,#miniSet textarea{width:100%;box-sizing:border-box;padding:9px;border-radius:10px;border:1px solid var(--mline);background:var(--mcard);color:var(--mfg);font-size:15px}
+  #miniSet textarea{height:90px;font-size:12px}#miniSet .row{display:flex;gap:8px;margin-top:10px}
+  #miniSet button{padding:9px 12px;border-radius:10px;border:1px solid var(--mline);background:var(--mcard);color:var(--mfg);cursor:pointer}#miniSet button.p{background:#8f6bff;color:#fff;border:0}`;
+
+  /* ---------------------------- chat history ---------------------------- */
+  function hist() { return ls.get(HKEY, []); }
+  function pushHist(m) { const h = hist(); h.push(m); ls.set(HKEY, h.slice(-150)); }
+
+  function timeStr(ts) { const d = new Date(ts); return d.getHours() + ":" + String(d.getMinutes()).padStart(2, "0"); }
+  function scrollDown() { const m = el.msgs; if (m) m.scrollTop = m.scrollHeight; }
+
+  function bubble(m, noSave) {
+    const d = document.createElement("div");
+    if (m.card) {
+      d.className = "mcard"; renderCard(d, m.card);
+    } else {
+      d.className = "mb " + (m.from === "me" ? "me" : "her");
+      if (m.imgs && m.imgs.length) { const w = document.createElement("div"); w.className = "imgs"; m.imgs.slice(0, 8).forEach((u) => { const i = document.createElement("img"); i.src = u; w.appendChild(i); }); d.appendChild(w); }
+      const t = document.createElement("span"); t.textContent = m.text || ""; d.appendChild(t);
+      const tm = document.createElement("time"); tm.textContent = timeStr(m.ts || Date.now()); d.appendChild(tm);
+    }
+    el.msgs.appendChild(d); scrollDown();
+    if (!noSave) pushHist(Object.assign({}, m, { imgs: undefined, note: m.imgs ? m.imgs.length : undefined }));
+    return d;
+  }
+  function renderCard(d, c) {
+    const h = document.createElement("h4"); h.textContent = c.title || ""; d.appendChild(h);
+    if (c.type === "bots") {
+      (c.rows || []).forEach((r) => { const s = document.createElement("span"); s.className = "chip"; s.textContent = (r.online ? "🟢 " : "🌙 ") + String(r.name).split(" ")[0] + " " + (r.moodEmoji || ""); s.title = r.tag || ""; d.appendChild(s); });
+      return;
+    }
+    (c.rows || []).forEach((r) => {
+      const row = document.createElement("div"); row.className = "r";
+      if (c.type === "rank") { const a = document.createElement("span"); a.textContent = r.medal; const b = document.createElement("span"); b.textContent = r.name; const v = document.createElement("span"); v.className = "v"; v.textContent = r.val; row.append(a, b, v); }
+      else row.textContent = r;
+      d.appendChild(row);
+    });
+  }
+  function showTyping(on) {
+    let t = $q("#miniTyping"); if (!on) { if (t) t.remove(); return; }
+    if (!t) { t = document.createElement("div"); t.id = "miniTyping"; t.className = "typing"; t.innerHTML = "<i></i><i></i><i></i>"; el.msgs.appendChild(t); }
+    scrollDown();
+  }
+  function splitLong(s) {
+    s = String(s); if (s.length <= 260) return [s];
+    const parts = s.split(/\n\n|(?<=[.!?।])\s+/).filter(Boolean), out = []; let cur = "";
+    parts.forEach((p) => { if ((cur + " " + p).length > 240 && cur) { out.push(cur); cur = p; } else cur = cur ? cur + " " + p : p; });
+    if (cur) out.push(cur); return out.slice(0, 4);
+  }
+
+  /* ------------------------------ sending ------------------------------ */
+  async function herSay(res) {
+    for (const b of res.bubbles) {
+      for (const part of splitLong(b)) { showTyping(true); await sleep(rnd(500, 1300)); showTyping(false); bubble({ from: "her", text: part, ts: Date.now() }); }
+    }
+    for (const c of res.cards) bubble({ from: "her", card: c, ts: Date.now() });
+    (res.actions || []).forEach((a) => { if (a.type === "remind") window.AssistantData.act.remind(a.ms, a.text); });
+    updateHeader();
+  }
+  async function send(text) {
+    text = String(text == null ? "" : text).trim();
+    const imgs = pendingImgs.slice(); if (!text && !imgs.length) return;
+    if (busy) return; busy = true;
+    pendingImgs = []; renderPrev();
+    bubble({ from: "me", text: text || "📷", ts: Date.now(), imgs });
+    let res;
+    try { res = window.AssistantBrain.reply(text, S, env, { images: imgs.map((x) => x) }); }
+    catch (e) { res = { bubbles: ["Oops 🙈 kuch gadbad: " + String(e.message || e).slice(0, 50)], cards: [], actions: [] }; }
+    try { await herSay(res); } finally { busy = false; }
+  }
+
+  function updateHeader() {
+    const mood = window.AssistantBrain && S ? ({ happy: "😊 happy", sleepy: "😴 sleepy", excited: "🤩 excited", hurt: "🥺 hurt" }[window.AssistantBrain.moodNow(S, env)] || "") : "";
+    const s = $q("#miniSub"); if (s) s.textContent = "online • " + mood;
+    const t = $q("#miniName"); if (t) t.textContent = "💖 " + S.cfg.name;
+  }
+
+  /* ------------------------------ images ------------------------------ */
+  function prepImage(file) {
+    return new Promise((res) => {
+      const fr = new FileReader();
+      fr.onload = () => {
+        const img = new Image();
+        img.onload = () => {
+          const alpha = /png|webp|gif/i.test(file.type), S0 = alpha ? 384 : 256, c = document.createElement("canvas"); c.width = S0; c.height = S0;
+          const x = c.getContext("2d");
+          const r = alpha ? Math.min(S0 / img.width, S0 / img.height) : Math.max(S0 / img.width, S0 / img.height), w = img.width * r, h = img.height * r;
+          x.drawImage(img, (S0 - w) / 2, (S0 - h) / 2, w, h);
+          let out = alpha ? c.toDataURL("image/webp", 0.85) : c.toDataURL("image/jpeg", 0.82);
+          if (alpha && out.indexOf("image/webp") < 0) out = c.toDataURL("image/png");
+          res(out);
+        };
+        img.onerror = () => res(null); img.src = fr.result;
+      };
+      fr.onerror = () => res(null); fr.readAsDataURL(file);
+    });
+  }
+  function renderPrev() {
+    const p = el.prev; if (!p) return; p.innerHTML = ""; p.classList.toggle("show", pendingImgs.length > 0);
+    pendingImgs.forEach((u, i) => { const d = document.createElement("div"); const im = document.createElement("img"); im.src = u; const b = document.createElement("button"); b.textContent = "✕"; b.onclick = () => { pendingImgs.splice(i, 1); renderPrev(); }; d.append(im, b); p.appendChild(d); });
+  }
+
+  /* ------------------------------ settings ------------------------------ */
+  function openSettings() {
+    open();
+    const box = el.set; box.innerHTML = ""; box.classList.add("show");
+    const ui = ls.get(UKEY, { fab: true });
+    box.innerHTML = '<h3 style="margin:0 0 6px">⚙️ Mini Settings</h3>' +
+      '<label>Assistant ka naam</label><input type="text" id="mS1" maxlength="20">' +
+      '<label>Mujhe kya bulaye (callMe)</label><input type="text" id="mS2" maxlength="20">' +
+      '<label>Flirt</label><select id="mS3"><option value="1">On (halka-phulka)</option><option value="0">Off (sirf kaam)</option></select>' +
+      '<label>Personality intensity</label><select id="mS4"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select>' +
+      '<label>Floating 💖 button</label><select id="mS5"><option value="1">Dikhao</option><option value="0">Chhupao</option></select>' +
+      '<label>🧠 Brain backup (export / import)</label><textarea id="mS6" placeholder="Export dabao to JSON yahan aayega. Import ke liye yahan paste karo."></textarea>' +
+      '<div class="row"><button id="mEx">⬇️ Export</button><button id="mIm">⬆️ Import</button><button id="mCl">🧹 History saaf</button></div>' +
+      '<div class="row"><button class="p" id="mOk">💾 Save</button><button id="mBk">← Wapas</button></div>';
+    $q("#mS1", box).value = S.cfg.name; $q("#mS2", box).value = S.cfg.callMe; $q("#mS3", box).value = S.cfg.flirtOn ? "1" : "0";
+    $q("#mS4", box).value = S.cfg.intensity; $q("#mS5", box).value = ui.fab === false ? "0" : "1";
+    const B = window.AssistantBrain;
+    $q("#mEx", box).onclick = () => { $q("#mS6", box).value = JSON.stringify({ v: 1, taught: S.taught, facts: S.facts, alias: S.alias, macros: S.macros, notes: S.notes, unknown: S.unknown, cfg: S.cfg }); };
+    $q("#mIm", box).onclick = () => {
+      try {
+        const o = JSON.parse($q("#mS6", box).value); ["taught", "facts", "alias", "macros", "notes", "unknown"].forEach((k) => { if (Array.isArray(o[k])) { S[k] = o[k]; env.store.set(B.KEYS[k], S[k]); } });
+        if (o.cfg) { Object.assign(S.cfg, o.cfg); env.store.set(B.KEYS.cfg, S.cfg); } toastMsg("Brain import ho gaya ✅");
+      } catch (e) { toastMsg("JSON galat hai ❌"); }
+    };
+    $q("#mCl", box).onclick = () => clearHistory();
+    $q("#mBk", box).onclick = () => box.classList.remove("show");
+    $q("#mOk", box).onclick = () => {
+      S.cfg.name = ($q("#mS1", box).value || "Mini").trim().slice(0, 20); S.cfg.callMe = ($q("#mS2", box).value || "Boss").trim().slice(0, 20);
+      S.cfg.flirtOn = $q("#mS3", box).value === "1"; S.cfg.intensity = $q("#mS4", box).value; env.store.set(B.KEYS.cfg, S.cfg);
+      ls.set(UKEY, { fab: $q("#mS5", box).value === "1" }); applyFab(); updateHeader(); decorateRow(); box.classList.remove("show"); toastMsg("Settings save ✅");
+    };
+  }
+  function toastMsg(t) { if (typeof toast === "function") toast(t); }
+  function clearHistory() { ls.set(HKEY, []); if (el.msgs) el.msgs.innerHTML = ""; bubble({ from: "her", text: "History saaf ✨ ab fresh start " + S.cfg.callMe + "!", ts: Date.now() }, true); return true; }
+
+  /* ------------------------------ build UI ------------------------------ */
+  function build() {
+    if (document.getElementById("miniApp")) return;
+    const st = document.createElement("style"); st.id = "miniCss"; st.textContent = CSS; document.head.appendChild(st);
+    const app = document.createElement("div"); app.id = "miniApp";
+    app.innerHTML = '<div class="hd"><img src="' + AVATAR + '" alt=""><div class="t"><b id="miniName"></b><small id="miniSub"></small></div><button id="miniSetBtn" title="Settings">⚙️</button><button id="miniClose" title="Band">✕</button></div>' +
+      '<div id="miniMsgs"></div><div id="miniChips"></div><div id="miniPrev"></div>' +
+      '<div id="miniIn"><button id="miniAtt" title="Photo attach">📎</button><input type="text" id="miniText" placeholder="Mini se kuch bhi bolo..." autocomplete="off" enterkeyhint="send"><button class="send" id="miniSend">➤</button><input type="file" id="miniFile" accept="image/*" multiple hidden></div>' +
+      '<div id="miniSet"></div>';
+    document.body.appendChild(app);
+    el = { app, msgs: $q("#miniMsgs", app), chips: $q("#miniChips", app), prev: $q("#miniPrev", app), set: $q("#miniSet", app), text: $q("#miniText", app) };
+    [["🏆 Top 5", "top 5 kaun"], ["🤖 Bots status", "bots online"], ["🎁 Gifts", "aaj kitne gift mile"], ["📊 Daily report", "daily report do"], ["📝 Notes", "notes dikhao"], ["⚙️ Controls", "help"], ["🎨 Bot Studio", "bot studio kholo"]].forEach((c) => {
+      const b = document.createElement("button"); b.textContent = c[0]; b.onclick = () => send(c[1]); el.chips.appendChild(b);
+    });
+    $q("#miniClose", app).onclick = close; $q("#miniSetBtn", app).onclick = openSettings;
+    $q("#miniSend", app).onclick = () => { const v = el.text.value; el.text.value = ""; send(v); };
+    el.text.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); const v = el.text.value; el.text.value = ""; send(v); } });
+    $q("#miniAtt", app).onclick = () => $q("#miniFile", app).click();
+    $q("#miniFile", app).onchange = async (e) => {
+      const files = Array.from(e.target.files || []).slice(0, 30); e.target.value = "";
+      for (const f of files) { const u = await prepImage(f); if (u) pendingImgs.push(u); }
+      pendingImgs = pendingImgs.slice(0, 30); renderPrev(); if (pendingImgs.length) toastMsg("📷 " + pendingImgs.length + " photo ready — ab bolo kya karna hai");
+    };
+    // purani history dikhao
+    hist().slice(-40).forEach((m) => bubble(m, true));
+    if (!hist().length) bubble({ from: "her", text: "Hii " + S.cfg.callMe + " 💖 main " + S.cfg.name + " hoon, aapki assistant. Ranking, bots, gifts, notes — sab sambhalti hoon. Naya kuch sikhana ho to 'seekh: sawal = jawab' likho 🧠", ts: Date.now() }, false);
+    updateHeader();
+  }
+  function open() {
+    if (!isDev()) return; build(); el.app.classList.add("show"); markUnread(false); updateHeader();
+    setTimeout(() => { try { el.text.focus(); } catch (e) {} }, 150);
+    if (ls.get(RKEY, "") !== today()) { ls.set(RKEY, today()); const r = window.AssistantBrain.reply("daily report do", S, env, {}); herSay({ bubbles: ["Good " + (new Date().getHours() < 12 ? "morning" : "day") + " " + S.cfg.callMe + " ☀️ aaj ka report taiyaar hai:"].concat(r.bubbles.slice(1)), cards: r.cards, actions: [] }); }
+  }
+  function close() { if (el.app) el.app.classList.remove("show"); }
+  function say(text) { if (!isDev()) return; build(); bubble({ from: "her", text, ts: Date.now() }); if (!el.app.classList.contains("show")) { markUnread(true); toastMsg("💖 " + S.cfg.name + ": " + String(text).slice(0, 40)); } }
+  function markUnread(on) { const f = $q("#miniFab"), r = $q("#miniRow"); if (f) f.classList.toggle("has", !!on); if (r) r.classList.toggle("has", !!on); }
+
+  /* ---------------- chat list mein pinned entry + floating button ---------------- */
+  function decorateRow() {
+    const list = document.getElementById("chatList"); if (!list || !isDev()) return;
+    let row = document.getElementById("miniRow");
+    if (row && row.parentNode === list && list.firstChild === row) { $q("b", row).textContent = "💖 " + S.cfg.name; return; }
+    if (row) row.remove();
+    row = document.createElement("div"); row.id = "miniRow";
+    row.innerHTML = '<img src="' + AVATAR + '" alt=""><div><b>💖 ' + S.cfg.name + '</b><small>Developer assistant • sirf aapke liye</small></div><span class="dot"></span>';
+    row.onclick = open; list.insertBefore(row, list.firstChild);
+  }
+  function applyFab() {
+    const ui = ls.get(UKEY, { fab: true }); let f = $q("#miniFab");
+    if (ui.fab === false) { if (f) f.remove(); return; }
+    if (f || !isDev()) return;
+    f = document.createElement("button"); f.id = "miniFab"; f.title = "Mini"; f.innerHTML = '<span class="dot"></span>'; f.onclick = open; document.body.appendChild(f);
+  }
+  function wrapRenderChats() {
+    if (typeof window.renderChats !== "function" || window.renderChats.__mini) return;
+    const orig = window.renderChats;
+    const w = function () { const r = orig.apply(this, arguments); try { decorateRow(); } catch (e) {} return r; };
+    w.__mini = true; w.__orig = orig; window.renderChats = w;
+  }
+
+  /* --------------------------- boot / dev gate --------------------------- */
+  function start() {
+    if (started) return;
+    const B = window.AssistantBrain, D = window.AssistantData; if (!B || !D) return;
+    env = D.makeEnv(); S = B.createSession(env); started = true;
+    window.Assistant = { open, close, say, openSettings, clearHistory, send: (t) => send(t), get version() { return 1; } };
+    wrapRenderChats(); applyFab(); decorateRow();
+  }
+  function stop() {
+    if (!started) return; started = false;
+    ["miniApp", "miniFab", "miniRow", "miniCss"].forEach((id) => { const n = document.getElementById(id); if (n) n.remove(); });
+    if (window.renderChats && window.renderChats.__orig) window.renderChats = window.renderChats.__orig;
+    delete window.Assistant; el = {};
+  }
+  function tick() { try { if (isDev()) { start(); wrapRenderChats(); decorateRow(); applyFab(); } else stop(); } catch (e) {} }
+  setInterval(tick, 1500);
+  if (document.readyState !== "loading") setTimeout(tick, 800); else document.addEventListener("DOMContentLoaded", () => setTimeout(tick, 800));
+})();
