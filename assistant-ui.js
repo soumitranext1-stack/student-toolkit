@@ -136,7 +136,7 @@
      Brain jab "samajh nahi aaya" bole tabhi AI se puchta hai. Key sirf is phone ke
      localStorage mein rehti hai (export/backup mein nahi jaati). Key na ho to purana behaviour. */
   const AIKEY = "sg_asst_ai";
-  const aiCfg = () => Object.assign({ key: "", model: "gemini-flash-latest", on: true, mode: "online", local: "Qwen2.5-1.5B-Instruct-q4f16_1-MLC" }, ls.get(AIKEY, {}));
+  const aiCfg = () => { const c = Object.assign({ key: "", model: "gemini-2.5-flash", on: true, mode: "online", local: "Qwen2.5-1.5B-Instruct-q4f16_1-MLC" }, ls.get(AIKEY, {})); if (!c.model || c.model === "gemini-flash-latest") c.model = "gemini-2.5-flash"; return c; };
   const aiReady = () => { const c = aiCfg(); return c.on && (c.mode === "local" || !!c.key); };
   /* ---- Local AI: phone ke andar chalta hai (WebLLM + WebGPU). Model ek baar download hota hai, phir offline ---- */
   let localEng = null, localLoading = null;
@@ -175,18 +175,18 @@
       } catch (e) { return { err: "local AI: " + String(e.message || e).slice(0, 80) }; }
     }
     let to = 0;
-    const payload = JSON.stringify({ systemInstruction: { parts: [{ text: sys }] }, contents, generationConfig: { maxOutputTokens: 400, temperature: 0.8 } });
+    const payload = JSON.stringify({ systemInstruction: { parts: [{ text: sys }] }, contents, generationConfig: { maxOutputTokens: 800, temperature: 0.8 } });
     const model = encodeURIComponent(c.model || "gemini-flash-latest");
     // normal key (AIza...) = AI Studio; "AQ." wali key = Vertex express — dono try
     const urls = ["https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent",
       "https://aiplatform.googleapis.com/v1/publishers/google/models/" + (/^gemini/.test(c.model || "") ? (c.model === "gemini-flash-latest" ? "gemini-2.5-flash" : c.model) : "gemini-2.5-flash") + ":generateContent"];
-    if (/^AQ\./.test(c.key)) urls.reverse();
+    
     try {
       let lastErr = "";
       for (const u of urls) {
-        const ctl = new AbortController(); to = setTimeout(() => ctl.abort(), 12000);
-        let r; try { r = await fetch(u, { method: "POST", signal: ctl.signal, headers: { "Content-Type": "application/json", "x-goog-api-key": c.key }, body: payload }); } catch (fe) { lastErr = fe.name === "AbortError" ? "AI ne der kar di (" + (u.indexOf("aiplatform") > 0 ? "vertex" : "studio") + ")" : "internet/AI nahi mila"; continue; } finally { clearTimeout(to); }
-        if (!r.ok) { const e = await r.text().catch(() => ""); let m = ""; try { m = JSON.parse(e).error.message || ""; } catch (x) {} lastErr = "AI error " + r.status + (m ? ": " + m.slice(0, 90) : ""); if (r.status === 429) return { err: "free limit khatam, thodi der baad try karo" }; continue; }
+        const ctl = new AbortController(); to = setTimeout(() => ctl.abort(), 25000);
+        let r; try { r = await fetch(u, { method: "POST", signal: ctl.signal, headers: { "Content-Type": "application/json", "x-goog-api-key": c.key }, body: payload }); } catch (fe) { lastErr += (lastErr ? " | " : "") + (fe.name === "AbortError" ? "der kar di (" + (u.indexOf("aiplatform") > 0 ? "vertex" : "studio") + ")" : "network error (" + String(fe.message || fe).slice(0, 40) + ")"); continue; } finally { clearTimeout(to); }
+        if (!r.ok) { const e = await r.text().catch(() => ""); let m = ""; try { m = JSON.parse(e).error.message || ""; } catch (x) {} lastErr += (lastErr ? " | " : "") + "AI error " + r.status + (m ? ": " + m.slice(0, 90) : ""); if (r.status === 429) return { err: "free limit khatam, thodi der baad try karo" }; continue; }
         const j = await r.json(); const t = j && j.candidates && j.candidates[0] && j.candidates[0].content && j.candidates[0].content.parts;
         const out = t ? t.map((x) => x.text || "").join("").trim() : ""; if (out) return { text: out }; lastErr = "AI ne jawab nahi diya";
       }
