@@ -235,6 +235,46 @@ const joined = (o) => o.bubbles.join(" | ") + " " + o.cards.map((c) => JSON.stri
   const ms = Number(process.hrtime.bigint() - t0) / 1e6 / 50; chk("perf <30ms (1000 users) = " + ms.toFixed(2) + "ms", ms < 30);
   console.log("  perf avg/reply: " + ms.toFixed(2) + " ms (1000 users)");
 })();
+(function frameFlow() {
+  const FILES = [
+    { n: 1, file: "frames/avatar-frame-animated.webp", url: "https://app.test/frames/avatar-frame-animated.webp", size: 59098, label: "Animated Frame 1", added: false },
+    { n: 2, file: "frames/avatar-frame-animated (1).webp", url: "https://app.test/frames/avatar-frame-animated%20(1).webp", size: 69810, label: "Animated Frame 2", added: false },
+    { n: 3, file: "frames/avatar-frame-animated (2).webp", url: "https://app.test/frames/avatar-frame-animated%20(2).webp", size: 38204, label: "Animated Frame 3", added: true },
+    { n: 4, file: "frames/avatar-frame-animated (3).webp", url: "https://app.test/frames/avatar-frame-animated%20(3).webp", size: 1589404, label: "Animated Frame 4 (bhaari)", added: false }
+  ];
+  const meta = { A: { name: "avatar-frame-animated (1).webp", size: 69810, animated: true }, B: { name: "my-new.webp", size: 31000, animated: true, raw: "data:image/webp;base64,AAA" }, C: { name: "big-new.webp", size: 900000, animated: true }, H: { name: "royal-gold.webp", size: 44000, animated: true, hosted: "frames/royal-gold.webp" }, H2: { name: "dup-one.webp", size: 40000, animated: true, hosted: "frames/dup-one.webp" } };
+  const env = mkEnv(); const added = [], removed = [], local = []; let last = [];
+  env.data.frameFiles = () => FILES; env.data.imgInfo = (u) => meta[u] || null; env.data.lastAddedFrames = () => last; env.data.inStore = (u) => /dup-one/.test(u);
+  env.act.addStoreFrame = (o) => { added.push([o]); last = [{ id: "c_1", name: o.name }]; return "c_1"; };
+  env.act.addStoreFrames = (arr) => { added.push(arr); return arr.map((x, i) => "c_" + i); };
+  env.act.removeStoreFrame = (id) => { removed.push(id); };
+  env.act.addLocalFrame = (nm, u) => { local.push([nm, u]); return "mini_x"; };
+  const S = sess(env);
+  let o = R(env, S, "frames dikhao"); chk("frame list intent", o.intents[0] === "frame_files" && /4 animated/.test(o.bubbles[0]) && /✅ store me hai/.test(joined(o)), o.intents.join() + joined(o).slice(0, 120));
+  o = R(env, S, "frame 2 store pe add karo naam Royal price 150");
+  chk("frame 2 asks confirm", S.pending && S.pending.name === "addStoreFrame" && S.pending.args[0].url.indexOf("(1)") > 0 && S.pending.args[0].name === "Royal" && S.pending.args[0].price === 150, JSON.stringify(S.pending));
+  o = R(env, S, "haan"); chk("frame 2 added", added.length === 1 && added[0][0].name === "Royal" && /store me add ho gayi/.test(joined(o)), joined(o));
+  o = R(env, S, "sab frames store pe add karo"); const names = S.pending && S.pending.args[0].map((x) => x.name).join(",");
+  chk("sab frames: sirf jo store me nahi", S.pending && S.pending.name === "addStoreFrames" && S.pending.args[0].length === 3 && !/Frame 3/.test(names) && /bhaari/.test(o.bubbles.join(" ")), JSON.stringify(names));
+  o = R(env, S, "nahi"); chk("sab frames cancel", added.length === 1);
+  o = R(env, S, "frame 3 store pe add karo"); chk("already in store", !S.pending && /pehle se store me/.test(joined(o)), joined(o));
+  o = R(env, S, "store pe frames/new-one.webp add karo naam Fresh price 90"); chk("path se add", S.pending && S.pending.args[0].url === "frames/new-one.webp" && S.pending.args[0].name === "Fresh" && S.pending.args[0].price === 90, JSON.stringify(S.pending));
+  R(env, S, "nahi");
+  o = R(env, S, "store pe add karo naam Mera Frame price 120", { images: ["A"] });
+  chk("attach known animated -> manifest url", S.pending && S.pending.name === "addStoreFrame" && S.pending.args[0].url.indexOf("(1)") > 0 && S.pending.args[0].name === "Mera Frame", JSON.stringify(S.pending));
+  R(env, S, "nahi"); local.length = 0;
+  o = R(env, S, "store pe frame add karo", { images: ["B"] }); chk("attach new animated -> local with raw", local.length === 1 && local[0][1] === "data:image/webp;base64,AAA" && /animation/.test(joined(o)), joined(o));
+  local.length = 0; o = R(env, S, "store pe frame add karo", { images: ["C"] }); chk("attach big unknown -> guide, no local", local.length === 0 && /frames\/ folder/.test(joined(o)), joined(o));
+  o = R(env, S, "", { images: ["B"] }); chk("images only animated hint", /Animated frame mil gayi/.test(o.bubbles[0]), o.bubbles[0]);
+  o = R(env, S, "isko store par list kar de", { images: ["H"] });
+  chk("hosted new file -> public store confirm", S.pending && S.pending.name === "addStoreFrame" && S.pending.args[0].url === "frames/royal-gold.webp" && S.pending.args[0].name === "Royal Gold", JSON.stringify(S.pending));
+  R(env, S, "nahi");
+  o = R(env, S, "isko store par list kar de", { images: ["H2"] }); chk("hosted file already in store", !S.pending && /pehle se store me/.test(joined(o)), joined(o));
+  o = R(env, S, "last frame store se hata do"); chk("undo asks", S.pending && S.pending.name === "removeStoreFrame" && S.pending.args[0] === "c_1", JSON.stringify(S.pending));
+  o = R(env, S, "haan"); chk("undo done", removed[0] === "c_1" && /hata diya/.test(joined(o)), joined(o));
+  o = R(env, S, "Aarohi ko crown frame laga do"); chk("set_frame unaffected", o.intents[0] === "set_frame" || /frame/i.test(joined(o)) && !S.pending || o.intents[0] !== "store_frame", o.intents.join());
+  o = R(env, S, "hello kaise ho"); chk("chat unaffected by frame feature", o.intents.indexOf("chat") >= 0, o.intents.join());
+})();
 console.log("Flow tests: " + flowOk + "/" + flowN);
 const acc = 100 * ok / T.length;
 console.log("TOTAL intent sentences: " + T.length + " (+" + GIB.length + " gibberish)  accuracy " + acc.toFixed(1) + "% " + (acc >= 90 ? "✅ target met" : "❌ below 90%"));

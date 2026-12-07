@@ -195,6 +195,29 @@
       fr.onerror = () => res(null); fr.readAsDataURL(file);
     });
   }
+  /* animated .webp/.gif ko canvas flat kar deta hai, isliye uski asli info (naam, size, animated?) alag yaad rakhte hain */
+  /* attach ki hui animated file app ke frames/ folder me (GitHub se deploy hone ke baad) milti hai ya nahi */
+  async function probeHosted(m) {
+    try {
+      if (!m || !m.animated || !m.name || !/^[\w .()\-]+\.(webp|gif|png)$/i.test(m.name)) return;
+      const p = "frames/" + m.name, r = await fetch(encodeURI(p), { method: "HEAD", cache: "no-store" });
+      if (!r.ok || !/^image\//i.test(r.headers.get("content-type") || "")) return;
+      const len = parseInt(r.headers.get("content-length") || "0", 10);
+      if (len && m.size && len !== m.size) { m.hostedDiff = true; return; }      // naam same par file alag
+      m.hosted = p;
+    } catch (e) {}
+  }
+  async function frameMeta(file) {
+    try {
+      if (!/webp|gif/i.test(file.type || "")) return null;
+      const head = new Uint8Array(await file.slice(0, 64).arrayBuffer());
+      let animated = true;
+      if (/webp/i.test(file.type)) { const str = String.fromCharCode.apply(null, Array.from(head.slice(0, 16))); animated = str.slice(0, 4) === "RIFF" && str.slice(8, 12) === "WEBP" && str.slice(12, 16) === "VP8X" && (head[20] & 2) === 2; }
+      const m = { name: file.name || "", size: file.size || 0, type: file.type, animated };
+      if (animated && m.size <= 400 * 1024) m.raw = await new Promise((res) => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.onerror = () => res(null); fr.readAsDataURL(file); });
+      return m;
+    } catch (e) { return null; }
+  }
   function renderPrev() {
     const p = el.prev; if (!p) return; p.innerHTML = ""; p.classList.toggle("show", pendingImgs.length > 0);
     pendingImgs.forEach((u, i) => { const d = document.createElement("div"); const im = document.createElement("img"); im.src = u; const b = document.createElement("button"); b.textContent = "✕"; b.onclick = () => { pendingImgs.splice(i, 1); renderPrev(); }; d.append(im, b); p.appendChild(d); });
@@ -318,10 +341,15 @@
     $q("#miniGiftBtn", app).onclick = openGiftSheet;
     $q("#miniFile", app).onchange = async (e) => {
       const files = Array.from(e.target.files || []).slice(0, 30); e.target.value = "";
-      for (const f of files) { const u = await prepImage(f); if (u) pendingImgs.push(u); }
+      let anim = 0;
+      for (const f of files) {
+        const u = await prepImage(f); if (!u) continue; pendingImgs.push(u);
+        const m = await frameMeta(f); if (m) await probeHosted(m); if (m) { (window.__miniImgMeta = window.__miniImgMeta || {})[u] = m; if (m.animated) anim++; }
+      }
       pendingImgs = pendingImgs.slice(0, 30); renderPrev();
       if (wantDp && pendingImgs.length) { send("apna dp laga lo"); return; }
-      if (pendingImgs.length) toastMsg("📷 " + pendingImgs.length + " photo ready — ab bolo kya karna hai");
+      if (anim) toastMsg("🎞️ " + anim + " animated frame ready — bolo: ‘store pe add karo naam X price 150’");
+      else if (pendingImgs.length) toastMsg("📷 " + pendingImgs.length + " photo ready — ab bolo kya karna hai");
     };
     // purani history dikhao
     hist().slice(-40).forEach((m) => bubble(m, true));

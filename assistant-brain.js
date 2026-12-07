@@ -27,7 +27,7 @@
     kaise: "kese kaisi kaisa", chup: "chupp chupkar", band: "bnd", chalu: "chalo? on? start", rakh: "rakho rakhna rakhdo rakhde", sunao: "suna sunana sunaiye",
     dekh: "dekho dekhna dekhiye", mile: "mila mili mile?", kal: "kl", aaj: "aj aaj", hafte: "hafta week weekly haftey", ranking: "rankings leaderboard lb topper toppers ranks",
     online: "onln onlin onlne", gift: "gifts gifts? tohfa", coins: "coin paise sikke", bots: "bot? botu", player: "players users user khiladi", thanks: "thank thx thnx tysm thankyou thanku shukriya shukriyaa dhanyawad",
-    good: "gud", msg: "message messages msgs", min: "mins minute minutes", ghanta: "ghante hour hours hr hrs"
+    hata: "hatao hatado hatana hatade hatayo mitao mitado mitana mita delete remove undo", good: "gud", msg: "message messages msgs", min: "mins minute minutes", ghanta: "ghante hour hours hr hrs"
   };
   const VARIANTS = {};
   Object.keys(VAR_SRC).forEach((c) => VAR_SRC[c].split(" ").forEach((v) => { if (v && !/\?$/.test(v) && v !== c) VARIANTS[v] = c; }));
@@ -97,7 +97,7 @@
   const VOCAB = new Set();
   const NOCORRECT = new Set(("kuch kaam nahi bahut yahan wahan abhi kabhi sabhi kaisa aisa waisa sirf thoda zyada kaafi pehle baad phir " +
     "theek thik sahi galat bilkul bhai dost mujhe tumhe hamein humein unhe inhe jaldi dobara pakka mana banao banana bana " +
-    "kaun kaise kyun kyu kaha kahan kidhar") .split(" "));
+    "kaun kaise kyun kyu kaha kahan kidhar hata") .split(" "));
   function addVocab(words) { String(words).toLowerCase().split(/[\s,]+/).forEach((w) => { if (w.length >= 3) VOCAB.add(w); }); }
   function correctTokens(tokens, extraVocab) {
     const ev = extraVocab || [];
@@ -194,7 +194,10 @@
   I("reset_bots", "ctrl", "", [R(/\bbots?\s+(ka\s+)?(data\s+)?reset|\breset\s+bots?|\bbots?\s+ka\s+data\s+(saaf|clear|delete|hata)/, 12)]);
   I("set_dp", "ctrl", "dp:5 photo:3 photos:3 image:3 images:3 pic:3 pics:3", [R(/\b(dp|photo|photos|pic|pics|image|images)\b.*\b(laga|badal|set|rakh|kar|change)|\b(laga|set|badal)\b.*\b(dp|photo|photos|pic|image)/, 7)], { neg: "reset:6 store:5" });
   I("set_frame", "ctrl", "frame:4 banner:4", [R(/\b(frame|banner)\b.*\b(laga|badal|set|rakh|kar|change)|\b(laga|set|badal)\b.*\b(frame|banner)/, 6)], { neg: "store:9 naya:3 new:3 banao:5" });
-  I("store_frame", "ctrl", "frame:2", [R(/\bstore\s+(pe|par|mein)\b.*\bframe|\bframe\b.*\bstore\b/, 11), R(/\b(naya|new)\s+frame\b|\bframe\s+(add|banao|bana)\b/, 8)]);
+  I("store_frame", "ctrl", "frame:2 frames:2", [R(/\bstore\s+(pe|par|mein)\b.*\bframes?\b|\bframes?\b.*\bstore\b/, 11), R(/\b(naya|new)\s+frame\b|\bframes?\s+(add|banao|bana)\b/, 8),
+    R(/\b(add|daal|dal|upload|publish|list)\b.*\bframes?\b|\bframes?\b.*\b(add|daal|dal|upload|publish|list)\b/, 9), R(/\bframes?\s*\/\s*\S+\.(webp|png|gif)/, 10), R(/\bstore\s+(pe|par|mein)\b.*\b(add|daal|dal|dalo|rakh|laga|list|publish|upload|bhej)\b|\b(list|add|publish|upload)\b.*\bstore\b/, 9)], { neg: "bots:3 hata:9" });
+  I("frame_files", "ctrl", "", [R(/\bframes?\b.*\b(files?|folder|list|dikha|kaun\s+kaun|konse|kitne|available|hai\s+kya|kya\s+kya)\b|\b(files?|folder)\b.*\bframes?\b|\bkaun\s+kaun\s+(se\s+|sa\s+)?frames?\b|\bsab\s+frames?\s+dikha/, 10)], { neg: "laga:6 add:6 daal:6 upload:6 hata:6" });
+  I("store_frame_undo", "ctrl", "", [R(/\b(last|pichla|abhi\s+wala|jo\s+abhi)\b.*\bframe\b.*\b(hata|wapas)\b|\bframe\b.*\bstore\s+se\b.*\bhata\b|\bstore\s+se\b.*\bframe\b.*\bhata\b|\bframe\b.*\bhata\b.*\bstore\b/, 14)]);
   I("reset_look", "ctrl", "", [R(/\b(dp|look|frame|photo)\s+reset|\boriginal\s+(dp|look)|\breset\s+(dp|look)/, 11)]);
   I("rename_bot", "ctrl", "", [R(/\b(naam|name)\s+.*\b(rakh|badal|kar)\b/, 7), R(/\bbio\s+.*\b(rakh|badal|kar)\b/, 7)], { needs: "bot" });
   I("open_studio", "ctrl", "", [R(/\bbot\s+studio/, 10)]);
@@ -861,8 +864,8 @@
     if (c.ent.allBots) return all.filter((b) => (c.ent.girls ? b.g === "f" : c.ent.boys ? b.g === "m" : true));
     return (c.ent.people || []).filter((p) => p.isBot);
   }
-  function confirmAsk(c, name, args, desc) {
-    c.S.pending = { kind: "act", name, args, desc };
+  function confirmAsk(c, name, args, desc, done) {
+    c.S.pending = { kind: "act", name, args, desc, done };
     return { bubbles: [desc + "\nPakka? (haan/nahi) 🙏"] };
   }
   function runAct(c, name, args, desc) {
@@ -949,8 +952,9 @@
     else {
       const f = resolveFrame(c, c.n); if (f) { id = f.id; label = f.name; }
       else if (c.opts && c.opts.images && c.opts.images.length && hasAct(c, "addLocalFrame")) {
-        const nm = "Mini Frame " + Math.floor(Math.random() * 900 + 100);
-        id = act(c, "addLocalFrame", nm, c.opts.images[0]); label = nm;
+        const info = D(c.env, "imgInfo", c.opts.images[0]), known = info && info.animated ? matchFrameFile(D(c.env, "frameFiles") || [], info) : null;
+        const nm = (known ? known.label : "Mini Frame " + Math.floor(Math.random() * 900 + 100)).slice(0, 30);
+        id = act(c, "addLocalFrame", nm, known ? known.url : (info && info.raw ? info.raw : c.opts.images[0])); label = nm;
       }
     }
     if (!id) return { bubbles: [isBanner ? "Banner id likho (jaise bn-galaxy) 🎨" : "Kaunsa frame? Naam bolo (jaise 'crown', 'neon') ya naya frame image attach karo 🖼️"] };
@@ -958,17 +962,89 @@
     if (bs.length === 1) return runAct(c, "setBotLook", [bs[0].uid, { [key]: id }], first(bs[0].name) + " ko " + label + " " + key + " laga diya ✨");
     return confirmAsk(c, "setManyLook", [bs.map((b) => b.uid), { [key]: id }], bs.length + " bots ko " + label + " " + key + " laga dun?");
   };
+  /* ---- frames/ folder ke animated frames: dikhana, store me add karna, wapas hatana ---- */
+  const kb = (n) => (n >= 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB");
+  const ORD = { pehla: 1, pehli: 1, doosra: 2, dusra: 2, doosri: 2, teesra: 3, teesri: 3, chautha: 4, chauthi: 4, paanchwa: 5, panchwa: 5, paanchwi: 5, chhatha: 6 };
+  function matchFrameFile(files, info, name) {
+    if (!info) return null;
+    const base = (x) => String(x || "").toLowerCase().replace(/^.*[\\/]/, "").replace(/\s+/g, " ").trim();
+    let m = info.name ? files.find((f) => base(f.file) === base(info.name)) : null;
+    if (!m && info.size) m = files.find((f) => f.size && f.size === info.size);
+    return m || null;
+  }
+  H.frame_files = (c) => {
+    const files = D(c.env, "frameFiles");
+    if (!files || !files.length) return { bubbles: ["frames/ folder ki list mere paas nahi hai 🥺 (assistant-frames.js file add karo). Ya seedha bolo: 'store pe frames/naam.webp add karo naam X price 150'"] };
+    const rows = files.map((f) => f.n + ". " + f.label + " — " + kb(f.size) + (f.added ? " ✅ store me hai" : " ➕ store me nahi"));
+    const todo = files.filter((f) => !f.added).length;
+    return { bubbles: ["App ke frames/ folder me " + files.length + " animated frames hain 🎞️" + (todo ? " (" + todo + " abhi store me nahi)" : " — sab store me hain 🎉"), "Add karne ke liye bolo: ‘frame 2 store pe add karo naam Royal price 150’ ya ‘sab frames store pe add karo’. Ya khud ki animated .webp 📎 attach karke ‘store pe add karo’ 🛍️"], cards: [{ type: "list", title: "🎞️ Animated frames (frames/ folder)", rows }] };
+  };
+  H.store_frame_undo = (c) => {
+    const last = D(c.env, "lastAddedFrames") || [];
+    if (!last.length) return { bubbles: ["Maine abhi tak koi frame store me add nahi kiya 🙂 (ya list saaf ho gayi)"] };
+    const it = last[last.length - 1];
+    return confirmAsk(c, "removeStoreFrame", [it.id], "Store se “" + it.name + "” frame hata dun? (sabke store se hat jayega)", "“" + it.name + "” store se hata diya 🗑️");
+  };
   H.store_frame = (c) => {
-    const imgs = (c.opts && c.opts.images) || [], url = c.ent.url;
-    const nm = (c.raw.match(/(?:naam|name)\s*[:=]?\s*["“']?([^"”'\n,]+?)["”']?(?:\s+(?:price|rate|coins?)\b|$)/i) || [])[1] || c.ent.quoted || "New Frame";
-    const pm = c.raw.match(/(?:price|rate|coins?)\s*[:=]?\s*(\d{1,5})|(\d{1,5})\s*coins?/i); const price = pm ? parseInt(pm[1] || pm[2], 10) : 100;
-    if (url) return confirmAsk(c, "addStoreFrame", [{ url, name: nm.trim().slice(0, 40), price }], "Store mein “" + nm.trim() + "” frame " + fmtN(price) + " 🪙 par add karun? (sabko dikhega)");
-    if (imgs.length && hasAct(c, "addLocalFrame")) {
-      const id = act(c, "addLocalFrame", nm.trim(), imgs[0]);
-      logAction(c.S, c.env, "addLocalFrame", nm);
-      return { bubbles: ["Frame “" + nm.trim() + "” bana liya (sirf is phone mein) ✅ Bots ko lagana ho to bolo '" + nm.trim() + " frame sab bots ko laga do'.", "Public store ke liye frame ka https link chahiye (GitHub pe frames/ folder mein upload karke link do): 'store pe naya frame https://... naam X price 150' 🛍️"], localFrame: id };
+    const imgs = (c.opts && c.opts.images) || [], raw = c.raw, low = raw.toLowerCase();
+    const files = D(c.env, "frameFiles") || [];
+    const nmM = raw.match(/(?:naam|name)\s*[:=]?\s*["“']?([^"”'\n,]+?)["”']?(?:\s+(?:price|rate|coins?)\b|$)/i);
+    const userName = ((nmM && nmM[1]) || c.ent.quoted || "").trim();
+    const pm = raw.match(/(?:price|rate|coins?)\s*[:=]?\s*(\d{1,5})|(\d{1,5})\s*coins?/i), price = pm ? parseInt(pm[1] || pm[2], 10) : 100;
+    const picks = [], notes = [], seen = {};
+    const pick = (f, nm) => { if (!f || seen[f.url]) return; seen[f.url] = 1; picks.push({ url: f.url, name: nm || f.label.replace(/\s*\(bhaari\)/, ""), price, size: f.size, added: f.added }); };
+    // 1) attach ki hui images
+    imgs.slice(0, 8).forEach((u, i) => {
+      const info = D(c.env, "imgInfo", u);
+      const m = info && info.animated ? matchFrameFile(files, info) : null;
+      if (m) { pick(m, userName); return; }
+      if (info && info.animated && info.hosted) {          // GitHub/app ke frames/ folder me wahi file mil gayi
+        const nice = String(info.name).replace(/\.[a-z0-9]+$/i, "").replace(/[-_]+/g, " ").replace(/\s+/g, " ").trim().replace(/\b\w/g, (x) => x.toUpperCase());
+        pick({ url: info.hosted, label: nice || "New Frame", size: info.size || 0, added: !!D(c.env, "inStore", info.hosted) }, userName); return;
+      }
+      if (hasAct(c, "addLocalFrame") && (!info || !info.animated || info.raw)) {
+        const nm = (userName || (info && info.name ? info.name.replace(/\.[a-z0-9]+$/i, "") : "Mini Frame " + (i + 1))).slice(0, 30);
+        act(c, "addLocalFrame", nm, info && info.raw ? info.raw : u); logAction(c.S, c.env, "addLocalFrame", nm);
+        notes.push("“" + nm + "” sirf is phone ke liye frame ban gayi" + (info && info.raw ? " (animation ke saath 🎞️)" : "") + "." + (info && info.animated ? (info.hostedDiff ? " (frames/ me isi naam ki file hai par alag lag rahi hai, naam badal ke daalo)" : " Public store ke liye file pehle GitHub ke frames/ folder me deploy hone do, phir wahi file dobara bhejo 🛍️") : ""));
+      } else notes.push("Ye animated file mere paas ke frames/ folder me nahi mili aur kaafi badi hai 🥺 isse public store ke liye frames/ folder me daalo, phir ‘store pe frames/" + ((info && info.name) || "naam.webp") + " add karo’ bolo.");
+    });
+    // 2) 'frames/xyz.webp' jaisa path likha ho
+    const pathRe = /\bframes?\/([^\s"'<>]+\.(?:webp|png|gif))/gi; let pmx;
+    while ((pmx = pathRe.exec(raw))) {
+      const rel = "frames/" + pmx[1]; const f = files.find((x) => x.file.toLowerCase() === rel.toLowerCase());
+      pick(f || { url: rel, label: rel.replace(/^frames\//, "").replace(/\.[a-z0-9]+$/i, ""), size: 0, added: !!D(c.env, "inStore", rel) }, userName);
     }
-    return { bubbles: ["Store mein frame lagane ke liye https image link do (webp/png): 'store pe naya frame https://... naam Royal price 150'. Ya image attach karo to local frame bana dungi 🖼️"] };
+    // 3) sab frames / number se
+    if (!picks.length && files.length) {
+      const allW = /\b(sab|sabhi|saare|sare|all|har)\b.*\bframes?\b|\bframes?\b.*\b(sab|sabhi|saare|sare|all)\b/.test(low);
+      if (allW) files.forEach((f) => { if (!f.added) pick(f); });
+      else {
+        const body = low.replace(/(?:price|rate|coins?)\s*[:=]?\s*\d+|\d+\s*coins?/g, " ");
+        const idx = {}; let m2;
+        const rx = /\bframes?\s*(?:no\.?|number|nambar|#)?\s*(\d{1,2})\b|\b(\d{1,2})\s*(?:number|no\.?|nambar|wala|vala)\s*(?:frame)?|\((\d{1,2})\)/g;
+        while ((m2 = rx.exec(body))) { const v = parseInt(m2[1] || m2[2] || m2[3], 10); if (v) idx[v] = 1; }
+        Object.keys(ORD).forEach((w) => { if (new RegExp("\\b" + w + "\\b").test(body)) idx[ORD[w]] = 1; });
+        // "frame 1, 2 aur 3" jaisi list
+        if (/\bframes?\b/.test(body)) (body.match(/\b\d{1,2}\b/g) || []).forEach((x) => { const v = parseInt(x, 10); if (v >= 1 && v <= files.length) idx[v] = 1; });
+        Object.keys(idx).map(Number).sort((a, b) => a - b).forEach((v) => { const f = files.find((x) => x.n === v); if (f) pick(f, Object.keys(idx).length === 1 ? userName : ""); });
+        if (Object.keys(idx).length && !picks.length) notes.push("Itne number ka frame nahi mila (frames/ me " + files.length + " hi hain) 🙈");
+      }
+    }
+    // 4) https link
+    if (c.ent.url) pick({ url: c.ent.url, label: userName || "New Frame", size: 0, added: !!D(c.env, "inStore", c.ent.url) }, userName || "New Frame");
+
+    const fresh = picks.filter((x) => !x.added), already = picks.filter((x) => x.added);
+    if (already.length) notes.push("Ye pehle se store me hain: " + already.map((x) => x.name).join(", ") + " ✅");
+    if (!fresh.length) {
+      if (notes.length) return { bubbles: notes };
+      return files.length ? H.frame_files(c) : { bubbles: ["Store me frame daalne ke liye: animated .webp 📎 attach karo, ya ‘store pe frames/naam.webp add karo naam X price 150’, ya https link do 🖼️"] };
+    }
+    const lines = fresh.map((x) => "• " + x.name + " — " + fmtN(x.price) + " 🪙" + (x.size > 800000 ? " ⚠️ " + kb(x.size) + " (bhaari, slow load ho sakta hai)" : ""));
+    const ask = (fresh.length === 1 ? "Store me “" + fresh[0].name + "” animated frame " + fmtN(fresh[0].price) + " 🪙 par add karun?" : "Store me ye " + fresh.length + " animated frames add karun?\n" + lines.join("\n")) + " (sabko dikhega)";
+    const res = confirmAsk(c, fresh.length === 1 ? "addStoreFrame" : "addStoreFrames", fresh.length === 1 ? [{ url: fresh[0].url, name: fresh[0].name, price: fresh[0].price }] : [fresh.map((x) => ({ url: x.url, name: x.name, price: x.price }))], ask,
+      fresh.length === 1 ? "“" + fresh[0].name + "” store me add ho gayi 🛍️ (galti ho to bolo: ‘last frame store se hata do’)" : fresh.length + " frames store me add ho gaye 🛍️ (galti ho to ‘last frame store se hata do’)");
+    if (notes.length) res.bubbles = notes.concat(res.bubbles);
+    return res;
   };
 
   /* --------------------- learning handlers + help -------------------- */
@@ -1003,12 +1079,12 @@
     "🎁 'aaj kitne gift mile', 'gift wallet', 'reward cap'", "📊 'daily report', 'app theek hai?', 'errors dikhao'",
     "📝 'yaad dilao: ...', 'notes dikhao', '10 min baad yaad dilana', '25*4+10'",
     "🎛️ 'Aarohi chup kar 30 min', 'sab bots on', 'reward cap 10 kar', 'Diwali wish'",
-    "📷 photo attach karke: 'sab bots ka dp laga do' / 'ladki bots ko'", "🖼️ 'Vikram ko crown frame laga do', 'store pe naya frame https://.. naam X price 150'",
+    "📷 photo attach karke: 'sab bots ka dp laga do' / 'ladki bots ko'", "🖼️ 'Vikram ko crown frame laga do', 'frames dikhao' (app ki animated files), 'frame 2 store pe add karo naam Royal price 150', 'sab frames store pe add karo', animated .webp 📎 attach karke 'store pe add karo', 'last frame store se hata do'",
     "🧠 Sikhao: 'seekh: sawal = jawab', 'alias: bhai = top 5', 'macro: subah = report ; top 5 ; bots online', 'yaad rakh: mera fav game ludo hai', 'sahi: ...'",
     "💬 Aur baatein bhi: joke, shayari, riddle, flirt (halka 😜), 'serious baat karo'"] }] });
 
   /* ----------------------------- REPLY ------------------------------- */
-  const EXAMPLES = { top_rank: "top 5 kaun", my_rank: "meri rank kya hai", top_coins: "sabse zyada coins kiske paas", top_gifter: "kaun sabse zyada gift deta hai",
+  const EXAMPLES = { frame_files: "frames dikhao", store_frame: "frame 2 store pe add karo", top_rank: "top 5 kaun", my_rank: "meri rank kya hai", top_coins: "sabse zyada coins kiske paas", top_gifter: "kaun sabse zyada gift deta hai",
     top_charm: "sabse zyada charm kiske paas", who_online: "kaun online hai", new_players: "naye players kaun", player_info: "Aarohi ki profile dikhao",
     bots_online: "kaun se bots online hain", bots_count: "kitne bots hain", bot_status: "Aarohi abhi kya kar rahi hai", bot_talkative: "kaun sabse zyada bolta hai",
     bot_mood: "kis bot ka mood kharab hai", bot_beat_me: "kis bot ne mujhe sabse zyada haraya", bot_bff: "kaun mera BFF hai", gifts_today: "aaj kitne gift mile",
@@ -1028,7 +1104,7 @@
     if (p.name === "setManyLook") { p.args[0].forEach((u) => act(c, "setBotLook", u, p.args[1])); logAction(c.S, c.env, "setManyLook", p.desc); return { bubbles: [say(c.S, "ok") + " " + p.args[0].length + " bots update ✨"] }; }
     if (p.name === "resetLook") { p.args[0].forEach((u) => act(c, "resetLook", u)); logAction(c.S, c.env, "resetLook", p.desc); return { bubbles: [say(c.S, "ok") + " Original look wapas 🔄"] }; }
     if (p.name === "clearHistory") { const r = runAct(c, "clearHistory", [], "History saaf 🧹"); return r; }
-    return runAct(c, p.name, p.args, p.desc.split("\n")[0].replace(/\?$/, "") + " ✅");
+    return runAct(c, p.name, p.args, p.done || (p.desc.split("\n")[0].replace(/\?$/, "") + " ✅"));
   }
 
   function reply(text, S, env, opts) {
@@ -1052,6 +1128,7 @@
     const n0 = normalize(raw);
     const base = { S, env, raw, n: n0, ent: {}, opts };
     if (!raw && !(opts.images && opts.images.length)) { out.bubbles.push(say(S, "nothing")); return; }
+    if (!raw && D(env, "imgInfo", opts.images[0]) && D(env, "imgInfo", opts.images[0]).animated) { out.bubbles.push("🎞️ Animated frame mil gayi " + S.cfg.callMe + "! Bolo: ‘store pe add karo naam Royal price 150’ (sabke store me) ya ‘Aarohi ko ye frame laga do’ 💖"); out.intents.push("images_only"); return; }
     if (!raw) { out.bubbles.push("📷 " + opts.images.length + " photo mil gayi " + S.cfg.callMe + "! Ab bolo — jaise 'sab bots ka dp laga do', 'Aarohi ko ye photo laga do' ya 'store pe naya frame' 💖"); out.intents.push("images_only"); return; }
     if (CRISIS.test(raw.toLowerCase())) { out.bubbles.push(say(S, "crisis")); out.intents.push("crisis"); S.careUntil = nowOf(env).getTime() + 30 * 60000; return; }
 

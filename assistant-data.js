@@ -145,6 +145,15 @@
       (ls.get("sg_asst_frames", [])).forEach((f) => add(f.id, f.name));
       return out;
     },
+    /* frames/ folder ki animated files (assistant-frames.js se) + kaun si store me pehle se hai */
+    frameFiles: () => {
+      const list = Array.isArray(window.AssistantFrames) ? window.AssistantFrames : [];
+      const have = {}; (customList() || []).forEach((it) => { if (it && it.fileUrl) have[it.fileUrl] = it.id; });
+      return list.map((f, i) => { const url = toHttps(f.file); return { n: i + 1, file: f.file, url, size: f.size || 0, label: f.label || ("Animated Frame " + (i + 1)), added: !!have[url] }; });
+    },
+    inStore: (u) => { const url = toHttps(u); return !!url && customList().some((it) => it && it.fileUrl === url); },
+    imgInfo: (u) => (window.__miniImgMeta || {})[u] || null,
+    lastAddedFrames: () => ls.get("sg_asst_addedframes", []).slice(-1),
     bigEvent: () => { const S = BS().getState ? BS().getState() : null; return !!(S && S.stats && (S.stats.won || 0) > 0 && Date.now() - (ls.get("sg_asst_lastbig", 0)) < 0); },
     report: () => {
       const bs = data.bots(), S = BS().getState ? BS().getState() : {}, day = Date.now() - 864e5;
@@ -155,6 +164,43 @@
     }
   };
   function worldMsgs_by(u) { const a = worldMsgsArr(); for (let i = a.length - 1; i >= 0; i--) if (a[i] && a[i].uid === u) return a[i]; return null; }
+
+  /* ---------------- store frame helpers ---------------- */
+  function toHttps(u) { try { return new URL(String(u), document.baseURI).href; } catch (e) { return ""; } }
+  function customList() { const ci = g("customItems"); return Array.isArray(ci) ? ci : ls.get("sg_store_custom", []); }
+  function say(t) { try { if (window.Assistant && window.Assistant.say) window.Assistant.say(t); } catch (e) {} }
+  function publishFrames(arr) {
+    const ids = [], ci = g("customItems"), si = g("storeItems"), F = g("F"), db = g("db"), dbOp = g("dbOp");
+    const added = ls.get("sg_asst_addedframes", []);
+    (arr || []).forEach((o, k) => {
+      const url = toHttps(o.url);
+      if (!/^https:\/\//i.test(url)) throw new Error("https link chahiye (app https par khula hona chahiye)");
+      const stamp = Date.now().toString(36) + k, id = "c_" + stamp, value = "up_" + stamp.slice(-6) + Math.floor(Math.random() * 99);
+      const item = { id, kind: "frame", value, name: String(o.name || "New Frame").slice(0, 40), basePrice: Math.max(5, Math.min(10000, Number(o.price) || 100)), desc: "Animated frame", description: "Animated frame", fileUrl: url, fileInset: 0 };
+      if (Array.isArray(ci)) ci.push(item);
+      if (Array.isArray(si) && !si.some((x) => x && x.id === id)) si.push(item);
+      let store = ls.get("sg_store_custom", []); store = Array.isArray(ci) ? ci : store.concat([item]);
+      try { ls.set("sg_store_custom", store); } catch (e) {}
+      if (typeof dbOp === "function" && F && db) dbOp(() => F.setDoc(F.doc(db, "store_items", id), item));
+      added.push({ id, name: item.name, url, ts: Date.now() }); ids.push(id);
+      // file sach me khulti hai ya nahi — nahi khuli to store se wapas hata do
+      try { const im = new Image(); im.onerror = () => { try { unpublishFrame(id); say("⚠️ “" + item.name + "” ki file khul nahi rahi (" + o.url + "), isliye store se hata di. File frames/ folder me sahi naam se hai na?"); } catch (e) {} }; im.src = url; } catch (e) {}
+    });
+    try { ls.set("sg_asst_addedframes", added.slice(-30)); } catch (e) {}
+    try { call("registerUploadedFrames", customList()); } catch (e) {}
+    try { call("renderStore"); } catch (e) {}
+    return ids;
+  }
+  function unpublishFrame(id) {
+    const ci = g("customItems"), si = g("storeItems"), F = g("F"), db = g("db"), dbOp = g("dbOp");
+    [ci, si].forEach((a) => { if (Array.isArray(a)) { const i = a.findIndex((x) => x && x.id === id); if (i >= 0) a.splice(i, 1); } });
+    try { ls.set("sg_store_custom", Array.isArray(ci) ? ci : ls.get("sg_store_custom", []).filter((x) => x && x.id !== id)); } catch (e) {}
+    if (typeof dbOp === "function" && F && db && typeof F.deleteDoc === "function") dbOp(() => F.deleteDoc(F.doc(db, "store_items", id)));
+    try { ls.set("sg_asst_addedframes", ls.get("sg_asst_addedframes", []).filter((x) => x.id !== id)); } catch (e) {}
+    try { call("registerUploadedFrames", customList()); } catch (e) {}
+    try { call("renderStore"); } catch (e) {}
+    return id;
+  }
 
   /* ------------------------------ ACT ------------------------------ */
   const act = {
@@ -176,23 +222,16 @@
     /* photo se local frame banana (sirf is phone mein; FX_MAP mein register) */
     addLocalFrame: (name, dataUrl) => {
       const id = "mini_" + String(name || "frame").toLowerCase().replace(/[^a-z0-9]+/g, "_").slice(0, 20) + "_" + Date.now().toString(36).slice(-4);
-      const list = ls.get("sg_asst_frames", []); list.push({ id, name: String(name || "Frame").slice(0, 30), url: dataUrl }); ls.set("sg_asst_frames", list.slice(-12));
+      let list = ls.get("sg_asst_frames", []); list.push({ id, name: String(name || "Frame").slice(0, 30), url: dataUrl }); list = list.slice(-12);
+      let tot = list.reduce((n, f) => n + String(f.url || "").length, 0);
+      while (list.length > 1 && tot > 3000000) { tot -= String(list[0].url || "").length; list.shift(); }   // localStorage bharne se bachao
+      try { ls.set("sg_asst_frames", list); } catch (e) {}
       registerLocalFrames(); return id;
     },
-    /* PUBLIC store (Firestore store_items) — sirf https link ke saath, confirm ke baad */
-    addStoreFrame: (o) => {
-      if (!/^https:\/\//i.test(o.url)) throw new Error("https link chahiye");
-      const id = "c_" + Date.now().toString(36), value = "up_" + Date.now().toString(36).slice(-6) + Math.floor(Math.random() * 99);
-      const item = { id, kind: "frame", value, name: String(o.name || "New Frame").slice(0, 40), basePrice: Math.max(5, Math.min(10000, Number(o.price) || 100)), desc: "Animated frame", description: "Animated frame", fileUrl: o.url, fileInset: 0 };
-      const ci = g("customItems"), si = g("storeItems");
-      if (Array.isArray(ci)) ci.push(item);
-      try { ls.set("sg_store_custom", Array.isArray(ci) ? ci : [item]); } catch (e) {}
-      try { call("registerUploadedFrames", Array.isArray(ci) ? ci : [item]); } catch (e) {}
-      const F = g("F"), db = g("db"), dbOp = g("dbOp");
-      if (typeof dbOp === "function" && F && db) dbOp(() => F.setDoc(F.doc(db, "store_items", id), item));
-      try { call("renderStore"); } catch (e) {}
-      return id;
-    },
+    /* PUBLIC store (Firestore store_items) — https link (ya app ke frames/ folder ka path) ke saath, confirm ke baad */
+    addStoreFrame: (o) => publishFrames([o])[0],
+    addStoreFrames: (arr) => publishFrames(arr),
+    removeStoreFrame: (id) => unpublishFrame(id),
     remind: (ms, text) => setTimeout(() => { if (window.Assistant && window.Assistant.say) window.Assistant.say("⏰ Yaad dila rahi hoon: " + text); }, ms)
   };
   function registerLocalFrames() {
