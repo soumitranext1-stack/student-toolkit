@@ -49,6 +49,7 @@
   .mcard{align-self:flex-start;max-width:92%;background:var(--mcard);border:1px solid var(--mline);border-radius:14px;padding:8px 10px}
   .mcard h4{margin:0 0 6px;font-size:13px}.mcard .mr{display:flex;gap:8px;align-items:center;padding:3px 0;font-size:13px;border-top:1px dashed var(--mline)}.mcard .mr:first-of-type{border-top:0}
   .mcard .mr .v{margin-left:auto;font-weight:600;opacity:.85}
+  .mcard .mbtns{display:flex;gap:6px;margin-top:8px}.mcard .mbtns button{border:1px solid var(--mline);background:var(--mcard);color:var(--mfg);border-radius:14px;padding:7px 12px;font-size:13px;cursor:pointer}.mcard .mbtns .mjoin{background:linear-gradient(135deg,#ff6fc8,#8f6bff);color:#fff;border:0;font-weight:700}
   .mcard .mchip{display:inline-block;padding:2px 8px;border-radius:10px;font-size:12px;background:var(--mher);margin:2px 3px 2px 0}
   .typing{align-self:flex-start;background:var(--mher);padding:10px 14px;border-radius:16px;display:flex;gap:4px}
   .typing i{width:7px;height:7px;border-radius:50%;background:#8f6bff;animation:mbd 1s infinite}.typing i:nth-child(2){animation-delay:.15s}.typing i:nth-child(3){animation-delay:.3s}
@@ -61,6 +62,8 @@
   #miniIn{display:flex;gap:6px;padding:8px 10px;padding-bottom:max(8px,env(safe-area-inset-bottom));border-top:1px solid var(--mline);background:var(--mbg)}
   #miniIn input[type=text]{flex:1;min-width:0;font-size:16px;padding:9px 12px;border-radius:20px;border:1px solid var(--mline);background:var(--mcard);color:var(--mfg);outline:0}
   #miniIn button{border:0;border-radius:50%;width:40px;height:40px;font-size:18px;cursor:pointer;background:var(--mcard);color:var(--mfg);border:1px solid var(--mline)}
+  #miniIn button.rec{background:#ff3b6b;color:#fff;border:0;animation:miniPulse 1s infinite}
+  @keyframes miniPulse{0%{box-shadow:0 0 0 0 rgba(255,59,107,.6)}70%{box-shadow:0 0 0 10px rgba(255,59,107,0)}100%{box-shadow:0 0 0 0 rgba(255,59,107,0)}}
   #miniIn button.send{background:linear-gradient(135deg,#ff6fc8,#8f6bff);color:#fff;border:0}
   body:has(#miniApp.show) .gift-anim-layer,body:has(#miniApp.show) .lux-showcase,body:has(#miniApp.show) .gift-banner-anim{z-index:100000!important}
   #miniGift{position:absolute;inset:0;z-index:60;background:rgba(10,6,20,.72);display:flex;flex-direction:column;justify-content:flex-end}
@@ -79,18 +82,64 @@
 
   /* ---------------------------- awaaz (read aloud) ---------------------------- */
   const TKEY = "sg_asst_tts";
-  const ttsCfg = () => Object.assign({ auto: false, lang: "en-IN" }, ls.get(TKEY, {}));
+  const ttsCfg = () => Object.assign({ auto: false, lang: "en-IN", mic: "hi-IN" }, ls.get(TKEY, {}));
   function stopSpeak() { try { window.speechSynthesis && window.speechSynthesis.cancel(); } catch (e) {} }
-  function speak(text) {
+  function speak(text, o) {
     try {
       const ss = window.speechSynthesis; if (!ss) { toastMsg("Is browser me awaaz support nahi"); return; }
-      ss.cancel();
+      if (!(o && o.queue)) ss.cancel();
       const clean = String(text || "").replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}\u{200D}]/gu, "").replace(/[*_`#~]/g, "").replace(/\s+/g, " ").trim();
       if (!clean) return;
       const lang = ttsCfg().lang, u = new SpeechSynthesisUtterance(clean); u.lang = lang; u.rate = 1; u.pitch = 1.12;
       const vs = ss.getVoices() || []; const v = vs.find((x) => x.lang === lang && /female|woman/i.test(x.name)) || vs.find((x) => x.lang === lang) || vs.find((x) => x.lang.indexOf(lang.slice(0, 2)) === 0);
       if (v) u.voice = v; ss.speak(u);
     } catch (e) {}
+  }
+
+  /* ---------------------------- MIC / VOICE MODE ---------------------------- */
+  let rec = null, voiceMode = false, silentRuns = 0, recTok = 0;
+  function micUi(on) {
+    const b = el.app && $q("#miniMic", el.app); if (b) { b.classList.toggle("rec", !!on); b.textContent = on ? "⏹️" : (voiceMode ? "🎧" : "🎤"); }
+    if (el.text) el.text.placeholder = on ? "🎤 Boliye... Mini sun rahi hai" : "Mini se kuch bhi bolo...";
+  }
+  function stopMic() { recTok++; if (rec) { try { rec.abort(); } catch (e) {} rec = null; } micUi(false); }
+  function afterSpeech(cb) {
+    let n = 0; const ss = window.speechSynthesis;
+    const tick = () => { n++; if (!ss || (!ss.speaking && !ss.pending) || n > 100) setTimeout(cb, 350); else setTimeout(tick, 200); };
+    setTimeout(tick, 250);
+  }
+  function startMic() {
+    const V = window.MiniVoice; if (!V) { toastMsg("Mic module nahi mila"); return; }
+    if (!V.supported()) { voiceMode = false; micUi(false); toastMsg(V.ERR_TEXT.unsupported); return; }
+    if (rec || busy) return;
+    stopSpeak(); micUi(true); const tok = ++recTok;
+    rec = V.listen({
+      lang: ttsCfg().mic || "hi-IN",
+      onInterim: (t) => { if (el.text) el.text.value = t; },
+      onEnd: (r) => {
+        if (tok !== recTok) return;                       // purani (abort ki hui) sunwai ka end ignore
+        rec = null; micUi(false); const t = String((r && r.text) || "").trim();
+        if (t) { silentRuns = 0; if (el.text) el.text.value = ""; send(t); return; }
+        if (el.text) el.text.value = "";
+        const e = r && r.error; if (!e || e === "stopped" || e === "aborted") return;
+        if (e === "no-speech") {
+          silentRuns++;
+          if (voiceMode && silentRuns < 2) { setTimeout(() => { if (voiceMode && el.app.classList.contains("show")) startMic(); }, 300); return; }
+          if (voiceMode) { voiceMode = false; micUi(false); toastMsg("Kuch suna nahi, voice mode band 🎧"); return; }
+        }
+        if (e === "not-allowed" || e === "service-not-allowed" || e === "audio-capture" || e === "unsupported") voiceMode = false;
+        toastMsg(V.ERR_TEXT[e] || ("Mic error: " + e)); micUi(false);
+      }
+    });
+  }
+  function tapMic() {
+    if (voiceMode) { voiceMode = false; stopMic(); stopSpeak(); toastMsg("Voice mode band 🎧"); return; }
+    if (rec) { try { rec.stop(); } catch (e) {} return; }
+    startMic();
+  }
+  function toggleVoiceMode() {
+    if (voiceMode) { voiceMode = false; stopMic(); stopSpeak(); toastMsg("Voice mode band 🎧"); return; }
+    voiceMode = true; silentRuns = 0; toastMsg("🎧 Voice mode ON: Mini bolke jawab degi aur khud sunegi. Band karne ke liye mic dabao"); startMic();
   }
 
   /* ---------------------------- chat history ---------------------------- */
@@ -122,6 +171,13 @@
       (c.rows || []).forEach((r) => { const s = document.createElement("span"); s.className = "mchip"; s.textContent = (r.online ? "🟢 " : "🌙 ") + String(r.name).split(" ")[0] + " " + (r.moodEmoji || ""); s.title = r.tag || ""; d.appendChild(s); });
       return;
     }
+    if (c.type === "challenge") {
+      const info = document.createElement("div"); info.className = "mr"; info.textContent = (c.emoji || "🎮") + " " + (c.label || "Game") + " · tum vs Mini · free practice"; d.appendChild(info);
+      const row = document.createElement("div"); row.className = "mbtns";
+      const j = document.createElement("button"); j.className = "mjoin"; j.textContent = "▶️ Join"; j.onclick = () => { try { window.AssistantData.act.playBotGame(c.game, c.sub); toastMsg("🎮 " + (c.label || "Game") + " shuru ho raha hai..."); } catch (e) { toastMsg("Game nahi khula, games tab se khol lo 🙏"); } };
+      const o = document.createElement("button"); o.textContent = "🔁 Dusra game"; o.onclick = () => send("challenge");
+      row.append(j, o); d.appendChild(row); return;
+    }
     (c.rows || []).forEach((r) => {
       const row = document.createElement("div"); row.className = "mr";
       if (c.type === "rank") { const a = document.createElement("span"); a.textContent = r.medal; const b = document.createElement("span"); b.textContent = r.name; const v = document.createElement("span"); v.className = "v"; v.textContent = r.val; row.append(a, b, v); }
@@ -144,11 +200,12 @@
   /* ------------------------------ sending ------------------------------ */
   async function herSay(res) {
     for (const b of res.bubbles) {
-      for (const part of splitLong(b)) { showTyping(true); await sleep(rnd(500, 1300)); showTyping(false); bubble({ from: "her", text: part, ts: Date.now() }); if (ttsCfg().auto) speak(part); }
+      for (const part of splitLong(b)) { showTyping(true); await sleep(rnd(500, 1300)); showTyping(false); bubble({ from: "her", text: part, ts: Date.now() }); if (voiceMode) speak(part, { queue: true }); else if (ttsCfg().auto) speak(part); }
     }
     for (const c of res.cards) bubble({ from: "her", card: c, ts: Date.now() });
     (res.actions || []).forEach((a) => { if (a.type === "remind") window.AssistantData.act.remind(a.ms, a.text); });
     updateHeader();
+    if (voiceMode) afterSpeech(() => { if (voiceMode && el.app && el.app.classList.contains("show") && !rec) startMic(); });
   }
   async function send(text) {
     text = String(text == null ? "" : text).trim();
@@ -279,10 +336,11 @@
       '<label>Floating 💖 button</label><select id="mS5"><option value="1">Dikhao</option><option value="0">Chhupao</option></select>' +
       '<label>🧠 Brain backup (export / import)</label><textarea id="mS6" placeholder="Export dabao to JSON yahan aayega. Import ke liye yahan paste karo."></textarea>' +
       '<label>🔊 Awaaz ki bhasha</label><select id="mTl"><option value="en-IN">English-India (Hinglish ke liye best)</option><option value="hi-IN">Hindi</option></select>' +
+      '<label>🎤 Mic ki bhasha (bolne ke liye)</label><select id="mTm"><option value="hi-IN">Hindi / Hinglish bolna (best)</option><option value="en-IN">English-India</option></select>' +
       '<label>📷 Mera DP</label><div class="mrow"><button id="mDp">📷 DP badlo</button><button id="mDr">♻️ Original DP</button></div><input type="file" id="mDf" accept="image/*" hidden>' +
       '<label>🧠 Backup buttons</label><div class="mrow"><button id="mEx">⬇️ Export</button><button id="mIm">⬆️ Import</button><button id="mCl">🧹 History saaf</button></div>' +
       '<div class="mrow"><button class="p" id="mOk">💾 Save</button><button id="mBk">← Wapas</button></div>';
-    $q("#mTl", box).value = ttsCfg().lang;
+    $q("#mTl", box).value = ttsCfg().lang; $q("#mTm", box).value = ttsCfg().mic || "hi-IN";
     $q("#mS1", box).value = S.cfg.name; $q("#mS2", box).value = S.cfg.callMe; $q("#mS3", box).value = S.cfg.flirtOn ? "1" : "0";
     $q("#mS4", box).value = S.cfg.intensity; $q("#mS5", box).value = ui.fab === true ? "1" : "0";
     const B = window.AssistantBrain;
@@ -301,7 +359,7 @@
     $q("#mOk", box).onclick = () => {
       S.cfg.name = ($q("#mS1", box).value || "Mini").trim().slice(0, 20); S.cfg.callMe = ($q("#mS2", box).value || "Boss").trim().slice(0, 20);
       S.cfg.flirtOn = $q("#mS3", box).value === "1"; S.cfg.intensity = $q("#mS4", box).value; env.store.set(B.KEYS.cfg, S.cfg);
-      ls.set(TKEY, Object.assign(ttsCfg(), { lang: $q("#mTl", box).value }));
+      ls.set(TKEY, Object.assign(ttsCfg(), { lang: $q("#mTl", box).value, mic: $q("#mTm", box).value }));
       ls.set(UKEY, { fab: $q("#mS5", box).value === "1" }); applyFab(); updateHeader(); decorateRow(); closeSettings(); toastMsg("Settings save ✅");
     };
   }
@@ -325,7 +383,7 @@
     const app = document.createElement("div"); app.id = "miniApp";
     app.innerHTML = '<div class="hd"><img src="' + AVATAR + '" alt=""><div class="t"><b id="miniName"></b><small id="miniSub"></small></div><button id="miniVol" title="Auto-read">🔇</button><button id="miniSetBtn" title="Settings">⚙️</button><button id="miniClose" title="Band">✕</button></div>' +
       '<div id="miniMsgs"></div><div id="miniChips"></div><div id="miniPrev"></div>' +
-      '<div id="miniIn"><button id="miniAtt" title="Photo attach">📎</button><button id="miniGiftBtn" title="Mini ko gift do">🎁</button><input type="text" id="miniText" placeholder="Mini se kuch bhi bolo..." autocomplete="off" enterkeyhint="send"><button class="send" id="miniSend">➤</button><input type="file" id="miniFile" accept="image/*" multiple hidden></div>' +
+      '<div id="miniIn"><button id="miniAtt" title="Photo attach">📎</button><button id="miniGiftBtn" title="Mini ko gift do">🎁</button><button id="miniMic" title="Bolo (tap) · Voice mode (lamba dabao)">🎤</button><input type="text" id="miniText" placeholder="Mini se kuch bhi bolo..." autocomplete="off" enterkeyhint="send"><button class="send" id="miniSend">➤</button><input type="file" id="miniFile" accept="image/*" multiple hidden></div>' +
       '<div id="miniSet"></div>';
     document.body.appendChild(app);
     el = { app, msgs: $q("#miniMsgs", app), chips: $q("#miniChips", app), prev: $q("#miniPrev", app), set: $q("#miniSet", app), text: $q("#miniText", app) };
@@ -339,6 +397,13 @@
     el.text.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); const v = el.text.value; el.text.value = ""; send(v); } });
     $q("#miniAtt", app).onclick = () => $q("#miniFile", app).click();
     $q("#miniGiftBtn", app).onclick = openGiftSheet;
+    (function () {
+      const mic = $q("#miniMic", app); let t0 = 0;
+      mic.onpointerdown = () => { t0 = Date.now(); };
+      mic.onpointerup = () => { const held = Date.now() - t0; t0 = 0; if (held >= 650) toggleVoiceMode(); else tapMic(); };      // lamba dabao = voice mode, tap = ek baar bolo
+      mic.onpointercancel = () => { t0 = 0; }; mic.oncontextmenu = (e) => e.preventDefault();
+    })();
+    document.addEventListener("visibilitychange", () => { if (document.hidden) { voiceMode = false; stopMic(); } });
     $q("#miniFile", app).onchange = async (e) => {
       const files = Array.from(e.target.files || []).slice(0, 30); e.target.value = "";
       let anim = 0;
@@ -359,10 +424,14 @@
   function open() {
     if (!isDev()) return; build(); el.app.classList.add("show"); markUnread(false); if (!pushed) { try { history.pushState({ mini: 1 }, ""); pushed = true; } catch (e) {} } updateHeader();
     setTimeout(() => { try { el.text.focus(); } catch (e) {} }, 150);
+    if (S && S.lastChallenge && !S.lastChallenge.asked && Date.now() - S.lastChallenge.ts > 60 * 1000 && Date.now() - S.lastChallenge.ts < 6 * 3600 * 1000) {
+      S.lastChallenge.asked = true;
+      herSay({ bubbles: ["Game kaisa raha? 😏 kaun jeeta? ‘main jeet gaya’ ya ‘haar gaya’ bol do, score likh leti hoon 📝"], cards: [] });
+    }
     if (ls.get(RKEY, "") !== today()) { ls.set(RKEY, today()); const r = window.AssistantBrain.reply("daily report do", S, env, {}); herSay({ bubbles: ["Good " + (new Date().getHours() < 12 ? "morning" : "day") + " " + S.cfg.callMe + " ☀️ aaj ka report taiyaar hai:"].concat(r.bubbles.slice(1)), cards: r.cards, actions: [] }); }
   }
   function close(fromPop) {
-    stopSpeak(); closeSettings(); if (el.app) el.app.classList.remove("show");
+    voiceMode = false; stopMic(); stopSpeak(); closeSettings(); if (el.app) el.app.classList.remove("show");
     if (fromPop !== true && pushed) { pushed = false; try { history.back(); } catch (e) {} }
     pushed = false;
   }

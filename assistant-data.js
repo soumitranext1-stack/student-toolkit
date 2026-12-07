@@ -165,6 +165,21 @@
   };
   function worldMsgs_by(u) { const a = worldMsgsArr(); for (let i = a.length - 1; i >= 0; i--) if (a[i] && a[i].uid === u) return a[i]; return null; }
 
+  /* ---------------- navigation helpers (kholo wale kaam) ---------------- */
+  // Mini ka panel thodi der baad band hota hai taaki "khol rahi hoon" msg dikh jaye, phir app ka screen khulta hai
+  function later(fn) {
+    setTimeout(() => {
+      try { if (window.Assistant && window.Assistant.close) window.Assistant.close(); } catch (e) {}
+      setTimeout(() => { try { fn(); } catch (e) { say("⚠️ Ye khul nahi paya, khud se khol lo 🙏"); } }, 250);
+    }, 1000);
+  }
+  function tapGameCard(id) {
+    const btn = document.querySelector('[data-launchgame="' + id + '"]');
+    if (btn) { btn.click(); return; }
+    if (typeof window.openVisualModeSelect === "function") { window.openVisualModeSelect(id); return; }
+    say("⚠️ Ye game list me nahi mila, games tab se khol lo 🙏");
+  }
+
   /* ---------------- store frame helpers ---------------- */
   function toHttps(u) { try { return new URL(String(u), document.baseURI).href; } catch (e) { return ""; } }
   function customList() { const ci = g("customItems"); return Array.isArray(ci) ? ci : ls.get("sg_store_custom", []); }
@@ -216,6 +231,13 @@
     resetBots: () => BS().resetState && BS().resetState(),
     setBotLook: (u, patch) => BS().setBotLook && BS().setBotLook(u, patch),
     resetLook: (u) => BS().resetBotLook && BS().resetBotLook(u),
+    openTab: (name) => { if (!/^(tools|games|stories|ranking|tasks|store|chat|profile|bff)$/.test(name)) throw new Error("tab nahi mila"); later(() => call("showTab", name)); return true; },
+    openGame: (id) => { later(() => { call("showTab", "games"); setTimeout(() => tapGameCard(id), 300); }); return true; },
+    /* Mini ke saath khelna: game ko bot mode (free practice, sirf XP, coins nahi lagte) me seedha shuru karta hai */
+    playBotGame: (id, sub) => { later(() => { const r = call("launchStandardizedGame", id, { modeType: "bot", botTier: "standard", stake: 0, subMode: sub || "" }); if (r === undefined && typeof window.launchStandardizedGame !== "function") throw new Error("launcher nahi mila"); }); return true; },
+    openPartyCreate: () => { later(() => call("openCreatePartyRoomModal")); return true; },
+    openPartyMine: () => { later(() => call("openMyOwnedPartyRoom")); return true; },
+    openRoomCreate: () => { later(() => { call("showTab", "games"); setTimeout(() => call("openCreateRoomModal"), 300); }); return true; },
     openStudio: () => BS().openBotStudio && BS().openBotStudio(),
     openSettings: () => window.Assistant && window.Assistant.openSettings && window.Assistant.openSettings(),
     clearHistory: () => window.Assistant && window.Assistant.clearHistory && window.Assistant.clearHistory(),

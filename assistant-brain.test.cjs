@@ -275,6 +275,42 @@ const joined = (o) => o.bubbles.join(" | ") + " " + o.cards.map((c) => JSON.stri
   o = R(env, S, "Aarohi ko crown frame laga do"); chk("set_frame unaffected", o.intents[0] === "set_frame" || /frame/i.test(joined(o)) && !S.pending || o.intents[0] !== "store_frame", o.intents.join());
   o = R(env, S, "hello kaise ho"); chk("chat unaffected by frame feature", o.intents.indexOf("chat") >= 0, o.intents.join());
 })();
+(function openFlow() {
+  const env = mkEnv(), calls = [];
+  ["openTab", "openGame", "openPartyCreate", "openPartyMine", "openRoomCreate"].forEach((n) => { env.act[n] = (...a) => { calls.push([n].concat(a)); return true; }; });
+  const S = sess(env); const last = () => calls[calls.length - 1] || [];
+  let o;
+  const cases = [["ludo kholo", "openGame", "ludo"], ["jackaroo kholo yar", "openGame", "jackaroo"], ["jackroo khelna hai", "openGame", "jackaroo"], ["chalo uno khelte hain", "openGame", "uno"], ["chess chalu karo", "openGame", "chess_blitz"], ["8 ball pool open karo", "openGame", "pool_8ball"], ["trivia rush kholo", "openGame", "trivia_rush"],
+    ["store kholo", "openTab", "store"], ["ranking tab kholo", "openTab", "ranking"], ["tasks kholo", "openTab", "tasks"], ["profile open karo", "openTab", "profile"], ["games kholo", "openTab", "games"],
+    ["party room banao", "openPartyCreate"], ["ek party room kholo", "openPartyCreate"], ["mera party room kholo", "openPartyMine"], ["game room banao", "openRoomCreate"]];
+  cases.forEach((cs) => { calls.length = 0; o = R(env, S, cs[0]); const l = last(); chk("open: " + cs[0], l[0] === cs[1] && (cs[2] == null || l[1] === cs[2]), JSON.stringify(l) + " / " + o.intents.join()); });
+  calls.length = 0; o = R(env, S, "party room banao aur mujhe invite karo"); chk("open party + invite note", last()[0] === "openPartyCreate" && /Invite khud bhejna/.test(joined(o)), joined(o));
+  calls.length = 0; o = R(env, S, "ludo kholo aur dost ko invite kar"); chk("open game + invite note", last()[0] === "openGame" && /Invite khud bhejna/.test(joined(o)), joined(o));
+  calls.length = 0; o = R(env, S, "top 5 kaun"); chk("rank query not hijacked", calls.length === 0 && o.intents[0] === "top_rank", o.intents.join());
+  calls.length = 0; o = R(env, S, "ranking dikhao"); chk("ranking dikhao stays data", calls.length === 0, o.intents.join());
+  calls.length = 0; o = R(env, S, "store pe frame add karo naam X price 90", { images: [] }); chk("store frame not hijacked", calls.length === 0, o.intents.join());
+  calls.length = 0; o = R(env, S, "ludo kaisa game hai"); chk("ludo question not open", calls.length === 0, o.intents.join() + joined(o).slice(0, 60));
+  calls.length = 0; o = R(env, S, "hello kaise ho"); chk("chat still works", o.intents.indexOf("chat") >= 0 && calls.length === 0, o.intents.join());
+})();
+(function playMiniFlow() {
+  const env = mkEnv(); let vs = { w: 0, l: 0 };
+  env.store.get = (k, d) => (k === "sg_asst_vs" ? JSON.parse(JSON.stringify(vs)) : d); const origSet = env.store.set; env.store.set = (k, v) => { if (k === "sg_asst_vs") vs = v; else origSet && origSet(k, v); };
+  const S = sess(env); let o;
+  const card = (x) => (x.cards || []).find((c) => c.type === "challenge");
+  o = R(env, S, "mini chal game khelte hain"); chk("challenge card aaya", o.intents[0] === "play_with_mini" && card(o) && card(o).game && /Join/.test(joined(o)), o.intents.join() + joined(o).slice(0, 80));
+  o = R(env, S, "mere sath ludo khelo"); chk("ludo challenge 1v1", card(o) && card(o).game === "ludo" && card(o).sub === "1v1", JSON.stringify(card(o)));
+  o = R(env, S, "uno challenge"); chk("uno challenge", card(o) && card(o).game === "uno", JSON.stringify(card(o)));
+  o = R(env, S, "mini ke saath trivia khelna hai"); chk("unsupported game polite", !card(o) && /nahi hota/.test(joined(o)), joined(o).slice(0, 90));
+  R(env, S, "mere sath ludo khelo");
+  o = R(env, S, "main jeet gaya"); chk("jeet tally", vs.w === 1 && /1 : 0/.test(joined(o)) && card(o) && card(o).game === "ludo", JSON.stringify(vs) + joined(o).slice(0, 100));
+  o = R(env, S, "haar gaya yaar"); chk("haar tally", vs.l === 1 && /1 : 1/.test(joined(o)), JSON.stringify(vs) + joined(o).slice(0, 100));
+  o = R(env, S, "score kya hai"); chk("score show", /1 : 1/.test(joined(o)) && /barabar/.test(joined(o)), joined(o));
+  o = R(env, S, "rematch"); chk("rematch same game", card(o) && card(o).game === "ludo", JSON.stringify(card(o)));
+  o = R(env, S, "ludo kholo"); chk("ludo kholo still open_game", o.intents[0] === "open_game", o.intents.join());
+  const env2 = mkEnv(), S2 = sess(env2); env2.store.get = (k, d) => d;
+  o = R(env2, S2, "main jeet gaya"); chk("jeet bina game ke -> generic", /kisme jeete/.test(joined(o)), joined(o));
+  o = R(env2, S2, "main haar gaya zindagi me"); chk("haar zindagi -> comfort, no tally", !/Score/.test(joined(o)) && o.bubbles.length >= 1, joined(o).slice(0, 90));
+})();
 console.log("Flow tests: " + flowOk + "/" + flowN);
 const acc = 100 * ok / T.length;
 console.log("TOTAL intent sentences: " + T.length + " (+" + GIB.length + " gibberish)  accuracy " + acc.toFixed(1) + "% " + (acc >= 90 ? "✅ target met" : "❌ below 90%"));

@@ -97,7 +97,7 @@
   const VOCAB = new Set();
   const NOCORRECT = new Set(("kuch kaam nahi bahut yahan wahan abhi kabhi sabhi kaisa aisa waisa sirf thoda zyada kaafi pehle baad phir " +
     "theek thik sahi galat bilkul bhai dost mujhe tumhe hamein humein unhe inhe jaldi dobara pakka mana banao banana bana " +
-    "kaun kaise kyun kyu kaha kahan kidhar hata") .split(" "));
+    "kaun kaise kyun kyu kaha kahan kidhar hata ludo uno chess pool jackaroo jackroo jakaroo jaikaru jk party room trivia puzzle challenge rematch jeet jit jeeta haar hara haara score gaya gayi gya liya") .split(" "));
   function addVocab(words) { String(words).toLowerCase().split(/[\s,]+/).forEach((w) => { if (w.length >= 3) VOCAB.add(w); }); }
   function correctTokens(tokens, extraVocab) {
     const ev = extraVocab || [];
@@ -196,6 +196,14 @@
   I("set_frame", "ctrl", "frame:4 banner:4", [R(/\b(frame|banner)\b.*\b(laga|badal|set|rakh|kar|change)|\b(laga|set|badal)\b.*\b(frame|banner)/, 6)], { neg: "store:9 naya:3 new:3 banao:5" });
   I("store_frame", "ctrl", "frame:2 frames:2", [R(/\bstore\s+(pe|par|mein)\b.*\bframes?\b|\bframes?\b.*\bstore\b/, 11), R(/\b(naya|new)\s+frame\b|\bframes?\s+(add|banao|bana)\b/, 8),
     R(/\b(add|daal|dal|upload|publish|list)\b.*\bframes?\b|\bframes?\b.*\b(add|daal|dal|upload|publish|list)\b/, 9), R(/\bframes?\s*\/\s*\S+\.(webp|png|gif)/, 10), R(/\bstore\s+(pe|par|mein)\b.*\b(add|daal|dal|dalo|rakh|laga|list|publish|upload|bhej)\b|\b(list|add|publish|upload)\b.*\bstore\b/, 9)], { neg: "bots:3 hata:9" });
+  I("play_with_mini", "ctrl", "", [R(/\b(mini|tum|tera)\b.*\b(sath|saath)\b.*\b(khel\w*|game|play)\b|\b(khel\w*|game)\b.*\b(mini|tum|tera)\b.*\b(sath|saath)\b|\b(mere|mera|mujhse)\b.*\b(sath|saath)\b.*\bkhel\w*|\bkhel\w*\b.*\b(mere|mera)\b.*\b(sath|saath)\b/, 14),
+    R(/\bchallenge\b|\brematch\b/, 14), R(/\bmini\b.*\b(game|khel\w*)\b|\b(game|khel\w*)\b.*\bmini\b/, 14), R(/\b(tum|tu)\b.*\bkhel(ogi|egi|oge|ega)\b|\bmujhse\b.*\bkhel\w*/, 14),
+    R(/\b(ek\s+aur|dobara|phir\s+se)\b.*\b(game|khel\w*|match|round)\b/, 13)], { neg: "frame:6 party:6 invite:3" });
+  I("game_result", "ctrl", "", [R(/\b(jeet|jit|jeeta|jita)\b.*\b(gaya|gayi|gya|liya|lia|hu|hoon)\b|\bmaine\b.*\b(jeet|jit|jeeta|haar|hara)\w*|\b(haar|hara|haara)\b.*\b(gaya|gayi|gya|hu|hoon)\b|\bmain\b.*\b(jeet|jit|haar|hara)\w*/, 14), R(/\b(humara|hamara|mera\s+aur\s+tera|hum\s+dono\s+ka)\s+score|\bscore\s+kya\b|\bkaun\s+aage\b|\bjeet\s+haar\b/, 14)], { neg: "bots:5 bot:5 ranking:5 rank:5" });
+  I("open_game", "ctrl", "", [R(/\b(ludo|uno|chess|pool|eightball|8\s*ball|jackaroo|jackroo|jakaroo|jaikaru|jk|budget\s*clash|couple\s*arena|bestie|trap\s*door|tile\s*race|pocket\s*territory|mind\s*clash|mind\s*sync|number\s*match|speed\s*math|brain\s*puzzle|word\s*duel|trivia|love\s*meter|most\s*likely)\b.*\b(khol\w*|open|chalu|start|shuru|khel\w*|launch|play|chal\w*|le\s*chal|jao)\b|\b(khol\w*|open|chalu|start|shuru|khel\w*|launch|play|chal\w*|le\s*chal|jao)\b.*\b(ludo|uno|chess|pool|8\s*ball|jackaroo|jackroo|jakaroo|jaikaru|jk|budget\s*clash|couple\s*arena|bestie|trap\s*door|tile\s*race|pocket\s*territory|mind\s*clash|mind\s*sync|number\s*match|speed\s*math|brain\s*puzzle|word\s*duel|trivia|love\s*meter|most\s*likely)\b/, 12)], { neg: "frame:6 store:4 gift:6 rank:4" });
+  I("open_party", "ctrl", "", [R(/\b(party|partyroom)\b.*\b(bana\w*|create|khol\w*|open|start|shuru|chalu)\b|\b(bana\w*|create|khol\w*|open|start|shuru|chalu)\b.*\b(party|partyroom)\b/, 20)], { neg: "kaun:6 kitne:6 kahan:6 kitna:6 frame:6" });
+  I("open_room", "ctrl", "", [R(/\b(game\s+)?room\b.*\b(bana\w*|create|host)\b|\b(bana\w*|create|host)\b.*\broom\b/, 10)], { neg: "party:6 frame:6" });
+  I("open_tab", "ctrl", "", [R(/\b(store|shop|ranking|leaderboard|tasks?|profile|chats?|games?|tools?|stories|story|bff)\b.*\b(khol\w*|open|jao|le\s*chal)\b|\b(khol\w*|open|le\s*chal|jao)\b.*\b(store|shop|ranking|leaderboard|tasks?|profile|chats?|games?|tools?|stories|story|bff)\b/, 10)], { neg: "frame:6 add:6 daal:6 gift:6" });
   I("frame_files", "ctrl", "", [R(/\bframes?\b.*\b(files?|folder|list|dikha|kaun\s+kaun|konse|kitne|available|hai\s+kya|kya\s+kya)\b|\b(files?|folder)\b.*\bframes?\b|\bkaun\s+kaun\s+(se\s+|sa\s+)?frames?\b|\bsab\s+frames?\s+dikha/, 10)], { neg: "laga:6 add:6 daal:6 upload:6 hata:6" });
   I("store_frame_undo", "ctrl", "", [R(/\b(last|pichla|abhi\s+wala|jo\s+abhi)\b.*\bframe\b.*\b(hata|wapas)\b|\bframe\b.*\bstore\s+se\b.*\bhata\b|\bstore\s+se\b.*\bframe\b.*\bhata\b|\bframe\b.*\bhata\b.*\bstore\b/, 14)]);
   I("reset_look", "ctrl", "", [R(/\b(dp|look|frame|photo)\s+reset|\boriginal\s+(dp|look)|\breset\s+(dp|look)/, 11)]);
@@ -962,6 +970,71 @@
     if (bs.length === 1) return runAct(c, "setBotLook", [bs[0].uid, { [key]: id }], first(bs[0].name) + " ko " + label + " " + key + " laga diya ✨");
     return confirmAsk(c, "setManyLook", [bs.map((b) => b.uid), { [key]: id }], bs.length + " bots ko " + label + " " + key + " laga dun?");
   };
+  /* ---- Mini ke saath game: challenge card -> Join -> bot mode, phir jeet/haar ka score ---- */
+  const PLAY_WITH = { ludo: "1v1", uno: "classic", chess_blitz: "", pool_8ball: "", jackaroo: "1v1", tile_race: "", trap_door: "", mind_clash: "", pocket_territory: "", number_match: "duel", budget_clash: "ten_vs_cr" };
+  const PLAY_EMOJI = { ludo: "🎲", uno: "🃏", chess_blitz: "♟️", pool_8ball: "🎱", jackaroo: "🂡", tile_race: "🏁", trap_door: "🚪", mind_clash: "🧠", pocket_territory: "🟦", number_match: "🔢", budget_clash: "💰" };
+  const vsGet = (env) => { try { return Object.assign({ w: 0, l: 0 }, env.store.get("sg_asst_vs", { w: 0, l: 0 })); } catch (e) { return { w: 0, l: 0 }; } };
+  const vsPut = (env, v) => { try { env.store.set("sg_asst_vs", v); } catch (e) {} };
+  const recentChallenge = (S, env) => S.lastChallenge && nowOf(env).getTime() - S.lastChallenge.ts < 6 * 3600 * 1000 ? S.lastChallenge : null;
+  function challengeCard(S, env, g) {
+    S.lastChallenge = { game: g[0], label: g[2], ts: nowOf(env).getTime(), asked: false };
+    return { type: "challenge", title: "🎮 Mini ka challenge", game: g[0], sub: PLAY_WITH[g[0]] || "", label: g[2], emoji: PLAY_EMOJI[g[0]] || "🎮" };
+  }
+  H.play_with_mini = (c) => {
+    const low = c.raw.toLowerCase(), named = OPEN_GAMES.find((x) => x[1].test(low)), last = recentChallenge(c.S, c.env);
+    if (named && PLAY_WITH[named[0]] === undefined) return { bubbles: [named[2] + " me mere saath khelna abhi nahi hota 🙈 Ludo, UNO, Chess, 8-Ball, Jackaroo, Tile Race, Trap Door, Mind Clash, Pocket Territory, Number Match ya Budget Clash try karo!"] };
+    let g = named;
+    if (!g && /\b(rematch|dobara|phir\s*se|ek\s+aur)\b/.test(low) && last) g = OPEN_GAMES.find((x) => x[0] === last.game);
+    const picked = !g;
+    if (!g) { const pool = OPEN_GAMES.filter((x) => PLAY_WITH[x[0]] !== undefined && (!last || x[0] !== last.game) && ["ludo", "uno", "chess_blitz", "pool_8ball", "jackaroo"].indexOf(x[0]) >= 0); g = pool[Math.floor(Math.random() * pool.length)]; }
+    const card = challengeCard(c.S, c.env, g), v = vsGet(c.env);
+    const intro = picked ? "Chalo " + c.S.cfg.callMe + "! Main chun leti hoon: " + g[2] + " " + card.emoji + " 😎" : "Challenge accepted! " + g[2] + " " + card.emoji + " — tum vs main 😏";
+    return { bubbles: [intro, "Free practice hai (sirf XP, coins nahi lagenge). Neeche Join dabao 👇" + ((v.w + v.l) ? "\nAbhi score → Tum " + v.w + " : " + v.l + " Mini" : "")], cards: [card] };
+  };
+  H.game_result = (c) => {
+    const low = c.raw.toLowerCase(), v = vsGet(c.env), last = recentChallenge(c.S, c.env);
+    const lose = /\b(haar|hara|haara|lost|lose)\b/.test(c.n) || /\b(haar|haara|lost)\b/.test(low), win = !lose && (/\b(jeet|jit|jeeta|jita|won|win)\w*/.test(low) || /\b(jeet|jit)\b/.test(c.n));
+    if (!lose && !win) return { bubbles: [(v.w + v.l) ? "Score: Tum " + v.w + " : " + v.l + " Mini " + (v.w > v.l ? "😤 tum aage ho" : v.l > v.w ? "😜 main aage hoon" : "🤝 barabar") : "Abhi tak humne koi game khela hi nahi 😄 ‘Mini challenge’ bolo!"] };
+    if (!last && !/\b(game|match|khel|ludo|uno|chess|pool|jackaroo|mini|round)\w*/.test(low)) {          // koi game ka zikr nahi: ye shayad aam baat hai
+      if (win) return { bubbles: ["Wah " + c.S.cfg.callMe + "! 🎉 kisme jeete? ‘mini challenge’ bolo to mere saath bhi khel lo 😜"] };
+      if (/zindagi|life|kuch\s+nahi|himmat|fail|mushkil|sab\s+kuch|thak/.test(low)) { const hit = chatFind(c.raw, c.S, c.env); if (hit) return { bubbles: [LN.fill(LN.pick(hit.item.a, hit.item.pool), ctxOf(c.S))] }; }
+      return { bubbles: ["Arre kisme haar gaye {boss}? 🥺 koi baat nahi, ‘mini challenge’ bolo, mere saath khelte hain".replace("{boss}", c.S.cfg.callMe)] };
+    }
+    if (win) v.w++; else v.l++; vsPut(c.env, v);
+    const sc = "Tum " + v.w + " : " + v.l + " Mini";
+    const wl = win ? ["Wah " + c.S.cfg.callMe + "! 🎉 mubarak ho, aaj to tum jeet gaye 😤", "Arre waah! 👏 jeet gaye? agli baar main nahi chhodungi 😜", "Hmm, aaj tumhara din tha 😌 mubarak!"] : ["Yay! 🥳 main jeet gayi! par tumne achha khela 😜", "Hehe 😎 meri jeet! ab to rematch banta hai", "Koi baat nahi " + c.S.cfg.callMe + " 🥺 agli baar zaroor jeetoge"];
+    const out = { bubbles: [wl[Math.floor(Math.random() * wl.length)], "Score → " + sc + (v.w === v.l ? " 🤝" : v.w > v.l ? " (tum aage)" : " (main aage)") + "\nRematch? ‘rematch’ bolo 🔁"] };
+    if (last) { const g = OPEN_GAMES.find((x) => x[0] === last.game); if (g) out.cards = [challengeCard(c.S, c.env, g)]; }
+    return out;
+  };
+  /* ---- "kholo" shortcuts: app ke tabs, games, party room, game room ---- */
+  const OPEN_GAMES = [
+    ["jackaroo", /\b(jackaroo|jackroo|jakaroo|jaikaru|jk)\b/, "Jackaroo"], ["ludo", /\bludo\b/, "Ludo Royal 3D"], ["uno", /\buno\b/, "UNO"],
+    ["chess_blitz", /\bchess\b/, "Chess Blitz"], ["pool_8ball", /\b(pool|8\s*ball)\b/, "8-Ball Pool"], ["budget_clash", /\bbudget\s*clash\b/, "Budget Clash"],
+    ["couple_mind_sync", /\bmind\s*sync\b/, "Mind Sync"], ["couple_love_meter", /\blove\s*meter\b/, "Love & Vibe Meter"], ["couple_most_likely", /\bmost\s*likely\b/, "Who's Most Likely?"],
+    ["couple_arena", /\b(couple\s*arena|bestie)\b/, "Couple & Bestie Arena"], ["trap_door", /\btrap\s*door\b/, "Trap Door Duel"], ["tile_race", /\btile\s*race\b/, "Tile Race"],
+    ["pocket_territory", /\bpocket\s*territory\b/, "Pocket Territory"], ["mind_clash", /\bmind\s*clash\b/, "Mind Clash"], ["number_match", /\bnumber\s*match\b/, "Number Match"],
+    ["speed_math", /\bspeed\s*math\b/, "Speed Math"], ["brain_puzzle", /\bbrain\s*puzzle\b/, "Brain Puzzle"], ["word_duel", /\bword\s*duel\b/, "Word Duel"], ["trivia_rush", /\btrivia\b/, "Trivia Rush"]
+  ];
+  const OPEN_TABS = [["store", /\b(store|shop)\b/, "Store 🛍️"], ["ranking", /\b(ranking|leaderboard)\b/, "Ranking 🏆"], ["tasks", /\btasks?\b/, "Tasks ✅"], ["profile", /\bprofile\b/, "Profile 👤"],
+    ["chat", /\bchats?\b/, "Chat 💬"], ["games", /\bgames?\b/, "Games 🎮"], ["tools", /\btools?\b/, "Tools 🧰"], ["stories", /\b(stories|story)\b/, "Stories 📖"], ["bff", /\bbff\b/, "BFF 💞"]];
+  const inviteNote = (low) => (/\b(invite|bula|bulao|bulana)\w*/.test(low) ? "\n(Invite khud bhejna abhi seekh rahi hoon 🙏 screen khulne ke baad andar ke invite button se bula lo.)" : "");
+  H.open_game = (c) => {
+    const low = c.raw.toLowerCase(), g = OPEN_GAMES.find((x) => x[1].test(low));
+    if (!g) return { bubbles: ["Kaun sa game kholun? Ludo, UNO, Chess, 8-Ball, Jackaroo... naam bolo 🎮"] };
+    return runAct(c, "openGame", [g[0]], g[2] + " khol rahi hoon 🎮" + inviteNote(low));
+  };
+  H.open_party = (c) => {
+    const low = c.raw.toLowerCase(), mine = /\b(mera|meri|apna|apni|my)\b/.test(low) && !/\b(naya|new|bana\w*|create)\b/.test(low);
+    return runAct(c, mine ? "openPartyMine" : "openPartyCreate", [], (mine ? "Tera party room khol rahi hoon 🎉" : "Party room banane ka screen khol rahi hoon 🎉") + inviteNote(low));
+  };
+  H.open_room = (c) => runAct(c, "openRoomCreate", [], "Game room banane ka screen khol rahi hoon 🎲" + inviteNote(c.raw.toLowerCase()));
+  H.open_tab = (c) => {
+    const low = c.raw.toLowerCase(), t = OPEN_TABS.find((x) => x[1].test(low));
+    if (!t) return { bubbles: ["Kaun sa tab kholun? Store, Ranking, Tasks, Profile, Chat, Games, Tools ya Stories 🙂"] };
+    return runAct(c, "openTab", [t[0]], t[2] + " khol rahi hoon");
+  };
+
   /* ---- frames/ folder ke animated frames: dikhana, store me add karna, wapas hatana ---- */
   const kb = (n) => (n >= 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB");
   const ORD = { pehla: 1, pehli: 1, doosra: 2, dusra: 2, doosri: 2, teesra: 3, teesri: 3, chautha: 4, chauthi: 4, paanchwa: 5, panchwa: 5, paanchwi: 5, chhatha: 6 };
@@ -1079,12 +1152,15 @@
     "🎁 'aaj kitne gift mile', 'gift wallet', 'reward cap'", "📊 'daily report', 'app theek hai?', 'errors dikhao'",
     "📝 'yaad dilao: ...', 'notes dikhao', '10 min baad yaad dilana', '25*4+10'",
     "🎛️ 'Aarohi chup kar 30 min', 'sab bots on', 'reward cap 10 kar', 'Diwali wish'",
-    "📷 photo attach karke: 'sab bots ka dp laga do' / 'ladki bots ko'", "🖼️ 'Vikram ko crown frame laga do', 'frames dikhao' (app ki animated files), 'frame 2 store pe add karo naam Royal price 150', 'sab frames store pe add karo', animated .webp 📎 attach karke 'store pe add karo', 'last frame store se hata do'",
+    "📷 photo attach karke: 'sab bots ka dp laga do' / 'ladki bots ko'", "🎤 Mic dabao aur bolo (Hindi/Hinglish). Mic ko lamba dabao = Voice mode: Mini bolke jawab degi aur khud sunegi",
+    "🎮 'mini chal game khelte hain', 'mere saath ludo khelo', 'challenge' (Mini card bhejegi, Join dabao), baad me 'main jeet gaya' / 'haar gaya', 'rematch', 'score kya hai'",
+    "🧭 'ludo kholo', 'jackaroo kholo', 'party room banao', 'mera party room kholo', 'game room banao', 'store kholo', 'ranking kholo', 'tasks kholo'",
+    "🖼️ 'Vikram ko crown frame laga do', 'frames dikhao' (app ki animated files), 'frame 2 store pe add karo naam Royal price 150', 'sab frames store pe add karo', animated .webp 📎 attach karke 'store pe add karo', 'last frame store se hata do'",
     "🧠 Sikhao: 'seekh: sawal = jawab', 'alias: bhai = top 5', 'macro: subah = report ; top 5 ; bots online', 'yaad rakh: mera fav game ludo hai', 'sahi: ...'",
     "💬 Aur baatein bhi: joke, shayari, riddle, flirt (halka 😜), 'serious baat karo'"] }] });
 
   /* ----------------------------- REPLY ------------------------------- */
-  const EXAMPLES = { frame_files: "frames dikhao", store_frame: "frame 2 store pe add karo", top_rank: "top 5 kaun", my_rank: "meri rank kya hai", top_coins: "sabse zyada coins kiske paas", top_gifter: "kaun sabse zyada gift deta hai",
+  const EXAMPLES = { play_with_mini: "mini mere saath ludo khelo", game_result: "main jeet gaya", open_game: "ludo kholo", open_party: "party room banao", open_tab: "store kholo", frame_files: "frames dikhao", store_frame: "frame 2 store pe add karo", top_rank: "top 5 kaun", my_rank: "meri rank kya hai", top_coins: "sabse zyada coins kiske paas", top_gifter: "kaun sabse zyada gift deta hai",
     top_charm: "sabse zyada charm kiske paas", who_online: "kaun online hai", new_players: "naye players kaun", player_info: "Aarohi ki profile dikhao",
     bots_online: "kaun se bots online hain", bots_count: "kitne bots hain", bot_status: "Aarohi abhi kya kar rahi hai", bot_talkative: "kaun sabse zyada bolta hai",
     bot_mood: "kis bot ka mood kharab hai", bot_beat_me: "kis bot ne mujhe sabse zyada haraya", bot_bff: "kaun mera BFF hai", gifts_today: "aaj kitne gift mile",
