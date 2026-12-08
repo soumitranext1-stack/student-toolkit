@@ -65,10 +65,26 @@
     return Promise.resolve(p.listen({ lang: lang || "hi-IN" })).then(function (r) { return (r && r.text) || ""; });
   }
 
+  // Google login ke liye: Firebase > Authentication > Sign-in method > Google > "Web client ID" yahan paste karo
+  var WEB_CLIENT_ID = "PASTE_WEB_CLIENT_ID_HERE";
+
+  // Android ka native Google sign-in; Google ID token deta hai (firebase.js is se login karta hai)
+  function googleIdToken() {
+    var p = P();
+    if (!p) return Promise.reject(new Error("no-plugin"));
+    if (!WEB_CLIENT_ID || WEB_CLIENT_ID.indexOf("PASTE") === 0) {
+      return Promise.reject(new Error("Web client ID set nahi hai (jarvis-phone.js me)"));
+    }
+    return Promise.resolve(p.googleSignIn({ clientId: WEB_CLIENT_ID })).then(function (r) {
+      if (!r || !r.idToken) throw new Error("Google token nahi mila");
+      return r.idToken;
+    });
+  }
+
   function status() {
     var p = P();
     return p ? Promise.resolve(p.status()) : Promise.resolve({ native: false });
   }
 
-  w.JarvisPhone = { isNative: isNative, run: run, listen: listen, status: status };
+  w.JarvisPhone = { isNative: isNative, run: run, listen: listen, status: status, googleIdToken: googleIdToken };
 })(window);
