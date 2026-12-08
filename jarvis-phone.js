@@ -66,7 +66,7 @@
   }
 
   // Google login ke liye: Firebase > Authentication > Sign-in method > Google > "Web client ID" yahan paste karo
-  var WEB_CLIENT_ID = "PASTE_WEB_CLIENT_ID_HERE";
+  var WEB_CLIENT_ID = "1042366074383-c1rritd6r5oukle19agvla7oq4dee3su.apps.googleusercontent.com";
 
   // Android ka native Google sign-in; Google ID token deta hai (firebase.js is se login karta hai)
   function googleIdToken() {
