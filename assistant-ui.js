@@ -4,6 +4,102 @@
    • Offline: koi network call nahi, Firestore mein kuch nahi (history sirf localStorage)
    ===================================================================== */
 "use strict";
+/* ---- mic module (assistant-voice.js ka andar-wala copy, taaki alag file ki zarurat na pade) ---- */
+(function (root) {
+  /* ---------- Devanagari -> Roman Hinglish (halka, rule-based) ---------- */
+  const CONS = { "क": "k", "ख": "kh", "ग": "g", "घ": "gh", "ङ": "ng", "च": "ch", "छ": "chh", "ज": "j", "झ": "jh", "ञ": "n", "ट": "t", "ठ": "th", "ड": "d", "ढ": "dh", "ण": "n",
+    "त": "t", "थ": "th", "द": "d", "ध": "dh", "न": "n", "प": "p", "फ": "ph", "ब": "b", "भ": "bh", "म": "m", "य": "y", "र": "r", "ल": "l", "व": "v", "श": "sh", "ष": "sh", "स": "s", "ह": "h",
+    "क़": "q", "ख़": "kh", "ग़": "g", "ज़": "z", "ड़": "r", "ढ़": "rh", "फ़": "f", "य़": "y", "ळ": "l" };
+  const NUKTA = { "क": "q", "ख": "kh", "ग": "g", "ज": "z", "ड": "r", "ढ": "rh", "फ": "f", "य": "y" };
+  const VOW = { "अ": "a", "आ": "a", "इ": "i", "ई": "i", "उ": "u", "ऊ": "u", "ऋ": "ri", "ए": "e", "ऐ": "ai", "ओ": "o", "औ": "au", "ऑ": "o", "ऍ": "e" };
+  const MATRA = { "ा": "a", "ि": "i", "ी": "i", "ु": "u", "ू": "u", "ृ": "ri", "े": "e", "ै": "ai", "ो": "o", "ौ": "au", "ॉ": "o", "ॅ": "e" };
+  const DIGITS = { "०": "0", "१": "1", "२": "2", "३": "3", "४": "4", "५": "5", "६": "6", "७": "7", "८": "8", "९": "9" };
+  const VIRAMA = "्", NUKTA_MARK = "़";
+  const isDeva = (ch) => ch >= "\u0900" && ch <= "\u097F";
+
+  function convertWord(w) {
+    let out = "";
+    const chars = Array.from(w);
+    for (let i = 0; i < chars.length; i++) {
+      const ch = chars[i], nx = chars[i + 1];
+      if (DIGITS[ch]) { out += DIGITS[ch]; continue; }
+      if (VOW[ch]) { out += VOW[ch]; continue; }
+      if (ch === "ं" || ch === "ँ") { out += "n"; continue; }
+      if (ch === "ः") { out += "h"; continue; }
+      if (ch === "।" || ch === "॥") { out += "."; continue; }
+      if (ch === "\u200c" || ch === "\u200d" || ch === NUKTA_MARK) continue;
+      if (CONS[ch]) {
+        let r = CONS[ch], j = i + 1;
+        if (chars[j] === NUKTA_MARK) { if (NUKTA[ch]) r = NUKTA[ch]; j++; }
+        const next = chars[j];
+        if (next === VIRAMA) { out += r; i = j; continue; }                  // halant: koi vowel nahi (jaise 'kya' ka k)
+        if (next && MATRA[next]) { out += r + MATRA[next]; i = j; continue; }  // matra vowel deta hai
+        // koi matra nahi: inherent 'a', par shabd ke ant me nahi (kar, tum, thik)
+        const rest = chars.slice(j).filter((c) => c !== "\u200c" && c !== "\u200d");
+        const atEnd = rest.length === 0 || rest.every((c) => c === "ं" || c === "ँ" || c === "ः" || c === "।");
+        // beech ka 'a' girana: agla akshar matra wala ho aur pichhle akshar me vowel ho (tumse, karni, rahta)
+        let k = j + 1; if (chars[k] === NUKTA_MARK) k++;
+        const nextHasMatra = !!(CONS[chars[j]] && MATRA[chars[k]]);
+        const prevVowel = /[aeiou]$/.test(out);
+        const dropMid = !atEnd && out.length > 0 && prevVowel && nextHasMatra;
+        out += r + (atEnd || dropMid ? "" : "a");
+        i = j - 1;
+        continue;
+      }
+      if (MATRA[ch]) { out += MATRA[ch]; continue; }
+      out += ch;
+    }
+    return out;
+  }
+  function devaToRoman(text) {
+    const s = String(text == null ? "" : text);
+    if (!Array.from(s).some(isDeva)) return s;
+    return s.replace(/[\u0900-\u097F\u200c\u200d]+/g, (w) => convertWord(w)).replace(/\s+/g, " ").trim();
+  }
+
+  /* ---------- SpeechRecognition wrapper ---------- */
+  const SR = () => root.SpeechRecognition || root.webkitSpeechRecognition || null;
+  const supported = () => !!SR();
+
+  // opts: { lang, onInterim(text), onFinal(text), onEnd({text, error}) }
+  function listen(opts) {
+    const Rec = SR(); if (!Rec) { if (opts.onEnd) opts.onEnd({ text: "", error: "unsupported" }); return { stop() {} }; }
+    const o = opts || {}, lang = o.lang || "hi-IN", rec = new Rec();
+    rec.lang = lang; rec.interimResults = true; rec.continuous = false; rec.maxAlternatives = 1;
+    let finalText = "", lastText = "", err = "", ended = false, stopped = false;
+    const fix = (t) => (/^hi/i.test(lang) ? devaToRoman(t) : String(t || "").trim());
+    const finish = () => {
+      if (ended) return; ended = true;
+      const text = fix(finalText || lastText);
+      if (o.onEnd) o.onEnd({ text, error: err && !text ? err : (stopped && !text ? "stopped" : "") });
+    };
+    rec.onresult = (ev) => {
+      let fin = "", tmp = "";
+      for (let i = ev.resultIndex; i < ev.results.length; i++) { const r = ev.results[i], t = (r[0] && r[0].transcript) || ""; if (r.isFinal) fin += t; else tmp += t; }
+      if (fin) { finalText += (finalText ? " " : "") + fin; lastText = finalText; if (o.onFinal) o.onFinal(fix(finalText)); }
+      else if (tmp) { lastText = (finalText ? finalText + " " : "") + tmp; if (o.onInterim) o.onInterim(fix(lastText)); }
+    };
+    rec.onerror = (ev) => { err = (ev && ev.error) || "error"; };
+    rec.onend = finish;
+    try { rec.start(); } catch (e) { err = "start-failed"; finish(); }
+    return { stop() { stopped = true; try { rec.stop(); } catch (e) {} }, abort() { stopped = true; try { rec.abort(); } catch (e) {} } };
+  }
+
+  const ERR_TEXT = {
+    "not-allowed": "Mic ki permission do (browser/site settings me Microphone allow karo) 🎤",
+    "service-not-allowed": "Mic ki permission do (browser/site settings me Microphone allow karo) 🎤",
+    "network": "Mic ke liye internet chahiye 📶",
+    "no-speech": "Kuch suna nahi, dobara bolo 🎤",
+    "audio-capture": "Mic nahi mila, check karo 🎤",
+    "unsupported": "Is browser me mic support nahi (Android Chrome use karo) 🎤",
+    "start-failed": "Mic shuru nahi ho paya, ek baar phir tap karo 🎤"
+  };
+
+  const API = { devaToRoman, listen, supported, ERR_TEXT };
+  if (typeof module !== "undefined" && module.exports) module.exports = API;
+  else root.MiniVoice = API;
+})(typeof window !== "undefined" ? window : globalThis);
+
 (function () {
   const HKEY = "sg_asst_hist", UKEY = "sg_asst_ui2", RKEY = "sg_asst_lastreport";
   let pushed = false, S = null, env = null, started = false, busy = false, pendingImgs = [], el = {};
@@ -62,6 +158,8 @@
   #miniIn{display:flex;gap:6px;padding:8px 10px;padding-bottom:max(8px,env(safe-area-inset-bottom));border-top:1px solid var(--mline);background:var(--mbg)}
   #miniIn input[type=text]{flex:1;min-width:0;font-size:16px;padding:9px 12px;border-radius:20px;border:1px solid var(--mline);background:var(--mcard);color:var(--mfg);outline:0}
   #miniIn button{border:0;border-radius:50%;width:40px;height:40px;font-size:18px;cursor:pointer;background:var(--mcard);color:var(--mfg);border:1px solid var(--mline)}
+  #miniToast{position:absolute;left:50%;bottom:92px;transform:translate(-50%,10px);max-width:88%;background:#2b1a3a;color:#fff;padding:9px 15px;border-radius:16px;font-size:13px;font-weight:600;line-height:1.35;text-align:center;opacity:0;pointer-events:none;transition:.2s;z-index:99999}#miniToast.on{opacity:1;transform:translate(-50%,0)}
+  #miniMic{touch-action:manipulation;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
   #miniIn button.rec{background:#ff3b6b;color:#fff;border:0;animation:miniPulse 1s infinite}
   @keyframes miniPulse{0%{box-shadow:0 0 0 0 rgba(255,59,107,.6)}70%{box-shadow:0 0 0 10px rgba(255,59,107,0)}100%{box-shadow:0 0 0 0 rgba(255,59,107,0)}}
   #miniIn button.send{background:linear-gradient(135deg,#ff6fc8,#8f6bff);color:#fff;border:0}
@@ -108,10 +206,23 @@
     const tick = () => { n++; if (!ss || (!ss.speaking && !ss.pending) || n > 100) setTimeout(cb, 350); else setTimeout(tick, 200); };
     setTimeout(tick, 250);
   }
+  function micWhy() {
+    const ua = navigator.userAgent || "";
+    if (!window.isSecureContext) return "Mic ke liye app https par khulna chahiye 🔒 (abhi secure nahi hai).";
+    if (/; wv\)|\bwv\b|FBAN|FBAV|Instagram|Line\//i.test(ua)) return "Ye app kisi in-app browser/WebView me khula hai, wahan mic nahi chalta 🎤 Chrome me kholo, ya Chrome ke menu se ‘Add to Home screen’ karke kholo.";
+    if (/iPhone|iPad|iPod/i.test(ua)) return "iPhone ke browser me mic ka ye feature nahi chalta 🎤 Android Chrome me try karo.";
+    return "Is browser me mic (speech recognition) support nahi hai 🎤 Android Chrome use karo.";
+  }
+  async function micTest() {
+    const V = window.MiniVoice, ua = navigator.userAgent || "";
+    let perm = "?"; try { if (navigator.permissions) perm = (await navigator.permissions.query({ name: "microphone" })).state; } catch (e) {}
+    return "🎤 Mic test:\n• Module: " + (V ? "ok" : "NAHI mila") + "\n• Speech support: " + (V && V.supported() ? "haan" : "nahi") + "\n• https/secure: " + (window.isSecureContext ? "haan" : "NAHI") + "\n• Mic permission: " + perm + "\n• Browser: " + (/Chrome\/(\d+)/.exec(ua) ? "Chrome " + /Chrome\/(\d+)/.exec(ua)[1] : ua.slice(0, 40)) + (/; wv\)/i.test(ua) ? " (WebView ⚠️)" : "") + "\n" + (V && V.supported() ? "Ab 🎤 dabao aur bolo." : micWhy());
+  }
   function startMic() {
-    const V = window.MiniVoice; if (!V) { toastMsg("Mic module nahi mila"); return; }
-    if (!V.supported()) { voiceMode = false; micUi(false); toastMsg(V.ERR_TEXT.unsupported); return; }
-    if (rec || busy) return;
+    const V = window.MiniVoice; if (!V) { micSay("Mic module load nahi hua 🙈 app ek baar band karke dobara kholo (ya cache saaf karo)."); return; }
+    if (!V.supported()) { voiceMode = false; micUi(false); micSay(micWhy()); return; }
+    if (busy) { toastMsg("Mini jawab de rahi hai, ek second ruko 🙂"); return; }
+    if (rec) return;
     stopSpeak(); micUi(true); const tok = ++recTok;
     rec = V.listen({
       lang: ttsCfg().mic || "hi-IN",
@@ -128,7 +239,7 @@
           if (voiceMode) { voiceMode = false; micUi(false); toastMsg("Kuch suna nahi, voice mode band 🎧"); return; }
         }
         if (e === "not-allowed" || e === "service-not-allowed" || e === "audio-capture" || e === "unsupported") voiceMode = false;
-        toastMsg(V.ERR_TEXT[e] || ("Mic error: " + e)); micUi(false);
+        micSay(V.ERR_TEXT[e] || ("Mic error: " + e)); micUi(false);
       }
     });
   }
@@ -208,6 +319,7 @@
     if (voiceMode) afterSpeech(() => { if (voiceMode && el.app && el.app.classList.contains("show") && !rec) startMic(); });
   }
   async function send(text) {
+    if (/^\s*mic\s*(test|check|kaam|diagnos\w*)/i.test(String(text || ""))) { bubble({ from: "me", text: String(text).trim(), ts: Date.now() }, true); micSay(await micTest()); return; }
     text = String(text == null ? "" : text).trim();
     const imgs = pendingImgs.slice(); if (!text && !imgs.length) return;
     if (busy) return; busy = true;
@@ -364,7 +476,17 @@
     };
   }
   function closeSettings() { if (el.set) el.set.classList.remove("show"); }
-  function toastMsg(t) { if (typeof toast === "function") toast(t); }
+  function toastMsg(t) {
+    if (el.app && el.app.classList.contains("show")) { miniToast(t); return; }
+    if (typeof toast === "function") toast(t);
+  }
+  let mtT = null;
+  function miniToast(t) {
+    let b = $q("#miniToast", el.app); if (!b) { b = document.createElement("div"); b.id = "miniToast"; el.app.appendChild(b); }
+    b.textContent = t; b.classList.add("on"); clearTimeout(mtT); mtT = setTimeout(() => b.classList.remove("on"), 3200);
+  }
+  // mic wale zaruri msg chat me bhi dikhao (taaki chhoot na jaye)
+  function micSay(t) { try { bubble({ from: "her", text: t, ts: Date.now() }, true); } catch (e) {} toastMsg(t); }
   function clearHistory() { ls.set(HKEY, []); if (el.msgs) el.msgs.innerHTML = ""; bubble({ from: "her", text: "History saaf ✨ ab fresh start " + S.cfg.callMe + "!", ts: Date.now() }, true); return true; }
 
   /* ------------------------------ build UI ------------------------------ */
@@ -399,9 +521,10 @@
     $q("#miniGiftBtn", app).onclick = openGiftSheet;
     (function () {
       const mic = $q("#miniMic", app); let t0 = 0;
-      mic.onpointerdown = () => { t0 = Date.now(); };
-      mic.onpointerup = () => { const held = Date.now() - t0; t0 = 0; if (held >= 650) toggleVoiceMode(); else tapMic(); };      // lamba dabao = voice mode, tap = ek baar bolo
-      mic.onpointercancel = () => { t0 = 0; }; mic.oncontextmenu = (e) => e.preventDefault();
+      mic.addEventListener("pointerdown", () => { t0 = Date.now(); });
+      mic.addEventListener("pointercancel", () => { t0 = 0; });
+      mic.addEventListener("contextmenu", (e) => e.preventDefault());
+      mic.addEventListener("click", () => { const held = t0 ? Date.now() - t0 : 0; t0 = 0; if (held >= 650) toggleVoiceMode(); else tapMic(); });   // click = har device par bharosemand; lamba dabao = voice mode
     })();
     document.addEventListener("visibilitychange", () => { if (document.hidden) { voiceMode = false; stopMic(); } });
     $q("#miniFile", app).onchange = async (e) => {
