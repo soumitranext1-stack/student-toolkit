@@ -98,6 +98,7 @@ jobs:
           import androidx.credentials.exceptions.GetCredentialException;
 
           import com.google.android.libraries.identity.googleid.GetGoogleIdOption;
+          import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption;
           import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential;
 
           import com.getcapacitor.JSObject;
@@ -404,6 +405,49 @@ jobs:
 
               /* ---------------- Google login (native), WebView me browser wala login nahi chalta ---------------- */
 
+              private void handleGoogleCredentialResult(PluginCall call, GetCredentialResponse result) {
+                  Credential cred = result.getCredential();
+                  if (cred instanceof CustomCredential
+                          && GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL.equals(cred.getType())) {
+                      try {
+                          GoogleIdTokenCredential g = GoogleIdTokenCredential.createFrom(((CustomCredential) cred).getData());
+                          JSObject r = new JSObject();
+                          r.put("idToken", g.getIdToken());
+                          r.put("email", g.getId());
+                          call.resolve(r);
+                      } catch (Exception e) {
+                          call.reject("Google token padh nahi paya: " + e.getMessage());
+                      }
+                  } else {
+                      call.reject("Google credential nahi mila");
+                  }
+              }
+
+              private void signInWithGoogleButtonFlow(final Activity act, final CredentialManager cm, final String clientId, final PluginCall call) {
+                  try {
+                      GetSignInWithGoogleOption buttonOpt = new GetSignInWithGoogleOption.Builder(clientId)
+                              .build();
+                      GetCredentialRequest req2 = new GetCredentialRequest.Builder()
+                              .addCredentialOption(buttonOpt)
+                              .build();
+                      cm.getCredentialAsync(act, req2, null, ContextCompat.getMainExecutor(act),
+                              new CredentialManagerCallback<GetCredentialResponse, GetCredentialException>() {
+                                  @Override
+                                  public void onResult(GetCredentialResponse result) {
+                                      handleGoogleCredentialResult(call, result);
+                                  }
+
+                                  @Override
+                                  public void onError(GetCredentialException e) {
+                                      String m = e.getMessage();
+                                      call.reject(m == null || m.isEmpty() ? "Google login cancel ya fail hua" : m);
+                                  }
+                              });
+                  } catch (Exception e) {
+                      call.reject("Google login button flow fail: " + e.getMessage());
+                  }
+              }
+
               @PluginMethod
               public void googleSignIn(final PluginCall call) {
                   final String clientId = call.getString("clientId", "");
@@ -416,7 +460,7 @@ jobs:
                       @Override
                       public void run() {
                           try {
-                              CredentialManager cm = CredentialManager.create(act);
+                              final CredentialManager cm = CredentialManager.create(act);
                               GetGoogleIdOption opt = new GetGoogleIdOption.Builder()
                                       .setFilterByAuthorizedAccounts(false)
                                       .setServerClientId(clientId)
@@ -429,27 +473,12 @@ jobs:
                                       new CredentialManagerCallback<GetCredentialResponse, GetCredentialException>() {
                                           @Override
                                           public void onResult(GetCredentialResponse result) {
-                                              Credential cred = result.getCredential();
-                                              if (cred instanceof CustomCredential
-                                                      && GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL.equals(cred.getType())) {
-                                                  try {
-                                                      GoogleIdTokenCredential g = GoogleIdTokenCredential.createFrom(((CustomCredential) cred).getData());
-                                                      JSObject r = new JSObject();
-                                                      r.put("idToken", g.getIdToken());
-                                                      r.put("email", g.getId());
-                                                      call.resolve(r);
-                                                  } catch (Exception e) {
-                                                      call.reject("Google token padh nahi paya: " + e.getMessage());
-                                                  }
-                                              } else {
-                                                  call.reject("Google credential nahi mila");
-                                              }
+                                              handleGoogleCredentialResult(call, result);
                                           }
 
                                           @Override
                                           public void onError(GetCredentialException e) {
-                                              String m = e.getMessage();
-                                              call.reject(m == null || m.isEmpty() ? "Google login cancel ya fail hua" : m);
+                                              signInWithGoogleButtonFlow(act, cm, clientId, call);
                                           }
                                       });
                           } catch (Exception e) {
