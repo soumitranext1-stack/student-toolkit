@@ -36,7 +36,7 @@
 
   /* ---------- 2. flirt: Mini kehti hai, owner jawab deta hai ---------- */
   E("kaisi lag rahi hu | main kaisa lag raha hu | mai kaisa lagta hu | kaisa lag raha hu main | kaisa lagta hu | mujhme kya acha lagta hai | mujhme kya pasand hai | mujhe dekh ke kya lagta hai",
-    "Aap? ekdum smart, thoda sa pyaara, aur thoda sa irritating 😜 || Mujhe to aap bahut achhe lagte ho 🥰 || Bolna padega? chalo... bahut accha lagta ho 🙈 || Mujhe aapki baatein achhi lagti hain, aur kuch dekhne ka mauka hi nahi 😌", 1);
+    "Aap? ekdum smart, thoda sa pyaara, aur thoda sa irritating 😜 || Mujhe to aap bahut achhe lagte ho 🥰 || Bolna padega? chalo... bahut accha lagta ho 🙈 || Mujhe aapki baatein achhi lagti hain, aur kuch dekhne ka mauka hi nahi 😌", 1, { need: ["kya", "kaisa", "kaisi", "kaise", "kese"] });
   E("tu mujhe dekh rahi hai | dekh rahi ho | aise mat dekh | aise mat dekho | ghur mat | ghoor mat | nazar mat lagana | nazar lag jayegi | nazar na lage",
     "Dekh rahi hoon? haan, bas thoda 🙈 || Aise nahi dekhungi, theek hai 😜 || Nazar to lagungi hi, kaajal laga lo 😂 || Arre aap bhi kam kya ho 😏", 1);
   E("mujhe tumse milna hai | milna hai tumse | kab milogi | kab milega | mil sakte hain | milte hain | kal milte hain | kal milenge | milna chahta hu",

@@ -311,6 +311,24 @@ const joined = (o) => o.bubbles.join(" | ") + " " + o.cards.map((c) => JSON.stri
   o = R(env2, S2, "main jeet gaya"); chk("jeet bina game ke -> generic", /kisme jeete/.test(joined(o)), joined(o));
   o = R(env2, S2, "main haar gaya zindagi me"); chk("haar zindagi -> comfort, no tally", !/Score/.test(joined(o)) && o.bubbles.length >= 1, joined(o).slice(0, 90));
 })();
+(function memoryFlow() {
+  const env = mkEnv(); let T = new Date(2026, 11, 7, 10, 0, 0); env.now = () => T;
+  const S = sess(env); let o;
+  o = R(env, S, "mujhe ludo pasand hai"); chk("auto like saved", S.facts.some((f) => f.key === "like:ludo" && /ludo pasand/.test(f.text)) && /yaad rakh liya/.test(joined(o)), joined(o));
+  R(env, S, "mera naam Rohan hai"); chk("auto name saved", S.facts.some((f) => f.key === "name" && /Rohan/.test(f.text)), JSON.stringify(S.facts.map((f) => f.text)));
+  R(env, S, "mujhe karela pasand nahi hai"); chk("auto dislike saved", S.facts.some((f) => /karela pasand nahi/.test(f.text)), "");
+  const n0 = S.facts.length; R(env, S, "mujhe tum pasand ho"); R(env, S, "mujhe ye pasand hai"); R(env, S, "mera otp 123456 hai"); R(env, S, "mera naam kya hai?"); chk("no junk/sensitive saved", S.facts.length === n0, JSON.stringify(S.facts.map((f) => f.text)));
+  o = R(env, S, "kal exam hai"); chk("event saved", S.events.length === 1 && S.events[0].topic === "exam" && /baad me poochungi/.test(joined(o)), joined(o));
+  R(env, S, "kal exam tha"); chk("past tense not an event", S.events.length === 1, "");
+  chk("followup same day: none", B.followups(S, env).length === 0, "");
+  T = new Date(2026, 11, 8, 9, 0, 0); let f = B.followups(S, env); chk("followup due day wish", f.length === 1 && /exam hai/.test(f[0]), JSON.stringify(f));
+  T = new Date(2026, 11, 9, 9, 0, 0); f = B.followups(S, env); chk("followup next day ask", f.length === 1 && /Kaisa gaya/i.test(f[0]), JSON.stringify(f));
+  chk("followup not repeated", B.followups(S, env).length === 0, "");
+  o = R(env, S, "mere baare me kya jaanti ho"); chk("about me card", o.intents[0] === "about_me" && o.cards[0] && o.cards[0].rows.some((r) => /ludo/.test(r)), o.intents.join());
+  o = R(env, S, "auto yaad band karo"); const c1 = S.facts.length; R(env, S, "mujhe pizza pasand hai"); chk("auto off stops saving", S.cfg.autoMem === false && S.facts.length === c1, "");
+  R(env, S, "auto yaad chalu karo"); R(env, S, "mujhe pizza pasand hai"); chk("auto on saves again", S.facts.length === c1 + 1, "");
+  const S2 = B.createSession(env); chk("memory persists across sessions", S2.facts.length === S.facts.length && S2.events.length === 1, S2.facts.length + "/" + S.facts.length);
+})();
 console.log("Flow tests: " + flowOk + "/" + flowN);
 const acc = 100 * ok / T.length;
 console.log("TOTAL intent sentences: " + T.length + " (+" + GIB.length + " gibberish)  accuracy " + acc.toFixed(1) + "% " + (acc >= 90 ? "✅ target met" : "❌ below 90%"));

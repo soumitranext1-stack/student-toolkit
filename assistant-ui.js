@@ -344,10 +344,10 @@
     $q("#mS1", box).value = S.cfg.name; $q("#mS2", box).value = S.cfg.callMe; $q("#mS3", box).value = S.cfg.flirtOn ? "1" : "0";
     $q("#mS4", box).value = S.cfg.intensity; $q("#mS5", box).value = ui.fab === true ? "1" : "0";
     const B = window.AssistantBrain;
-    $q("#mEx", box).onclick = () => { $q("#mS6", box).value = JSON.stringify({ v: 1, taught: S.taught, facts: S.facts, alias: S.alias, macros: S.macros, notes: S.notes, unknown: S.unknown, cfg: S.cfg }); };
+    $q("#mEx", box).onclick = () => { $q("#mS6", box).value = JSON.stringify({ v: 1, taught: S.taught, facts: S.facts, alias: S.alias, macros: S.macros, notes: S.notes, unknown: S.unknown, events: S.events, cfg: S.cfg }); };
     $q("#mIm", box).onclick = () => {
       try {
-        const o = JSON.parse($q("#mS6", box).value); ["taught", "facts", "alias", "macros", "notes", "unknown"].forEach((k) => { if (Array.isArray(o[k])) { S[k] = o[k]; env.store.set(B.KEYS[k], S[k]); } });
+        const o = JSON.parse($q("#mS6", box).value); ["taught", "facts", "alias", "macros", "notes", "unknown", "events"].forEach((k) => { if (Array.isArray(o[k])) { S[k] = o[k]; env.store.set(B.KEYS[k], S[k]); } });
         if (o.cfg) { Object.assign(S.cfg, o.cfg); env.store.set(B.KEYS.cfg, S.cfg); } toastMsg("Brain import ho gaya ✅");
       } catch (e) { toastMsg("JSON galat hai ❌"); }
     };
@@ -424,6 +424,7 @@
   function open() {
     if (!isDev()) return; build(); el.app.classList.add("show"); markUnread(false); if (!pushed) { try { history.pushState({ mini: 1 }, ""); pushed = true; } catch (e) {} } updateHeader();
     setTimeout(() => { try { el.text.focus(); } catch (e) {} }, 150);
+    try { const fu = window.AssistantBrain.followups ? window.AssistantBrain.followups(S, env) : []; if (fu.length) herSay({ bubbles: fu, cards: [] }); } catch (e) {}
     if (S && S.lastChallenge && !S.lastChallenge.asked && Date.now() - S.lastChallenge.ts > 60 * 1000 && Date.now() - S.lastChallenge.ts < 6 * 3600 * 1000) {
       S.lastChallenge.asked = true;
       herSay({ bubbles: ["Game kaisa raha? 😏 kaun jeeta? ‘main jeet gaya’ ya ‘haar gaya’ bol do, score likh leti hoon 📝"], cards: [] });

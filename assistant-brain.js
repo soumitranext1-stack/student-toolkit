@@ -97,7 +97,7 @@
   const VOCAB = new Set();
   const NOCORRECT = new Set(("kuch kaam nahi bahut yahan wahan abhi kabhi sabhi kaisa aisa waisa sirf thoda zyada kaafi pehle baad phir " +
     "theek thik sahi galat bilkul bhai dost mujhe tumhe hamein humein unhe inhe jaldi dobara pakka mana banao banana bana " +
-    "kaun kaise kyun kyu kaha kahan kidhar hata ludo uno chess pool jackaroo jackroo jakaroo jaikaru jk party room trivia puzzle challenge rematch jeet jit jeeta haar hara haara score gaya gayi gya liya") .split(" "));
+    "kaun kaise kyun kyu kaha kahan kidhar hata ludo uno chess pool jackaroo jackroo jakaroo jaikaru jk party room trivia puzzle challenge rematch jeet jit jeeta haar hara haara score gaya gayi gya liya baare bare yaaddasht jaanti") .split(" "));
   function addVocab(words) { String(words).toLowerCase().split(/[\s,]+/).forEach((w) => { if (w.length >= 3) VOCAB.add(w); }); }
   function correctTokens(tokens, extraVocab) {
     const ev = extraVocab || [];
@@ -196,6 +196,8 @@
   I("set_frame", "ctrl", "frame:4 banner:4", [R(/\b(frame|banner)\b.*\b(laga|badal|set|rakh|kar|change)|\b(laga|set|badal)\b.*\b(frame|banner)/, 6)], { neg: "store:9 naya:3 new:3 banao:5" });
   I("store_frame", "ctrl", "frame:2 frames:2", [R(/\bstore\s+(pe|par|mein)\b.*\bframes?\b|\bframes?\b.*\bstore\b/, 11), R(/\b(naya|new)\s+frame\b|\bframes?\s+(add|banao|bana)\b/, 8),
     R(/\b(add|daal|dal|upload|publish|list)\b.*\bframes?\b|\bframes?\b.*\b(add|daal|dal|upload|publish|list)\b/, 9), R(/\bframes?\s*\/\s*\S+\.(webp|png|gif)/, 10), R(/\bstore\s+(pe|par|mein)\b.*\b(add|daal|dal|dalo|rakh|laga|list|publish|upload|bhej)\b|\b(list|add|publish|upload)\b.*\bstore\b/, 9)], { neg: "bots:3 hata:9" });
+  I("about_me", "learn", "", [R(/\b(mere|mera|meri)\s+(baare|bare)\b.*\b(kya|kitna|batao|bata)\b|\bmujhe\s+kitna\s+jaan\w*|\bkya\s+kya\s+yaad\s+hai\b.*\b(mera|mere|mujhe)\b|\b(meri|mera)\s+yaaddasht\b/, 14)]);
+  I("auto_mem_toggle", "learn", "", [R(/\b(auto|khud\s*se|apne\s*aap)\b.*\byaad\b.*\b(band|off|mat|chalu|on|start|shuru)\b|\b(band|off|chalu|on)\b.*\bauto\s*yaad\b/, 14)]);
   I("play_with_mini", "ctrl", "", [R(/\b(mini|tum|tera)\b.*\b(sath|saath)\b.*\b(khel\w*|game|play)\b|\b(khel\w*|game)\b.*\b(mini|tum|tera)\b.*\b(sath|saath)\b|\b(mere|mera|mujhse)\b.*\b(sath|saath)\b.*\bkhel\w*|\bkhel\w*\b.*\b(mere|mera)\b.*\b(sath|saath)\b/, 14),
     R(/\bchallenge\b|\brematch\b/, 14), R(/\bmini\b.*\b(game|khel\w*)\b|\b(game|khel\w*)\b.*\bmini\b/, 14), R(/\b(tum|tu)\b.*\bkhel(ogi|egi|oge|ega)\b|\bmujhse\b.*\bkhel\w*/, 14),
     R(/\b(ek\s+aur|dobara|phir\s+se)\b.*\b(game|khel\w*|match|round)\b/, 13)], { neg: "frame:6 party:6 invite:3" });
@@ -393,7 +395,7 @@
 
   /* ----------------------------- SESSION ----------------------------- */
   const KEYS = { cfg: "sg_asst_cfg", flirt: "sg_asst_flirt", unknown: "sg_asst_unknown", taught: "sg_asst_taught", notes: "sg_asst_notes",
-    actions: "sg_asst_actions", facts: "sg_asst_facts", alias: "sg_asst_alias", macros: "sg_asst_macros" };
+    actions: "sg_asst_actions", facts: "sg_asst_facts", alias: "sg_asst_alias", macros: "sg_asst_macros", events: "sg_asst_events" };
   function memStore() { const m = {}; return { get: (k, d) => (k in m ? JSON.parse(m[k]) : d), set: (k, v) => { m[k] = JSON.stringify(v); } }; }
   function nowOf(env) { return env && env.now ? env.now() : new Date(); }
 
@@ -401,10 +403,10 @@
     env = env || {}; env.store = env.store || memStore();
     const g = (k, d) => { try { const v = env.store.get(KEYS[k], d); return v == null ? d : v; } catch (e) { return d; } };
     const S = {
-      cfg: Object.assign({ name: "Mini", callMe: "Boss", flirtOn: true, intensity: "medium" }, g("cfg", {})),
+      cfg: Object.assign({ name: "Mini", callMe: "Boss", flirtOn: true, intensity: "medium", autoMem: true }, g("cfg", {})),
       flirt: Object.assign({ stage: 0, hits: 0, ts: 0 }, g("flirt", {})),
       taught: g("taught", []), facts: g("facts", []), alias: g("alias", []), macros: g("macros", []),
-      notes: g("notes", []), unknown: g("unknown", []), actions: g("actions", []),
+      notes: g("notes", []), unknown: g("unknown", []), actions: g("actions", []), events: g("events", []), memN: 0,
       hist: [], last: {}, pending: null, careUntil: 0, riddle: null, lastUserTs: 0, lastQ: "", lastA: ""
     };
     return S;
@@ -435,6 +437,79 @@
   function flirtLine(S, env, kind) {
     flirtBump(S, env);
     return LN.moodWrap(LN.flirt(kind, S.flirt.stage, ctxOf(S)), moodNow(S, env));
+  }
+
+  /* ------------------------- AUTO YAADDASHT (memory) ---------------------
+     Mini baaton se khud seekhti hai: pasand/napasand, naam, favourite, birthday, aur "kal exam hai" jaise events
+     (baad me poochti hai "kaisa gaya?"). Sab sirf is phone me save hota hai. 'auto yaad band karo' se band. */
+  const MEM_BLOCK = /password|passcode|otp\b|\bpin\b|cvv|aadhaar|aadhar|card\s*(no|number)|account\s*(no|number)|\bbank\b|\bupi\b|\d{6,}|@[a-z0-9.-]+\.[a-z]{2,}/i;
+  const MEM_SKIP_START = /^(tum|tu|aap|mini|tumhe|tumhari|tumhara|tera|teri|ye|yeh|wo|woh|kuch|koi|sab|jab|jo|ki|ke|ka|is|us|isse|usse|bahut|bohot|bht)\b/;
+  const cap = (x) => String(x || "").trim().replace(/\b\w/g, (c) => c.toUpperCase());
+  const ymd = (d) => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+  const dayNum = (str) => { const p = String(str).split("-").map(Number); return Math.round(Date.UTC(p[0], p[1] - 1, p[2]) / 86400000); };
+  const EV_TOPIC = { exam: "exam", test: "test", paper: "paper", viva: "viva", interview: "interview", match: "match", result: "result", presentation: "presentation", trip: "trip", party: "party", shaadi: "shaadi", function: "function", meeting: "meeting" };
+  function memExtract(raw) {
+    const low = String(raw || "").toLowerCase().replace(/\s+/g, " ").trim(), out = []; let m;
+    if (!low || low.length > 160 || /\?\s*$/.test(low) || MEM_BLOCK.test(low)) return out;
+    if ((m = low.match(/^(?:mera|meraa)\s+(?:naam|name|nam)\s+(?:hai\s+)?([a-z][a-z .'-]{1,24}?)(?:\s+(?:hai|h|he))?[.!]?$/)) && !/\b(kya|kaun)\b/.test(m[1])) out.push({ key: "name", text: "tumhara naam " + cap(m[1]) + " hai" });
+    const dis = low.match(/^(?:mujhe|mjhe|mje)\s+(.{2,40}?)\s+(?:bahut\s+|bohot\s+|bht\s+|bilkul\s+)?(?:pasand\s+(?:nahi|nhi|nai)|(?:nahi|nhi|nai)\s+pasand|(?:achha|acha|accha)\s+(?:nahi|nhi|nai)\s+lagta)\b/);
+    const lik = !dis && low.match(/^(?:mujhe|mjhe|mje)\s+(.{2,40}?)\s+(?:bahut\s+|bohot\s+|bht\s+|sabse\s+zyada\s+|kaafi\s+)?(?:pasand|(?:achha|acha|accha)\s+lagta)(?:\s+(?:hai|h|he|hain))?[.!]?$/);
+    if (dis && !MEM_SKIP_START.test(dis[1])) out.push({ key: "dis:" + dis[1], text: "tumhe " + dis[1] + " pasand nahi hai" });
+    else if (lik && !MEM_SKIP_START.test(lik[1])) out.push({ key: "like:" + lik[1], text: "tumhe " + lik[1] + " pasand hai", like: lik[1] });
+    if ((m = low.match(/^mera\s+(?:fav|favourite|favorite|fvrt)\s+([a-z]{2,14}(?:\s[a-z]{2,14})?)\s+(.{2,30}?)\s+(?:hai|h|he)[.!]?$/)) && !/\b(kya|kaun|konsa|kaunsa)\b/.test(m[2])) out.push({ key: "fav:" + m[1], text: "tumhara favourite " + m[1] + " " + m[2] + " hai" });
+    if ((m = low.match(/^mera\s+(?:birthday|bday|b'day|janamdin|janmdin)\s+(?:hai\s+)?(.{2,25}?)(?:\s+ko)?(?:\s+(?:hai|h|he))?[.!]?$/)) && !/\b(kab|kya)\b/.test(m[1])) out.push({ key: "bday", text: "tumhara birthday " + m[1] + " ko hai" });
+    // events: "kal exam hai", "exam parso hai", "aaj interview hai"
+    const dm = low.match(/\b(kal|parso|parson|aaj|aj)\b/), tm = low.match(/\b(exam|test|paper|viva|interview|match|result|presentation|trip|party|shaadi|function|meeting)\b/);
+    if (dm && tm && /\b(hai|hain|hoga|hogi|he|h|aayega|aayegi|aane\s+wala|aane\s+wali)\b/.test(low) && !/\b(tha|thi|the|hua|hui|ho\s+gaya|ho\s+gayi|ho\s+gya)\b/.test(low) && !/\b(nahi|nhi|mat)\b/.test(low)) {
+      const off = dm[1] === "kal" ? 1 : /^parso/.test(dm[1]) ? 2 : 0; out.push({ event: true, topic: EV_TOPIC[tm[1]], off });
+    }
+    return out;
+  }
+  function autoLearn(raw, S, env, out) {
+    if (S.cfg.autoMem === false) return;
+    if (out.intents.some((i) => /^teach_|^learn_|^forget|^fact$/.test(i))) return;
+    const items = memExtract(raw); if (!items.length) return;
+    const now = nowOf(env), notes = [];
+    items.forEach((it) => {
+      if (it.event) {
+        const day = ymd(new Date(now.getFullYear(), now.getMonth(), now.getDate() + it.off));
+        if ((S.events || []).some((e) => e.topic === it.topic && e.day === day)) return;
+        S.events = (S.events || []).concat([{ topic: it.topic, day, wished: it.off === 0, asked: false, ts: now.getTime() }]).slice(-20); persist(S, env, "events");
+        const dw = it.off === 0 ? "Aaj" : it.off === 1 ? "Kal" : "Parso";
+        notes.push(dw + " " + it.topic + " hai? 📅 ye yaad rakh liya, " + (it.off === 0 ? "all the best " + S.cfg.callMe + " 💪 " : "") + "baad me poochungi kaisa gaya 😌");
+        return;
+      }
+      const ex = S.facts.find((f) => f.key === it.key);
+      if (ex) { ex.text = it.text; ex.ts = now.getTime(); }
+      else {
+        S.facts.push({ text: it.text, ts: now.getTime(), auto: true, key: it.key, like: it.like || "" }); if (S.facts.length > 200) S.facts.shift();
+        S.memN = (S.memN || 0) + 1;
+        if (S.memN <= 3 || S.memN % 5 === 0) notes.push("(yaad rakh liya 📝 " + it.text + ")");
+      }
+    });
+    persist(S, env, "facts");
+    notes.forEach((x) => out.bubbles.push(x));
+  }
+  const EV_WISH = { exam: "Aaj tumhara exam hai na? 📚 All the best {b}! Tension mat lena, tum kar loge 💪", test: "Aaj test hai na? 📝 all the best {b} 💪", paper: "Aaj paper hai na? 📝 all the best {b} 💪", viva: "Aaj viva hai na? 🎤 confident raho, all the best 💪", interview: "Aaj interview hai na? 👔 confident raho {b}, ho jayega 💪", match: "Aaj match hai! 🏏 jeet ke aana 😎", result: "Aaj result hai na? 🤞 sab achha hoga {b}", presentation: "Aaj presentation hai na? 🎯 all the best, bindaas bolna 💪" };
+  const EV_ASK = { exam: "Tumhara exam tha na? Kaisa gaya? 🥺 batao", test: "Test kaisa gaya {b}? 📝", paper: "Paper kaisa gaya {b}? 📝 batao", viva: "Viva kaisa gaya? 🎤 batao batao", interview: "Interview kaisa raha? 👔 batao batao 👀", match: "Match ka kya hua? 🏏 jeete ya haare?", result: "Result aaya? kaisa raha? 🤞", presentation: "Presentation kaisa gaya? 🎯 batao" };
+  function followups(S, env) {
+    const today = dayNum(ymd(nowOf(env))), out = [];
+    S.events = (S.events || []).filter((e) => today - dayNum(e.day) <= 5);
+    S.events.forEach((e) => {
+      const d = today - dayNum(e.day);
+      if (d === 0 && !e.wished) { e.wished = true; out.push((EV_WISH[e.topic] || "Aaj " + e.topic + " hai na? all the best {b} 💪").replace("{b}", S.cfg.callMe)); }
+      else if (d >= 1 && !e.asked) { e.asked = true; out.push((EV_ASK[e.topic] || (cap(e.topic) + " kaisa raha {b}? 😄 batao")).replace("{b}", S.cfg.callMe)); }
+    });
+    if (out.length) persist(S, env, "events");
+    return out.slice(0, 3);
+  }
+  function memoryNudge(S, env) {
+    const likes = S.facts.filter((f) => f.like);
+    S.nudgeN = (S.nudgeN || 0) + 1;
+    if (!likes.length || S.nudgeN < 7 || Math.random() > 0.45) return null;
+    S.nudgeN = 0; const f = likes[Math.floor(Math.random() * likes.length)];
+    const game = OPEN_GAMES.find((x) => x[1].test(f.like));
+    return "Waise yaad hai, " + f.text + " 😄" + (game ? " aaj ek round khelein? ‘mini challenge’ bolo 🎮" : " 🙂");
   }
 
   /* ------------------------- CHAT DATA (baatcheet) ---------------------
@@ -541,7 +616,7 @@
     if (tScore >= 10) return null;                                          // pakka kaam wala sawal: brain hi sambhale
     if (cl.ent && (cl.ent.subj || cl.ent.quoted)) return null;             // kisi bot/player ka naam aaya
     if (top && (top.id === "flirt_stop" || top.id === "flirt_on")) return null;
-    if (bestFact(S, raw)) return null;                                      // owner ne jo yaad karwaya wo pehle
+    if ((/\b(kya|kaun|kab|kitna|kaunsa|konsa|batao|bata)\b|\?/.test(cl.n + raw)) && bestFact(S, raw)) return null;   // owner ne jo yaad karwaya, uska sawal pehle
     const multiTask = tasks.filter((r) => r.score >= 4).length >= 2;
     const hits = chatPick(raw, S, env, tScore < 4 && !multiTask); if (!hits.length) return null;
     const best = hits.reduce((m, h) => Math.max(m, h.score), 0);
@@ -554,6 +629,7 @@
       if (it.t === "asked_why") S.careUntil = nowOf(env).getTime() + 30 * 60000;   // dukhi/pareshan baat ke baad 30 min flirt band
       if (it.f > 0) flirtBump(S, env);
     });
+    const nudge = memoryNudge(S, env); if (nudge) bubbles.push(nudge);
     return { bubbles: bubbles.slice(0, 3), id: hits[0].item.id };
   }
   function chatFallback(raw, n) {
@@ -970,6 +1046,19 @@
     if (bs.length === 1) return runAct(c, "setBotLook", [bs[0].uid, { [key]: id }], first(bs[0].name) + " ko " + label + " " + key + " laga diya ✨");
     return confirmAsk(c, "setManyLook", [bs.map((b) => b.uid), { [key]: id }], bs.length + " bots ko " + label + " " + key + " laga dun?");
   };
+  /* ---- yaaddasht: mere baare me, auto on/off ---- */
+  H.about_me = (c) => {
+    const rows = c.S.facts.slice(-12).map((f) => "• " + f.text.slice(0, 70)), today = dayNum(ymd(nowOf(c.env)));
+    (c.S.events || []).forEach((e) => { const d = dayNum(e.day) - today; if (d >= 0) rows.push("📅 " + (d === 0 ? "aaj" : d === 1 ? "kal" : "parso") + " " + e.topic); });
+    if (!rows.length) return { bubbles: ["Abhi mujhe tumhare baare me zyada kuch pata nahi 🥺 bolo: ‘mujhe ludo pasand hai’, ‘mera naam X hai’, ‘kal exam hai’ — main yaad rakhungi 💖"] };
+    return { bubbles: ["Ab tak jo main tumhare baare me jaanti hoon 💖 (kuch galat ho to ‘bhool jao ...’ bolo)", c.S.cfg.autoMem === false ? "(Auto yaad abhi band hai, chalu karne ke liye ‘auto yaad chalu karo’)" : "(Main baaton se khud bhi yaad rakhti hoon; band karne ke liye ‘auto yaad band karo’)"], cards: [{ type: "list", title: "🧠 Tumhare baare me", rows }] };
+  };
+  H.auto_mem_toggle = (c) => {
+    const off = /\b(band|off|mat)\b/.test(c.raw.toLowerCase());
+    c.S.cfg.autoMem = !off; persist(c.S, c.env, "cfg");
+    return { bubbles: [off ? "Theek hai 🙂 ab main khud se kuch yaad nahi rakhungi, sirf jo tum ‘yaad rakh:’ se bologe wahi." : "Done ✅ ab main tumhari pasand, naam, exam jaise events khud yaad rakhungi (sirf is phone me)."] };
+  };
+
   /* ---- Mini ke saath game: challenge card -> Join -> bot mode, phir jeet/haar ka score ---- */
   const PLAY_WITH = { ludo: "1v1", uno: "classic", chess_blitz: "", pool_8ball: "", jackaroo: "1v1", tile_race: "", trap_door: "", mind_clash: "", pocket_territory: "", number_match: "duel", budget_clash: "ten_vs_cr" };
   const PLAY_EMOJI = { ludo: "🎲", uno: "🃏", chess_blitz: "♟️", pool_8ball: "🎱", jackaroo: "🂡", tile_race: "🏁", trap_door: "🚪", mind_clash: "🧠", pocket_territory: "🟦", number_match: "🔢", budget_clash: "💰" };
@@ -1153,6 +1242,7 @@
     "📝 'yaad dilao: ...', 'notes dikhao', '10 min baad yaad dilana', '25*4+10'",
     "🎛️ 'Aarohi chup kar 30 min', 'sab bots on', 'reward cap 10 kar', 'Diwali wish'",
     "📷 photo attach karke: 'sab bots ka dp laga do' / 'ladki bots ko'", "🎤 Mic dabao aur bolo (Hindi/Hinglish). Mic ko lamba dabao = Voice mode: Mini bolke jawab degi aur khud sunegi",
+    "🧠 Main khud yaad rakhti hoon: ‘mujhe ludo pasand hai’, ‘mera naam X hai’, ‘kal exam hai’ (baad me poochungi). ‘mere baare me kya jaanti ho’, ‘auto yaad band karo’",
     "🎮 'mini chal game khelte hain', 'mere saath ludo khelo', 'challenge' (Mini card bhejegi, Join dabao), baad me 'main jeet gaya' / 'haar gaya', 'rematch', 'score kya hai'",
     "🧭 'ludo kholo', 'jackaroo kholo', 'party room banao', 'mera party room kholo', 'game room banao', 'store kholo', 'ranking kholo', 'tasks kholo'",
     "🖼️ 'Vikram ko crown frame laga do', 'frames dikhao' (app ki animated files), 'frame 2 store pe add karo naam Royal price 150', 'sab frames store pe add karo', animated .webp 📎 attach karke 'store pe add karo', 'last frame store se hata do'",
@@ -1160,7 +1250,7 @@
     "💬 Aur baatein bhi: joke, shayari, riddle, flirt (halka 😜), 'serious baat karo'"] }] });
 
   /* ----------------------------- REPLY ------------------------------- */
-  const EXAMPLES = { play_with_mini: "mini mere saath ludo khelo", game_result: "main jeet gaya", open_game: "ludo kholo", open_party: "party room banao", open_tab: "store kholo", frame_files: "frames dikhao", store_frame: "frame 2 store pe add karo", top_rank: "top 5 kaun", my_rank: "meri rank kya hai", top_coins: "sabse zyada coins kiske paas", top_gifter: "kaun sabse zyada gift deta hai",
+  const EXAMPLES = { about_me: "mere baare me kya jaanti ho", play_with_mini: "mini mere saath ludo khelo", game_result: "main jeet gaya", open_game: "ludo kholo", open_party: "party room banao", open_tab: "store kholo", frame_files: "frames dikhao", store_frame: "frame 2 store pe add karo", top_rank: "top 5 kaun", my_rank: "meri rank kya hai", top_coins: "sabse zyada coins kiske paas", top_gifter: "kaun sabse zyada gift deta hai",
     top_charm: "sabse zyada charm kiske paas", who_online: "kaun online hai", new_players: "naye players kaun", player_info: "Aarohi ki profile dikhao",
     bots_online: "kaun se bots online hain", bots_count: "kitne bots hain", bot_status: "Aarohi abhi kya kar rahi hai", bot_talkative: "kaun sabse zyada bolta hai",
     bot_mood: "kis bot ka mood kharab hai", bot_beat_me: "kis bot ne mujhe sabse zyada haraya", bot_bff: "kaun mera BFF hai", gifts_today: "aaj kitne gift mile",
@@ -1190,6 +1280,7 @@
     try { run(String(text == null ? "" : text).trim(), 0, out, S, env, opts); if (out.intents.indexOf("chat") < 0) S.chatTag = ""; }
     catch (e) { out.bubbles.push("Oops 🙈 mujhse kuch gadbad ho gayi: " + String(e && e.message || e).slice(0, 60)); out.error = String(e && e.stack || e); }
     if (!out.bubbles.length && !out.cards.length) out.bubbles.push(say(S, "nothing"));
+    try { autoLearn(String(text == null ? "" : text), S, env, out); } catch (e) {}
     S.lastUserTs = now;
     S.hist.push({ text: String(text || ""), intents: out.intents.slice(), ts: now }); if (S.hist.length > 12) S.hist.shift();
     return out;
@@ -1341,7 +1432,7 @@
   }
 
   /* ----------------------------- EXPORTS ----------------------------- */
-  const API = { chatFind, chatLoad, normalize, fuzzyMatch, fold, dist, classify, extractEntities, reply, createSession, calc, tokenize, moodNow, EXAMPLES, INTENT_IDS: INTENTS.map((i) => i.id), KEYS, IDEAS, WISHES, MONTHS };
+  const API = { followups, memExtract, chatFind, chatLoad, normalize, fuzzyMatch, fold, dist, classify, extractEntities, reply, createSession, calc, tokenize, moodNow, EXAMPLES, INTENT_IDS: INTENTS.map((i) => i.id), KEYS, IDEAS, WISHES, MONTHS };
   if (typeof module !== "undefined" && module.exports) module.exports = API;
   else root.AssistantBrain = API;
 })(typeof window !== "undefined" ? window : globalThis);
