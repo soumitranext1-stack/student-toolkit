@@ -27,6 +27,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Fixed signing key lagao (Google login ke liye zaroori)
+        run: |
+          if [ -f jarvis-debug.keystore ]; then
+            mkdir -p "$HOME/.android"
+            cp jarvis-debug.keystore "$HOME/.android/debug.keystore"
+            echo "Fixed key lag gayi"
+          else
+            echo "jarvis-debug.keystore repo me nahi mili: har build ki key alag hogi (Google login nahi chalega)"
+          fi
+
       - uses: actions/setup-node@v4
         with:
           node-version: 20
@@ -78,6 +88,17 @@ jobs:
           import android.view.KeyEvent;
 
           import androidx.activity.result.ActivityResult;
+          import androidx.core.content.ContextCompat;
+          import androidx.credentials.Credential;
+          import androidx.credentials.CredentialManager;
+          import androidx.credentials.CredentialManagerCallback;
+          import androidx.credentials.CustomCredential;
+          import androidx.credentials.GetCredentialRequest;
+          import androidx.credentials.GetCredentialResponse;
+          import androidx.credentials.exceptions.GetCredentialException;
+
+          import com.google.android.libraries.identity.googleid.GetGoogleIdOption;
+          import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential;
 
           import com.getcapacitor.JSObject;
           import com.getcapacitor.Plugin;
@@ -381,6 +402,63 @@ jobs:
                   done(call, true, null);
               }
 
+              /* ---------------- Google login (native), WebView me browser wala login nahi chalta ---------------- */
+
+              @PluginMethod
+              public void googleSignIn(final PluginCall call) {
+                  final String clientId = call.getString("clientId", "");
+                  if (clientId == null || clientId.isEmpty()) {
+                      call.reject("Web client ID missing");
+                      return;
+                  }
+                  final Activity act = getActivity();
+                  act.runOnUiThread(new Runnable() {
+                      @Override
+                      public void run() {
+                          try {
+                              CredentialManager cm = CredentialManager.create(act);
+                              GetGoogleIdOption opt = new GetGoogleIdOption.Builder()
+                                      .setFilterByAuthorizedAccounts(false)
+                                      .setServerClientId(clientId)
+                                      .setAutoSelectEnabled(false)
+                                      .build();
+                              GetCredentialRequest req = new GetCredentialRequest.Builder()
+                                      .addCredentialOption(opt)
+                                      .build();
+                              cm.getCredentialAsync(act, req, null, ContextCompat.getMainExecutor(act),
+                                      new CredentialManagerCallback<GetCredentialResponse, GetCredentialException>() {
+                                          @Override
+                                          public void onResult(GetCredentialResponse result) {
+                                              Credential cred = result.getCredential();
+                                              if (cred instanceof CustomCredential
+                                                      && GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL.equals(cred.getType())) {
+                                                  try {
+                                                      GoogleIdTokenCredential g = GoogleIdTokenCredential.createFrom(((CustomCredential) cred).getData());
+                                                      JSObject r = new JSObject();
+                                                      r.put("idToken", g.getIdToken());
+                                                      r.put("email", g.getId());
+                                                      call.resolve(r);
+                                                  } catch (Exception e) {
+                                                      call.reject("Google token padh nahi paya: " + e.getMessage());
+                                                  }
+                                              } else {
+                                                  call.reject("Google credential nahi mila");
+                                              }
+                                          }
+
+                                          @Override
+                                          public void onError(GetCredentialException e) {
+                                              String m = e.getMessage();
+                                              call.reject(m == null || m.isEmpty() ? "Google login cancel ya fail hua" : m);
+                                          }
+                                      });
+                          } catch (Exception e) {
+                              call.reject("Google login shuru nahi hua: " + e.getMessage());
+                          }
+                      }
+                  });
+              }
+
               /* ---------------- bolkar text lena (Android ka speech dialog) ---------------- */
 
               @PluginMethod
@@ -637,7 +715,21 @@ jobs:
               t = re.sub(r"</resources>\s*$", add + "</resources>\n", t)
               open(STRINGS, "w", encoding="utf-8").write(t)
 
-          print("Manifest aur strings patch ho gaye")
+          # Google login (Credential Manager) ki libraries app/build.gradle me jodo
+          GRADLE = "android/app/build.gradle"
+          DEPS = """
+              implementation "androidx.credentials:credentials:1.3.0"
+              implementation "androidx.credentials:credentials-play-services-auth:1.3.0"
+              implementation "com.google.android.libraries.identity.googleid:googleid:1.1.1"
+          """
+          g = open(GRADLE, encoding="utf-8").read()
+          if "googleid" not in g:
+              g2 = re.sub(r"^dependencies \{", lambda m: "dependencies {" + DEPS, g, count=1, flags=re.M)
+              if g2 == g:
+                  raise SystemExit("app/build.gradle me dependencies block nahi mila")
+              open(GRADLE, "w", encoding="utf-8").write(g2)
+
+          print("Manifest, strings aur gradle patch ho gaye")
           JARVIS_EOF_5
 
       - name: Capacitor project banao
@@ -647,7 +739,7 @@ jobs:
           npm init -y > /dev/null
           npm install @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7
           mkdir www
-          rsync -a --exclude='.git' --exclude='.github' --exclude='jarvis-build' --exclude='jarvis-native' --exclude='node_modules' ../ www/
+          rsync -a --exclude='.git' --exclude='.github' --exclude='jarvis-build' --exclude='jarvis-native' --exclude='jarvis-debug.keystore' --exclude='node_modules' ../ www/
           python3 - <<'PY'
           import json, os
           cfg = {"appId": os.environ["APP_ID"], "appName": "Jarvis", "webDir": "www", "server": {"androidScheme": "https"}}
@@ -674,6 +766,9 @@ jobs:
           cd jarvis-build/android
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon
+
+      - name: Signing key ka SHA-1 dikhao (Firebase me yahi daalna hai)
+        run: keytool -list -v -keystore "$HOME/.android/debug.keystore" -alias androiddebugkey -storepass android 2>/dev/null | grep -E "SHA1" || true
 
       - name: APK ka naam theek karo
         run: cp jarvis-build/android/app/build/outputs/apk/debug/app-debug.apk Jarvis.apk
