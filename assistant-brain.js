@@ -212,6 +212,30 @@
   I("rename_bot", "ctrl", "", [R(/\b(naam|name)\s+.*\b(rakh|badal|kar)\b/, 7), R(/\bbio\s+.*\b(rakh|badal|kar)\b/, 7)], { needs: "bot" });
   I("open_studio", "ctrl", "", [R(/\bbot\s+studio/, 10)]);
   I("settings", "ctrl", "settings:6 setting:6", [R(/\bsettings?\b/, 6)]);
+  // ---- PHONE POWER (Jarvis APK me chalta hai; browser me bas bata deta hai) ----
+  const PH_APPS = "whatsapp|watsapp|insta|instagram|facebook|fb|chrome|gmail|maps?|camera|gallery|spotify|telegram|snapchat|calculator|clock|alarm|messages?|photos|play\\s*store|contacts|dialer|netflix|hotstar|paytm|phonepe|gpay|twitter|linkedin";
+  const PH_NEG = "party:8 partyroom:8 room:6 ludo:8 uno:8 chess:8 bots:8 bot:6 frame:8 store:6";
+  I("phone_youtube", "phone", "", [
+    R(/\b(you\s*tube|youtube|yt|utube)\b.*\b(chal\w*|play|laga\w*|baja\w*|search|dhund\w*|dekh\w*|sun\w*|khol\w*|open)\b/, 16),
+    R(/\b(chal\w*|play|laga\w*|baja\w*|dekh\w*|sun\w*|khol\w*)\b.*\b(you\s*tube|youtube|yt)\b/, 16),
+    R(/\b(gaana|gana|gane|gaane|song|songs|video|videos|bhajan|music|trailer)\b.*\b(chal\w*|play|laga\w*|baja\w*|sun\w*|dekh\w*)\b|\b(chal\w*|play|laga\w*|baja\w*)\b.*\b(gaana|gana|gane|gaane|song|songs|video|videos|bhajan|music|trailer)\b/, 13)
+  ], { neg: PH_NEG + " pause:6 roko:6 next:6 agla:6 pichla:6" });
+  I("phone_screen_off", "phone", "", [R(/\bscreen\b.*\b(off|band|lock)\b|\b(off|band|lock)\b.*\bscreen\b|\bphone\s+lock\b|\block\s+kar\b/, 18)], { neg: "bots:8 party:8" });
+  I("phone_back", "phone", "", [R(/^(?:(?:jarvis|mini)\s+)?(?:p(?:i|ee)chh?e\s+(?:jao|ja)|back(?:\s+(?:jao|ja|kar|dabao|button))?|wapas\s+(?:jao|ja))$/, 18)]);
+  I("phone_home", "phone", "", [R(/\bhome\s*(?:screen|page)?\s*(?:pe|par|per)?\s*(?:jao|ja|le\s*chal|dikha\w*)\b|\bhome\s+(?:button|dabao|screen)\b/, 18)], { neg: "couple:8 bots:6 tab:6 ghar:3" });
+  I("phone_recents", "phone", "", [R(/\brecents?\b.*\b(?:dikha\w*|khol\w*|open|apps?)\b|\bapp\s+switch\b/, 16)]);
+  I("phone_scroll", "phone", "", [R(/\b(?:scroll|swipe)\b/, 16), R(/\b(?:neeche|niche|nichey|upar|ooper|oopar)\b.*\b(?:jao|ja|scroll|swipe)\b/, 12)], { neg: "bots:6 party:6" });
+  I("phone_open_app", "phone", "", [
+    R(new RegExp("\\b(?:" + PH_APPS + ")\\b.*\\b(?:khol\\w*|open|chal\\w*|start|launch|jao)\\b|\\b(?:khol\\w*|open|launch|start)\\b.*\\b(?:" + PH_APPS + ")\\b"), 16),
+    R(/\b\w+\s+app\s+(?:khol\w*|open|launch|chal\w*)\b|\bapp\s+(?:khol\w*|open)\b/, 12)
+  ], { neg: "frame:6 store:4 game:4 ludo:8 bots:6 party:6" });
+  I("phone_torch", "phone", "", [R(/\b(?:torch|tourch|flash\s*light|flashlight)\b/, 18)]);
+  I("phone_volume", "phone", "", [R(/\b(?:volume|awaaz|awaz|aawaz)\b/, 17)], { neg: "party:6 mic:6 bots:6 frame:6" });
+  I("phone_media", "phone", "", [
+    R(/\b(?:next|agla|aage|skip|pichla|previous|prev)\s+(?:gaana|gana|song|video|track)\b|\b(?:gaana|gana|song|music|video)\s+(?:pause|roko|ruko|stop|resume|next|skip)\b|\b(?:pause|roko|ruko|resume)\b.*\b(?:gaana|gana|song|music|video)\b/, 17),
+    R(/^(?:pause|resume)(?:\s+kar)?(?:\s+do)?$/, 17)
+  ], { neg: "party:8 room:6" });
+  I("phone_setup", "phone", "", [R(/\baccessibility\b|\bphone\s*(?:power|control|setup|permission)\b|\bjarvis\s+(?:setup|setting|permission)\b/, 18)]);
   I("clear_history", "ctrl", "", [R(/\b(chat|history)\s+(saaf|clear|delete|hata|mita)/, 10)]);
   // ---- learning / meta ----
   I("list_taught", "learn", "", [R(/\bkya\s+kya\s+(sikha|seekha|yaad)|\bseekha\s+hua|\bsikhaya\s+hua|\btaught\b|\bkitna\s+seekha/, 10)]);
@@ -1124,6 +1148,59 @@
     return runAct(c, "openTab", [t[0]], t[2] + " khol rahi hoon");
   };
 
+  /* ---- PHONE POWER: sirf Jarvis APK (Android) me; browser me bata deta hai ---- */
+  const NO_PHONE = { bubbles: ["Ye phone-wala kaam sirf Jarvis APK app mein hota hai 📱 (browser mein nahi). APK install karke try karo!"] };
+  const phoneOn = (c) => !!act(c, "phoneAvailable");
+  function ytQuery(raw) {
+    let s = String(raw || "").toLowerCase();
+    s = s.replace(/\b(you\s*tube|youtube|yt|utube)\b/g, " ");
+    s = s.replace(/\b(par|pe|pr|per|mein|me|mai|ka|ke|ki|ko|wala|wali|wale|ek|koi|mera|meri|mere|mujhe|muje|tum|aap|zara|plz|pls|please|jarvis|mini)\b/g, " ");
+    s = s.replace(/\b(chalao|chalado|chalade|chalana|chala|chalo|chalu|chal|play|lagao|lagado|lagana|laga|bajao|bajado|baja|sunao|suna|sunna|dikhao|dikha|dekhna|dekho|dekh|search|dhundo|dhundh|dhund|karo|kro|kar|do|de|dena|dijiye|khol|kholo|open|jara)\b/g, " ");
+    return s.replace(/\s+/g, " ").trim();
+  }
+  H.phone_youtube = (c) => {
+    if (!phoneOn(c)) return NO_PHONE;
+    const q = ytQuery(c.raw);
+    if (!q || /^(gaana|gana|gane|gaane|song|songs|video|videos|music)$/.test(q)) return runAct(c, "phone", ["youtube", ""], "YouTube khol rahi hoon ▶️");
+    return runAct(c, "phone", ["youtube", q], "YouTube par ‘" + q.slice(0, 40) + "’ chala rahi hoon ▶️");
+  };
+  H.phone_screen_off = (c) => (phoneOn(c) ? runAct(c, "phone", ["screenOff", ""], "Screen lock kar rahi hoon 🌙") : NO_PHONE);
+  H.phone_back = (c) => (phoneOn(c) ? runAct(c, "phone", ["back", ""], "Peeche ja rahi hoon ⬅️") : NO_PHONE);
+  H.phone_home = (c) => (phoneOn(c) ? runAct(c, "phone", ["home", ""], "Home screen par ja rahi hoon 🏠") : NO_PHONE);
+  H.phone_recents = (c) => (phoneOn(c) ? runAct(c, "phone", ["recents", ""], "Recent apps khol rahi hoon 🗂️") : NO_PHONE);
+  H.phone_scroll = (c) => {
+    if (!phoneOn(c)) return NO_PHONE;
+    const up = /\b(upar|ooper|oopar|up)\b/.test(c.raw.toLowerCase());
+    return runAct(c, "phone", ["scroll", up ? "up" : "down"], up ? "Upar scroll kar rahi hoon ⬆️" : "Neeche scroll kar rahi hoon ⬇️");
+  };
+  H.phone_open_app = (c) => {
+    if (!phoneOn(c)) return NO_PHONE;
+    const name = c.raw.toLowerCase().replace(/\b(app|ko|ka|ki|ke|khol\w*|open|launch|chal\w*|start|kar|karo|kro|do|de|jao|jarvis|mini|please|pls|mujhe|zara)\b/g, " ").replace(/\s+/g, " ").trim();
+    if (!name) return { bubbles: ["Kaun sa app kholun? Naam bolo, jaise ‘whatsapp kholo’ 📱"] };
+    return runAct(c, "phone", ["openApp", name], name + " khol rahi hoon 📱");
+  };
+  H.phone_torch = (c) => {
+    if (!phoneOn(c)) return NO_PHONE;
+    const off = /\b(off|band|bujha\w*|bnd)\b/.test(c.raw.toLowerCase());
+    return runAct(c, "phone", ["torch", off ? "off" : "on"], off ? "Torch band kar di 🔦" : "Torch jala di 🔦");
+  };
+  H.phone_volume = (c) => {
+    if (!phoneOn(c)) return NO_PHONE;
+    const low = c.raw.toLowerCase();
+    if (/\b(mute|silent|zero|band)\b/.test(low)) return runAct(c, "phone", ["volume", "mute"], "Volume mute kar diya 🔇");
+    if (/\b(full|max|poora|pura)\b/.test(low)) return runAct(c, "phone", ["volume", "max"], "Volume full kar diya 🔊");
+    if (/\b(kam|ghata\w*|down|low|dheere|dhire)\b/.test(low)) return runAct(c, "phone", ["volume", "down"], "Volume kam kar diya 🔉");
+    return runAct(c, "phone", ["volume", "up"], "Volume badha diya 🔊");
+  };
+  H.phone_media = (c) => {
+    if (!phoneOn(c)) return NO_PHONE;
+    const low = c.raw.toLowerCase();
+    if (/\b(next|agla|aage|skip)\b/.test(low)) return runAct(c, "phone", ["media", "next"], "Agla gaana ⏭️");
+    if (/\b(pichla|previous|prev)\b/.test(low)) return runAct(c, "phone", ["media", "prev"], "Pichla gaana ⏮️");
+    return runAct(c, "phone", ["media", "playpause"], "Play/pause kar diya ⏯️");
+  };
+  H.phone_setup = (c) => (phoneOn(c) ? runAct(c, "phone", ["setup", ""], "Accessibility settings khol rahi hoon. Wahan ‘Jarvis’ ko ON kar do, phir main tap/scroll/screen-off kar paungi ♿") : NO_PHONE);
+
   /* ---- frames/ folder ke animated frames: dikhana, store me add karna, wapas hatana ---- */
   const kb = (n) => (n >= 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB");
   const ORD = { pehla: 1, pehli: 1, doosra: 2, dusra: 2, doosri: 2, teesra: 3, teesri: 3, chautha: 4, chauthi: 4, paanchwa: 5, panchwa: 5, paanchwi: 5, chhatha: 6 };
@@ -1247,6 +1324,7 @@
     "🧭 'ludo kholo', 'jackaroo kholo', 'party room banao', 'mera party room kholo', 'game room banao', 'store kholo', 'ranking kholo', 'tasks kholo'",
     "🖼️ 'Vikram ko crown frame laga do', 'frames dikhao' (app ki animated files), 'frame 2 store pe add karo naam Royal price 150', 'sab frames store pe add karo', animated .webp 📎 attach karke 'store pe add karo', 'last frame store se hata do'",
     "🧠 Sikhao: 'seekh: sawal = jawab', 'alias: bhai = top 5', 'macro: subah = report ; top 5 ; bots online', 'yaad rakh: mera fav game ludo hai', 'sahi: ...'",
+    "📱 Phone power (sirf Jarvis APK me): 'youtube par arijit ke gaane chalao', 'screen band karo', 'peeche jao', 'home jao', 'neeche scroll karo', 'whatsapp kholo', 'torch jala do', 'volume badha do', 'next gaana', 'pause'",
     "💬 Aur baatein bhi: joke, shayari, riddle, flirt (halka 😜), 'serious baat karo'"] }] });
 
   /* ----------------------------- REPLY ------------------------------- */
@@ -1257,8 +1335,10 @@
     gifts_from_bots: "kis bot ne gift diya", priciest_gift: "sabse mehnga gift kaunsa hai", gift_wallet: "mera gift wallet dikhao", reward_cap: "reward cap kitna bacha",
     unread: "unread kitne hain", world_recent: "world chat mein kya chal raha hai", popular_game: "kaun sa game sabse zyada khela ja raha hai", party_rooms: "party rooms kitne khule hain",
     app_health: "app theek hai?", errors: "koi error aaya?", daily_report: "daily report do", notes_show: "notes dikhao", date_time: "aaj ki date kya hai", idea: "naya feature idea do",
-    joke: "joke sunao", help: "help" };
-  const TASK_GROUPS = { data: 1, bots: 1, gift: 1, chat: 1, game: 1, health: 1, util: 1 };
+    joke: "joke sunao", help: "help",
+    phone_youtube: "youtube par arijit singh ke gaane chalao", phone_screen_off: "screen band kar do", phone_back: "peeche jao", phone_home: "home jao", phone_recents: "recent apps dikhao", phone_scroll: "neeche scroll karo",
+    phone_open_app: "whatsapp kholo", phone_torch: "torch jala do", phone_volume: "volume badha do", phone_media: "next gaana", phone_setup: "accessibility chalu karo" };
+  const TASK_GROUPS = { data: 1, bots: 1, gift: 1, chat: 1, game: 1, health: 1, util: 1, phone: 1 };
   const EXPLICIT = /\b(sex|sexy\s+pic|nude|nangi|boobs|porn|xxx|chut|lund|gaand)\b/;
   const CRISIS = /(mar\s+jana\s+chahta|marna\s+chahta|jeena\s+nahi|jina\s+nahi|suicide|khud\s+ko\s+(khatam|nuksan|hurt|maar)|jaan\s+de\s+du|zindagi\s+khatam|kill\s+myself|end\s+my\s+life|apni\s+jaan\s+le|sab\s+khatam\s+kar)/;
   const isYes = (n) => /^(haan|han|ha|yes|y|ok|okay|kar|kar\s+do|pakka|done|ji|ji\s+haan|haan\s+kar|haan\s+kar\s+do|theek\s+hai|bilkul)$/.test(n);

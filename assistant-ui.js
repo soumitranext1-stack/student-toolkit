@@ -59,10 +59,22 @@
 
   /* ---------- SpeechRecognition wrapper ---------- */
   const SR = () => root.SpeechRecognition || root.webkitSpeechRecognition || null;
-  const supported = () => !!SR();
+  // Jarvis APK (Android WebView) me browser wala mic nahi chalta, isliye native speech use hota hai
+  const nativeMic = () => !!(root.JarvisPhone && root.JarvisPhone.isNative && root.JarvisPhone.isNative());
+  const supported = () => !!SR() || nativeMic();
 
   // opts: { lang, onInterim(text), onFinal(text), onEnd({text, error}) }
   function listen(opts) {
+    if (nativeMic()) {
+      const o = opts || {}, lang = o.lang || "hi-IN"; let done = false;
+      root.JarvisPhone.listen(lang).then((t) => {
+        if (done) return; done = true;
+        const text = /^hi/i.test(lang) ? devaToRoman(t) : String(t || "").trim();
+        if (text && o.onFinal) o.onFinal(text);
+        if (o.onEnd) o.onEnd({ text, error: text ? "" : "no-speech" });
+      }).catch(() => { if (done) return; done = true; if (o.onEnd) o.onEnd({ text: "", error: "start-failed" }); });
+      return { stop() {}, abort() { done = true; } };
+    }
     const Rec = SR(); if (!Rec) { if (opts.onEnd) opts.onEnd({ text: "", error: "unsupported" }); return { stop() {} }; }
     const o = opts || {}, lang = o.lang || "hi-IN", rec = new Rec();
     rec.lang = lang; rec.interimResults = true; rec.continuous = false; rec.maxAlternatives = 1;

@@ -254,6 +254,9 @@
     addStoreFrame: (o) => publishFrames([o])[0],
     addStoreFrames: (arr) => publishFrames(arr),
     removeStoreFrame: (id) => unpublishFrame(id),
+    /* PHONE POWER: Jarvis APK (Capacitor) ke native plugin se; browser me phoneAvailable() false */
+    phoneAvailable: () => !!(window.JarvisPhone && window.JarvisPhone.isNative && window.JarvisPhone.isNative()),
+    phone: (cmd, arg) => window.JarvisPhone.run(cmd, arg),
     remind: (ms, text) => setTimeout(() => { if (window.Assistant && window.Assistant.say) window.Assistant.say("⏰ Yaad dila rahi hoon: " + text); }, ms)
   };
   function registerLocalFrames() {
