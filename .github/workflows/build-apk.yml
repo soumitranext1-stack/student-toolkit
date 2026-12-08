@@ -417,22 +417,20 @@ jobs:
                           .requestEmail()
                           .build();
                   GoogleSignInClient client = GoogleSignIn.getClient(act, gso);
-                  try {
-                      client.signOut().addOnCompleteListener(ignored -> {
-                          Intent signInIntent = client.getSignInIntent();
-                          startActivityForResult(call, signInIntent, "googleSignInResult");
-                      });
-                  } catch (Exception e) {
-                      Intent signInIntent = client.getSignInIntent();
-                      startActivityForResult(call, signInIntent, "googleSignInResult");
-                  }
+                  Intent signInIntent = client.getSignInIntent();
+                  startActivityForResult(call, signInIntent, "googleSignInResult");
               }
 
               @ActivityCallback
               private void googleSignInResult(PluginCall call, ActivityResult result) {
                   if (call == null) return;
-                  if (result.getResultCode() != Activity.RESULT_OK || result.getData() == null) {
-                      call.reject("Google sign-in cancel hua (code " + result.getResultCode() + ")");
+                  int code = result.getResultCode();
+                  if (code != Activity.RESULT_OK) {
+                      call.reject("Picker resultCode=" + code + " (RESULT_OK=-1)");
+                      return;
+                  }
+                  if (result.getData() == null) {
+                      call.reject("Picker data null aaya");
                       return;
                   }
                   Task<GoogleSignInAccount> task = GoogleSignIn.getSignedInAccountFromIntent(result.getData());
@@ -440,7 +438,7 @@ jobs:
                       GoogleSignInAccount account = task.getResult(ApiException.class);
                       String idToken = account != null ? account.getIdToken() : null;
                       if (idToken == null || idToken.isEmpty()) {
-                          call.reject("Google ID token nahi mila");
+                          call.reject("idToken null aaya (account=" + (account != null ? account.getEmail() : "null") + ")");
                           return;
                       }
                       JSObject r = new JSObject();
@@ -448,7 +446,9 @@ jobs:
                       r.put("email", account.getEmail());
                       call.resolve(r);
                   } catch (ApiException e) {
-                      call.reject("Google login error [" + e.getStatusCode() + "]: " + e.getMessage());
+                      call.reject("ApiException status=" + e.getStatusCode() + ": " + e.getMessage());
+                  } catch (Exception e) {
+                      call.reject("SignIn parse error: " + e.getMessage());
                   }
               }
 
