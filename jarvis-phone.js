@@ -65,15 +65,79 @@
     return Promise.resolve(p.listen({ lang: lang || "hi-IN" })).then(function (r) { return (r && r.text) || ""; });
   }
 
-  // Redirect flow chalane ke liye reject kiya gaya hai taaki firebase.js signInWithRedirect use kare
+  // Google login ke liye: Firebase > Authentication > Sign-in method > Google > "Web client ID" yahan paste karo
+  var WEB_CLIENT_ID = "PASTE_WEB_CLIENT_ID_HERE";
+
+  // Android ka native Google sign-in; Google ID token deta hai (firebase.js is se login karta hai)
   function googleIdToken() {
-    return Promise.reject(new Error("use-redirect"));
+    var p = P();
+    if (!p) return Promise.reject(new Error("no-plugin"));
+    if (!WEB_CLIENT_ID || WEB_CLIENT_ID.indexOf("PASTE") === 0) {
+      return Promise.reject(new Error("Web client ID set nahi hai (jarvis-phone.js me)"));
+    }
+    return Promise.resolve(p.googleSignIn({ clientId: WEB_CLIENT_ID })).then(function (r) {
+      if (!r || !r.idToken) throw new Error("Google token nahi mila");
+      return r.idToken;
+    });
   }
+
+  // ---- Web app se login (browser me) -> deep link se APK wapas khulta hai ----
+  // Ye aapki live site ka login page hai. Site ka link badle to yahan badal dena.
+  var LOGIN_URL = "https://soumitranext1-stack.github.io/student-toolkit/google-login-bridge.html";
+
+  function rnd() {
+    try {
+      var a = new Uint8Array(16);
+      w.crypto.getRandomValues(a);
+      return Array.prototype.map.call(a, function (b) { return ("0" + b.toString(16)).slice(-2); }).join("");
+    } catch (e) {
+      return String(Date.now()) + String(Math.random()).slice(2, 14) + "abcdef";
+    }
+  }
+
+  function note(msg) {
+    try { if (typeof w.toast === "function") w.toast(msg); } catch (e) {}
+  }
+
+  // Browser kholta hai (login page). Natija baad me "authResult" event se aata hai.
+  function webLogin() {
+    var p = P();
+    if (!p) return Promise.reject(new Error("no-plugin"));
+    var st = rnd();
+    try { w.localStorage.setItem("jv_login_state", st); } catch (e) {}
+    var sep = LOGIN_URL.indexOf("?") < 0 ? "?" : "&";
+    return Promise.resolve(p.openUrl({ url: LOGIN_URL + sep + "state=" + encodeURIComponent(st) }));
+  }
+
+  function whenLoginReady(fn) {
+    var n = 0;
+    (function tick() {
+      if (typeof w.jarvisCompleteLogin === "function") return fn();
+      if (++n > 120) return;
+      setTimeout(tick, 250);
+    })();
+  }
+
+  function hookAuthResult() {
+    var p = P();
+    if (!p || typeof p.addListener !== "function") return;
+    p.addListener("authResult", function (d) {
+      var want = "";
+      try { want = w.localStorage.getItem("jv_login_state") || ""; } catch (e) {}
+      if (!d || !d.idToken || !want || d.state !== want) {
+        note("Login ka jawab match nahi hua, dobara Sign In dabao");
+        return;
+      }
+      try { w.localStorage.removeItem("jv_login_state"); } catch (e) {}
+      whenLoginReady(function () { w.jarvisCompleteLogin({ idToken: d.idToken, accessToken: d.accessToken || "" }); });
+    });
+  }
+  if (isNative()) { try { hookAuthResult(); } catch (e) {} }
 
   function status() {
     var p = P();
     return p ? Promise.resolve(p.status()) : Promise.resolve({ native: false });
   }
 
-  w.JarvisPhone = { isNative: isNative, run: run, listen: listen, status: status, googleIdToken: googleIdToken };
+  w.JarvisPhone = { isNative: isNative, run: run, listen: listen, status: status, googleIdToken: googleIdToken, webLogin: webLogin };
 })(window);

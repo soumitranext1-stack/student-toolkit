@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Jarvis Login</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px;
+         background: #0b1020; color: #e8ecf8; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { width: 100%; max-width: 380px; text-align: center; }
+  h1 { font-size: 22px; margin: 0 0 8px; }
+  p { color: #aab3d0; line-height: 1.5; margin: 0 0 24px; min-height: 3em; }
+  .btn { display: block; width: 100%; padding: 15px 18px; border: 0; border-radius: 14px; font-size: 17px; font-weight: 600;
+         color: #fff; background: linear-gradient(135deg, #6d5dfc, #a855f7); text-decoration: none; cursor: pointer; }
+  .btn:disabled { opacity: .6; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Study Game · Jarvis login</h1>
+  <p id="msg">Neeche button dabao, Google se login karo, phir Jarvis app apne aap khul jayegi.</p>
+  <button id="go" class="btn" type="button">Google se login karo</button>
+  <a id="back" class="btn" hidden>Jarvis app me wapas jao</a>
+</main>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyA5rrpi1fe6YCkLkBxUVz3vJNDlcUTiRHA",
+  authDomain: "study-game-8ce0c.firebaseapp.com",
+  projectId: "study-game-8ce0c",
+  storageBucket: "study-game-8ce0c.firebasestorage.app",
+  messagingSenderId: "1042366074383",
+  appId: "1:1042366074383:web:a53806b5d7dcc621e89d7a"
+};
+
+const $ = (id) => document.getElementById(id);
+const setMsg = (t) => { $("msg").textContent = t; };
+
+// "state" Jarvis app ne banaya hota hai; iske bina ye page app ke liye login nahi karta
+const rawState = new URLSearchParams(location.search).get("state") || "";
+const state = /^[A-Za-z0-9_-]{16,128}$/.test(rawState) ? rawState : "";
+
+const auth = getAuth(initializeApp(firebaseConfig));
+
+function finish(result) {
+  const cred = GoogleAuthProvider.credentialFromResult(result);
+  if (!cred || !cred.idToken) {
+    setMsg("Google se token nahi mila. Dobara try karo.");
+    $("go").disabled = false;
+    return;
+  }
+  const url = "studygamejarvis://auth?idToken=" + encodeURIComponent(cred.idToken) +
+              "&accessToken=" + encodeURIComponent(cred.accessToken || "") +
+              "&state=" + encodeURIComponent(state);
+  $("go").hidden = true;
+  $("back").href = url;
+  $("back").hidden = false;
+  setMsg("Login ho gaya ✓ Agar Jarvis app apne aap na khule to neeche wala button dabao.");
+  try { location.href = url; } catch (e) {}
+}
+
+if (!state) {
+  $("go").hidden = true;
+  setMsg("Ye page sirf Jarvis app ke andar se kholne ke liye hai. App mein Profile > Sign In dabao.");
+} else {
+  $("go").onclick = async () => {
+    $("go").disabled = true;
+    setMsg("Google khul raha hai...");
+    const provider = new GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: "select_account" });
+    try {
+      finish(await signInWithPopup(auth, provider));
+    } catch (e) {
+      const c = String((e && e.code) || "");
+      if (c.includes("popup-blocked") || c.includes("operation-not-supported") || c.includes("cancelled-popup-request")) {
+        try { await signInWithRedirect(auth, provider); return; } catch (e2) { e = e2; }
+      }
+      $("go").disabled = false;
+      setMsg(c.includes("popup-closed-by-user") ? "Login cancel hua. Dobara try karo." : "Login nahi hua: " + String((e && e.message) || c).slice(0, 140));
+    }
+  };
+  // redirect se wapas aaye hon to natija yahan milta hai
+  getRedirectResult(auth).then((r) => { if (r) finish(r); }).catch((e) => {
+    setMsg("Login nahi hua: " + String((e && e.message) || e).slice(0, 140));
+  });
+}
+</script>
+</body>
+</html>

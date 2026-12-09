@@ -124,6 +124,54 @@ jobs:
                   return getContext();
               }
 
+              /* ---------------- Web login ke baad deep link se wapas aana ---------------- */
+
+              @Override
+              public void load() {
+                  try {
+                      Activity a = getActivity();
+                      if (a != null) deliverAuth(a.getIntent());
+                  } catch (Exception ignored) {
+                  }
+              }
+
+              @Override
+              protected void handleOnNewIntent(Intent intent) {
+                  super.handleOnNewIntent(intent);
+                  deliverAuth(intent);
+              }
+
+              /** studygamejarvis://auth?idToken=..&accessToken=..&state=.. aaye to JS ko "authResult" event bhejta hai. */
+              private void deliverAuth(Intent intent) {
+                  if (intent == null) return;
+                  Uri u = intent.getData();
+                  if (u == null || !"studygamejarvis".equals(u.getScheme()) || !"auth".equals(u.getHost())) return;
+                  JSObject r = new JSObject();
+                  r.put("idToken", u.getQueryParameter("idToken"));
+                  r.put("accessToken", u.getQueryParameter("accessToken"));
+                  r.put("state", u.getQueryParameter("state"));
+                  notifyListeners("authResult", r, true);
+                  intent.setData(null);
+              }
+
+              /** Browser me link kholta hai (web login page ke liye). */
+              @PluginMethod
+              public void openUrl(PluginCall call) {
+                  String url = call.getString("url", "");
+                  if (url == null || !url.startsWith("https://")) {
+                      call.reject("Link sahi nahi hai");
+                      return;
+                  }
+                  try {
+                      Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+                      i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                      ctx().startActivity(i);
+                      call.resolve();
+                  } catch (Exception e) {
+                      call.reject("Browser nahi khula: " + e.getMessage());
+                  }
+              }
+
               private void done(PluginCall call, boolean ok, String message) {
                   JSObject r = new JSObject();
                   r.put("ok", ok);
@@ -714,6 +762,22 @@ jobs:
               )
               t = re.sub(r"</resources>\s*$", add + "</resources>\n", t)
               open(STRINGS, "w", encoding="utf-8").write(t)
+
+          # Browser login ke baad "studygamejarvis://auth" link se Jarvis app wapas khulti hai
+          FILTER = """
+                      <intent-filter>
+                          <action android:name="android.intent.action.VIEW" />
+                          <category android:name="android.intent.category.DEFAULT" />
+                          <category android:name="android.intent.category.BROWSABLE" />
+                          <data android:scheme="studygamejarvis" android:host="auth" />
+                      </intent-filter>
+          """
+          m2 = open(MANIFEST, encoding="utf-8").read()
+          if "studygamejarvis" not in m2:
+              if "</activity>" not in m2:
+                  raise SystemExit("AndroidManifest.xml me <activity> nahi mila")
+              m2 = m2.replace("</activity>", FILTER + "        </activity>", 1)
+              open(MANIFEST, "w", encoding="utf-8").write(m2)
 
           # Google login (Credential Manager) ki libraries app/build.gradle me jodo
           GRADLE = "android/app/build.gradle"
