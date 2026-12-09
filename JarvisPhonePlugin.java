@@ -599,9 +599,32 @@ public class JarvisPhonePlugin extends Plugin {
             return;
         }
         try {
-            Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
-            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            ctx().startActivity(i);
+            // Seedha Chrome browser me kholo taaki installed Study Game PWA (WebAPK) URL ko hijack na kare
+            // (WebAPK ke andar Google login popup ruk jata hai aur loop ban jata hai).
+            String[] browsers = new String[]{
+                    "com.android.chrome",
+                    "com.chrome.beta",
+                    "com.brave.browser",
+                    "com.microsoft.emmx",
+                    "org.mozilla.firefox"
+            };
+            boolean opened = false;
+            for (String pkg : browsers) {
+                try {
+                    Intent bi = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+                    bi.setPackage(pkg);
+                    bi.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    ctx().startActivity(bi);
+                    opened = true;
+                    break;
+                } catch (ActivityNotFoundException ignored) {
+                }
+            }
+            if (!opened) {
+                Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                ctx().startActivity(i);
+            }
             call.resolve();
         } catch (Exception e) {
             call.reject("Browser nahi khula: " + e.getMessage());
