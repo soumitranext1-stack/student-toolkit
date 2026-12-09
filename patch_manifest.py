@@ -85,6 +85,58 @@ if "VOICE_COMMAND" not in m3:
     m3 = m3.replace("</activity>", VOICE_FILTER + "        </activity>", 1)
     open(MANIFEST, "w", encoding="utf-8").write(m3)
 
+# Jarvis ko "Default digital assistant app" list me laane ke liye: ASSIST filter + 3 services
+ASSIST_FILTER = """
+            <intent-filter>
+                <action android:name="android.intent.action.ASSIST" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+"""
+ASSIST_SERVICES = """
+        <service
+            android:name=".JarvisInteractionService"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:permission="android.permission.BIND_VOICE_INTERACTION">
+            <meta-data
+                android:name="android.voice_interaction"
+                android:resource="@xml/jarvis_voice_interaction" />
+            <intent-filter>
+                <action android:name="android.service.voice.VoiceInteractionService" />
+            </intent-filter>
+        </service>
+
+        <service
+            android:name=".JarvisSessionService"
+            android:exported="true"
+            android:permission="android.permission.BIND_VOICE_INTERACTION" />
+
+        <service
+            android:name=".JarvisRecognitionService"
+            android:exported="true"
+            android:label="@string/app_name">
+            <intent-filter>
+                <action android:name="android.speech.RecognitionService" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </service>
+
+"""
+m4 = open(MANIFEST, encoding="utf-8").read()
+changed = False
+if "android.intent.action.ASSIST" not in m4:
+    if "</activity>" not in m4:
+        raise SystemExit("AndroidManifest.xml me <activity> nahi mila")
+    m4 = m4.replace("</activity>", ASSIST_FILTER + "        </activity>", 1)
+    changed = True
+if "JarvisInteractionService" not in m4:
+    if "</application>" not in m4:
+        raise SystemExit("AndroidManifest.xml me </application> nahi mila")
+    m4 = m4.replace("</application>", ASSIST_SERVICES + "    </application>", 1)
+    changed = True
+if changed:
+    open(MANIFEST, "w", encoding="utf-8").write(m4)
+
 # Google login (Credential Manager) ki libraries app/build.gradle me jodo
 GRADLE = "android/app/build.gradle"
 DEPS = """

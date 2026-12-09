@@ -82,7 +82,8 @@ public class JarvisPhonePlugin extends Plugin {
      */
     private void deliverVoice(Intent intent) {
         if (intent == null) return;
-        if (!Intent.ACTION_VOICE_COMMAND.equals(intent.getAction())) return;
+        String act = intent.getAction();
+        if (!Intent.ACTION_VOICE_COMMAND.equals(act) && !Intent.ACTION_ASSIST.equals(act)) return;
         // recents se wapas khulne par purana intent dobara na chale
         if ((intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return;
         intent.setAction(Intent.ACTION_MAIN);
