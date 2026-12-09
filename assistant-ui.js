@@ -607,7 +607,10 @@
     if (started) return;
     const B = window.AssistantBrain, D = window.AssistantData; if (!B || !D) return;
     env = D.makeEnv(); S = B.createSession(env); started = true;
-    window.Assistant = { open, close, say, openSettings, clearHistory, send: (t) => send(t), get version() { return 1; } };
+    window.Assistant = { open, close, say, openSettings, clearHistory, send: (t) => send(t),
+      // headphone trigger: Mini kholo aur ek baar sunna shuru karo (sirf developer ke liye)
+      listen: () => { if (!isDev()) return false; open(); setTimeout(() => { try { startMic(); } catch (e) {} }, 300); return true; },
+      get version() { return 1; } };
     loadAvatar(); injectCss(); wrapRenderChats(); applyFab(); decorateRow();
   }
   function stop() {

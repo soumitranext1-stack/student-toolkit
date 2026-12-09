@@ -139,6 +139,25 @@
   }
   if (isNative()) { try { hookAuthResult(); } catch (e) {} }
 
+  // ---- Bluetooth headphone ka long-press -> beep (native) -> Mini sunna shuru kare ----
+  function whenMiniReady(fn, giveUp) {
+    var n = 0;
+    (function tick() {
+      if (w.Assistant && typeof w.Assistant.listen === "function") return fn();
+      if (++n > 240) { if (giveUp) giveUp(); return; }   // ~60 second (app abhi khul rahi ho ya login chal raha ho)
+      setTimeout(tick, 250);
+    })();
+  }
+
+  function hookVoiceTrigger() {
+    var p = P();
+    if (!p || typeof p.addListener !== "function") return;
+    p.addListener("voiceTrigger", function () {
+      whenMiniReady(function () { w.Assistant.listen(); }, function () { note("Mini abhi ready nahi hai (developer login chahiye)"); });
+    });
+  }
+  if (isNative()) { try { hookVoiceTrigger(); } catch (e) {} }
+
   function status() {
     var p = P();
     return p ? Promise.resolve(p.status()) : Promise.resolve({ native: false });
