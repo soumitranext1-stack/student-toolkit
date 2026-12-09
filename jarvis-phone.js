@@ -65,20 +65,9 @@
     return Promise.resolve(p.listen({ lang: lang || "hi-IN" })).then(function (r) { return (r && r.text) || ""; });
   }
 
-  // Google login ke liye: Firebase > Authentication > Sign-in method > Google > "Web client ID" yahan paste karo
-  var WEB_CLIENT_ID = "1042366074383-c1rritd6r5oukle19agvla7oq4dee3su.apps.googleusercontent.com";
-
-  // Android ka native Google sign-in; Google ID token deta hai (firebase.js is se login karta hai)
+  // Redirect flow chalane ke liye reject kiya gaya hai taaki firebase.js signInWithRedirect use kare
   function googleIdToken() {
-    var p = P();
-    if (!p) return Promise.reject(new Error("no-plugin"));
-    if (!WEB_CLIENT_ID || WEB_CLIENT_ID.indexOf("PASTE") === 0) {
-      return Promise.reject(new Error("Web client ID set nahi hai (jarvis-phone.js me)"));
-    }
-    return Promise.resolve(p.googleSignIn({ clientId: WEB_CLIENT_ID })).then(function (r) {
-      if (!r || !r.idToken) throw new Error("Google token nahi mila");
-      return r.idToken;
-    });
+    return Promise.reject(new Error("use-redirect"));
   }
 
   function status() {
