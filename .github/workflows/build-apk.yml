@@ -5,7 +5,8 @@ name: Jarvis APK banao
 #  2) Actions tab -> "Jarvis APK banao" -> Run workflow dabane par
 # Native (phone) ka code ab repo ke sabse upar (root) wali in 5 files me rehta hai:
 #   MainActivity.java, JarvisPhonePlugin.java, JarvisAccessibilityService.java,
-#   jarvis_accessibility.xml, patch_manifest.py
+#   jarvis_accessibility.xml, jarvis_voice_interaction.xml, patch_manifest.py
+#   (aur JarvisInteractionService / JarvisSessionService / JarvisRecognitionService .java)
 # Bana hua APK: repo ke "Releases" section me (Jarvis APK latest) se download karo.
 on:
   workflow_dispatch:
@@ -14,7 +15,7 @@ on:
       - ".github/workflows/build-apk.yml"
       - "*.java"
       - "patch_manifest.py"
-      - "jarvis_accessibility.xml"
+      - "jarvis_*.xml"
 
 env:
   # Khali chhodo = poori app APK ke andar rahegi.
@@ -58,7 +59,7 @@ jobs:
       - name: Native files repo me hain ya nahi, check karo
         run: |
           missing=0
-          for f in MainActivity.java JarvisPhonePlugin.java JarvisAccessibilityService.java jarvis_accessibility.xml patch_manifest.py; do
+          for f in MainActivity.java JarvisPhonePlugin.java JarvisAccessibilityService.java JarvisInteractionService.java JarvisSessionService.java JarvisRecognitionService.java jarvis_accessibility.xml jarvis_voice_interaction.xml patch_manifest.py; do
             if [ ! -f "$f" ]; then echo "::error::$f repo ke sabse upar (root) me nahi mili, upload karo"; missing=1; fi
           done
           exit $missing
@@ -70,7 +71,7 @@ jobs:
           npm init -y > /dev/null
           npm install @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7
           mkdir www
-          rsync -a --exclude='.git' --exclude='.github' --exclude='jarvis-build' --exclude='*.java' --exclude='patch_manifest.py' --exclude='jarvis_accessibility.xml' --exclude='jarvis-debug.keystore' --exclude='node_modules' ../ www/
+          rsync -a --exclude='.git' --exclude='.github' --exclude='jarvis-build' --exclude='*.java' --exclude='patch_manifest.py' --exclude='jarvis_*.xml' --exclude='jarvis-debug.keystore' --exclude='node_modules' ../ www/
           python3 - <<'PY'
           import json, os
           cfg = {"appId": os.environ["APP_ID"], "appName": "Jarvis", "webDir": "www", "server": {"androidScheme": "https"}}
@@ -85,10 +86,11 @@ jobs:
           cd jarvis-build
           PKGDIR="android/app/src/main/java/$(echo "$APP_ID" | tr . /)"
           mkdir -p "$PKGDIR" android/app/src/main/res/xml
-          for f in MainActivity JarvisPhonePlugin JarvisAccessibilityService; do
+          for f in MainActivity JarvisPhonePlugin JarvisAccessibilityService JarvisInteractionService JarvisSessionService JarvisRecognitionService; do
             sed "s/__APP_ID__/$APP_ID/g" "../$f.java" > "$PKGDIR/$f.java"
           done
           cp ../jarvis_accessibility.xml android/app/src/main/res/xml/
+          sed "s/__APP_ID__/$APP_ID/g" ../jarvis_voice_interaction.xml > android/app/src/main/res/xml/jarvis_voice_interaction.xml
           python3 ../patch_manifest.py
           npx cap sync android
 
