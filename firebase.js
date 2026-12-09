@@ -134,59 +134,39 @@ async function signInWithGoogleReliable(e) {
   a.setCustomParameters({
     prompt: "select_account"
   });
-  const c = async () => {
-    try {
-      sessionStorage.setItem("sg_google_redirect", "1")
-    } catch {}
-    toast("Opening Google Sign-In..."), await AUTH.signInWithRedirect(auth, a)
-  };
   try {
     if (window.JarvisPhone && window.JarvisPhone.isNative && window.JarvisPhone.isNative()) {
-      let useFallback = false;
       try {
-        const idt = await window.JarvisPhone.googleIdToken();
-        const rr = await AUTH.signInWithCredential(auth, AUTH.GoogleAuthProvider.credential(idt));
-        if (rr && rr.user) {
-          await adoptAuthUser(rr.user);
+        const r = await AUTH.signInWithPopup(auth, a);
+        if (r && r.user) {
+          await adoptAuthUser(r.user);
           toast("Signed in with Google ✓");
           typeof buildProfile == "function" && buildProfile();
           return !0
         }
-        return !1
-      } catch (ne) {
-        const nm = String(ne && ne.message || ne || "");
-        if (/use-redirect|no-plugin/i.test(nm)) {
-          useFallback = true;
+      } catch (pe) {
+        const pc = String(pe && pe.code || "");
+        if (pc.includes("popup-closed-by-user") || pc.includes("cancelled-popup-request")) {
+          toast("Google Sign-In cancelled");
         } else {
-          if (!/cancel/i.test(nm)) toast("Google login nahi hua: " + nm.slice(0, 90));
-          return !1
+          toast("APK mein redirect login supported nahi hai. Browser me soumitranext1-stack.github.io/student-toolkit khol kar login karein.");
         }
+        return !1
       }
-      if (useFallback) {
-        try {
-          const r = await AUTH.signInWithPopup(auth, a);
-          if (r && r.user) {
-            await adoptAuthUser(r.user);
-            toast("Signed in with Google ✓");
-            typeof buildProfile == "function" && buildProfile();
-            return !0
-          }
-        } catch (pe) {
-          await c();
-          return !1
-        }
-      }
+      return !1
     }
-    if (isWebViewOrStandalone()) return await c(), !1;
+    if (isWebViewOrStandalone()) {
+      try {
+        sessionStorage.setItem("sg_google_redirect", "1")
+      } catch {}
+      toast("Opening Google Sign-In..."), await AUTH.signInWithRedirect(auth, a);
+      return !1
+    }
     const r = await AUTH.signInWithPopup(auth, a);
     return r && r.user ? (await adoptAuthUser(r.user), toast("Signed in with Google \u2713"), typeof buildProfile == "function" && buildProfile(), !0) : !1
   } catch (r) {
     const l = String(r && r.code || "");
-    if (l.includes("popup-blocked") || l.includes("operation-not-supported") || l.includes("cancelled-popup-request")) try {
-      return await c(), !1
-    } catch (y) {
-      toast(authMsg(y))
-    } else l.includes("popup-closed-by-user") ? toast("Google Sign-In cancelled") : toast(authMsg(r));
+    l.includes("popup-closed-by-user") || l.includes("cancelled-popup-request") ? toast("Google Sign-In cancelled") : toast(authMsg(r));
     return !1
   } finally {
     e && (e.disabled = !1, e.textContent = t || "Sign in with Google")
