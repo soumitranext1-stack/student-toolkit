@@ -192,15 +192,37 @@
 
   /* ---------------------------- awaaz (read aloud) ---------------------------- */
   const TKEY = "sg_asst_tts";
-  const ttsCfg = () => Object.assign({ auto: false, lang: "en-IN", mic: "hi-IN" }, ls.get(TKEY, {}));
-  function stopSpeak() { try { window.speechSynthesis && window.speechSynthesis.cancel(); } catch (e) {} }
+  const ttsCfg = () => Object.assign({ auto: false, lang: "en-IN", mic: "hi-IN", greeting: "Hello Sudip sir" }, ls.get(TKEY, {}));
+  const hasNativeTts = () => !!(window.JarvisPhone && window.JarvisPhone.isNative && window.JarvisPhone.isNative() && typeof window.JarvisPhone.speak === "function");
+  function syncNativePrefs() {
+    try {
+      if (!window.JarvisPhone || !window.JarvisPhone.isNative || !window.JarvisPhone.isNative() || typeof window.JarvisPhone.savePrefs !== "function") return;
+      const t = ttsCfg();
+      window.JarvisPhone.savePrefs({
+        name: (S && S.cfg && S.cfg.name) || "Mini",
+        callMe: (S && S.cfg && S.cfg.callMe) || "Sudip sir",
+        greeting: t.greeting || "Hello Sudip sir",
+        lang: t.lang || "en-IN",
+        mic: t.mic || "hi-IN"
+      });
+    } catch (e) {}
+  }
+  function stopSpeak() {
+    try { if (hasNativeTts() && typeof window.JarvisPhone.stopSpeak === "function") window.JarvisPhone.stopSpeak(); } catch (e) {}
+    try { window.speechSynthesis && window.speechSynthesis.cancel(); } catch (e) {}
+  }
   function speak(text, o) {
     try {
-      const ss = window.speechSynthesis; if (!ss) { toastMsg("Is browser me awaaz support nahi"); return; }
-      if (!(o && o.queue)) ss.cancel();
       const clean = String(text || "").replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}\u{200D}]/gu, "").replace(/[*_`#~]/g, "").replace(/\s+/g, " ").trim();
       if (!clean) return;
-      const lang = ttsCfg().lang, u = new SpeechSynthesisUtterance(clean); u.lang = lang; u.rate = 1; u.pitch = 1.12;
+      const lang = ttsCfg().lang || "en-IN";
+      if (hasNativeTts()) {
+        window.JarvisPhone.speak(clean, { lang, queue: !!(o && o.queue), pitch: 1.12, rate: 1.0 });
+        return;
+      }
+      const ss = window.speechSynthesis; if (!ss) { toastMsg("Is browser me awaaz support nahi"); return; }
+      if (!(o && o.queue)) ss.cancel();
+      const u = new SpeechSynthesisUtterance(clean); u.lang = lang; u.rate = 1; u.pitch = 1.12;
       const vs = ss.getVoices() || []; const v = vs.find((x) => x.lang === lang && /female|woman/i.test(x.name)) || vs.find((x) => x.lang === lang) || vs.find((x) => x.lang.indexOf(lang.slice(0, 2)) === 0);
       if (v) u.voice = v; ss.speak(u);
     } catch (e) {}
@@ -214,9 +236,14 @@
   }
   function stopMic() { recTok++; if (rec) { try { rec.abort(); } catch (e) {} rec = null; } micUi(false); }
   function afterSpeech(cb) {
-    let n = 0; const ss = window.speechSynthesis;
-    const tick = () => { n++; if (!ss || (!ss.speaking && !ss.pending) || n > 100) setTimeout(cb, 350); else setTimeout(tick, 200); };
-    setTimeout(tick, 250);
+    let n = 0;
+    const isBusy = () => {
+      if (hasNativeTts() && typeof window.JarvisPhone.isSpeaking === "function") return !!window.JarvisPhone.isSpeaking();
+      const ss = window.speechSynthesis;
+      return !!(ss && (ss.speaking || ss.pending));
+    };
+    const tick = () => { n++; if (!isBusy() || n > 100) setTimeout(cb, 350); else setTimeout(tick, 200); };
+    setTimeout(tick, 300);
   }
   function micWhy() {
     const ua = navigator.userAgent || "";
@@ -461,13 +488,25 @@
       '<label>🧠 Brain backup (export / import)</label><textarea id="mS6" placeholder="Export dabao to JSON yahan aayega. Import ke liye yahan paste karo."></textarea>' +
       '<label>🔊 Awaaz ki bhasha</label><select id="mTl"><option value="en-IN">English-India (Hinglish ke liye best)</option><option value="hi-IN">Hindi</option></select>' +
       '<label>🎤 Mic ki bhasha (bolne ke liye)</label><select id="mTm"><option value="hi-IN">Hindi / Hinglish bolna (best)</option><option value="en-IN">English-India</option></select>' +
+      '<label>✨ Power-button popup greeting</label><input type="text" id="mTg" maxlength="50" placeholder="Hello Sudip sir">' +
+      '<div class="mrow"><button type="button" id="mTstV">🔊 Test Awaaz</button>' + (hasNativeTts() ? '<button type="button" id="mTstP">✨ Test Popup</button>' : '') + '</div>' +
       '<label>📷 Mera DP</label><div class="mrow"><button id="mDp">📷 DP badlo</button><button id="mDr">♻️ Original DP</button></div><input type="file" id="mDf" accept="image/*" hidden>' +
       '<label>🧠 Backup buttons</label><div class="mrow"><button id="mEx">⬇️ Export</button><button id="mIm">⬆️ Import</button><button id="mCl">🧹 History saaf</button></div>' +
       '<div class="mrow"><button class="p" id="mOk">💾 Save</button><button id="mBk">← Wapas</button></div>';
     $q("#mTl", box).value = ttsCfg().lang; $q("#mTm", box).value = ttsCfg().mic || "hi-IN";
+    $q("#mTg", box).value = ttsCfg().greeting || "Hello Sudip sir";
     $q("#mS1", box).value = S.cfg.name; $q("#mS2", box).value = S.cfg.callMe; $q("#mS3", box).value = S.cfg.flirtOn ? "1" : "0";
     $q("#mS4", box).value = S.cfg.intensity; $q("#mS5", box).value = ui.fab === true ? "1" : "0";
     const B = window.AssistantBrain;
+    $q("#mTstV", box).onclick = () => {
+      const g = ($q("#mTg", box).value || "Hello Sudip sir").trim();
+      speak(g + ", main " + ($q("#mS1", box).value || "Mini").trim() + " bol rahi hoon!");
+    };
+    const popBtn = $q("#mTstP", box);
+    if (popBtn) popBtn.onclick = () => {
+      syncNativePrefs();
+      window.JarvisPhone.openMiniPopup().then((r) => { if (r && !r.ok && r.message) toastMsg(r.message); });
+    };
     $q("#mEx", box).onclick = () => { $q("#mS6", box).value = JSON.stringify({ v: 1, taught: S.taught, facts: S.facts, alias: S.alias, macros: S.macros, notes: S.notes, unknown: S.unknown, events: S.events, cfg: S.cfg }); };
     $q("#mIm", box).onclick = () => {
       try {
@@ -483,7 +522,8 @@
     $q("#mOk", box).onclick = () => {
       S.cfg.name = ($q("#mS1", box).value || "Mini").trim().slice(0, 20); S.cfg.callMe = ($q("#mS2", box).value || "Boss").trim().slice(0, 20);
       S.cfg.flirtOn = $q("#mS3", box).value === "1"; S.cfg.intensity = $q("#mS4", box).value; env.store.set(B.KEYS.cfg, S.cfg);
-      ls.set(TKEY, Object.assign(ttsCfg(), { lang: $q("#mTl", box).value, mic: $q("#mTm", box).value }));
+      ls.set(TKEY, Object.assign(ttsCfg(), { lang: $q("#mTl", box).value, mic: $q("#mTm", box).value, greeting: ($q("#mTg", box).value || "Hello Sudip sir").trim().slice(0, 50) }));
+      syncNativePrefs();
       ls.set(UKEY, { fab: $q("#mS5", box).value === "1" }); applyFab(); updateHeader(); decorateRow(); closeSettings(); toastMsg("Settings save ✅");
     };
   }
@@ -611,7 +651,7 @@
       // headphone trigger: Mini kholo aur ek baar sunna shuru karo (sirf developer ke liye)
       listen: () => { if (!isDev()) return false; open(); setTimeout(() => { try { startMic(); } catch (e) {} }, 300); return true; },
       get version() { return 1; } };
-    loadAvatar(); injectCss(); wrapRenderChats(); applyFab(); decorateRow();
+    loadAvatar(); injectCss(); wrapRenderChats(); applyFab(); decorateRow(); syncNativePrefs();
   }
   function stop() {
     if (!started) return; started = false;

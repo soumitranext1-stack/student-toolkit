@@ -16,6 +16,8 @@ on:
       - "*.java"
       - "patch_manifest.py"
       - "jarvis_*.xml"
+      - "jarvis-phone.js"
+      - "assistant-ui.js"
 
 env:
   # Khali chhodo = poori app APK ke andar rahegi.

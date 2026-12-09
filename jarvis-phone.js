@@ -1,15 +1,17 @@
 /* =====================================================================
-   jarvis-phone.js — Mini ko phone ki power dene wala bridge
+   jarvis-phone.js — Mini ko phone ki power + native awaaz (TTS) dene wala bridge
    Sirf Jarvis APK (Capacitor, Android) me kaam karta hai. Browser me
    isNative() false hota hai aur kuch nahi bigadta.
 
    Native plugin ka naam: "JarvisPhone" (JarvisPhonePlugin.java)
    Commands: youtube, screenOff, back, home, recents, scroll, openApp,
              torch, volume, media, setup
+   Voice/TTS: speak, stopSpeak, isSpeaking, savePrefs, openMiniPopup, requestMicPermission
    ===================================================================== */
 "use strict";
 (function (w) {
   var plugin = null;
+  var nativeSpeaking = false;
 
   function cap() { return w.Capacitor || null; }
 
@@ -57,6 +59,71 @@
       .catch(function (e) { say("Phone ne kaam nahi kiya 😕 " + String((e && e.message) || e).slice(0, 90)); });
     return true;
   }
+
+  // ---- Native Android Text-to-Speech (APK WebView me speechSynthesis nahi chalta, isliye native TTS) ----
+  function speak(text, opts) {
+    var p = P();
+    if (!p || typeof p.speak !== "function") return false;
+    var o = opts || {};
+    var clean = String(text || "").trim();
+    if (!clean) return false;
+    nativeSpeaking = true;
+    Promise.resolve(p.speak({
+      text: clean,
+      lang: o.lang || "en-IN",
+      queue: !!o.queue,
+      pitch: typeof o.pitch === "number" ? o.pitch : 1.12,
+      rate: typeof o.rate === "number" ? o.rate : 1.0
+    })).catch(function () { nativeSpeaking = false; });
+    return true;
+  }
+
+  function stopSpeak() {
+    nativeSpeaking = false;
+    var p = P();
+    if (!p || typeof p.stopSpeak !== "function") return;
+    try { Promise.resolve(p.stopSpeak()).catch(function () {}); } catch (e) {}
+  }
+
+  function isSpeaking() {
+    return !!nativeSpeaking;
+  }
+
+  function savePrefs(prefs) {
+    var p = P();
+    if (!p || typeof p.saveAssistantPrefs !== "function") return Promise.resolve(false);
+    var d = prefs || {};
+    return Promise.resolve(p.saveAssistantPrefs({
+      name: d.name || "Mini",
+      callMe: d.callMe || "Sudip sir",
+      greeting: typeof d.greeting === "string" ? d.greeting : "Hello Sudip sir",
+      lang: d.lang || "en-IN",
+      mic: d.mic || "hi-IN"
+    })).then(function (r) { return !!(r && r.ok); }).catch(function () { return false; });
+  }
+
+  function openMiniPopup() {
+    var p = P();
+    if (!p || typeof p.openMiniPopup !== "function") return Promise.resolve({ ok: false, message: "APK update karke dobara install karo" });
+    return Promise.resolve(p.openMiniPopup()).catch(function (e) {
+      return { ok: false, message: String((e && e.message) || e) };
+    });
+  }
+
+  function requestMicPermission() {
+    var p = P();
+    if (!p || typeof p.requestMicPermission !== "function") return Promise.resolve({ granted: false });
+    return Promise.resolve(p.requestMicPermission()).catch(function () { return { granted: false }; });
+  }
+
+  function hookTtsState() {
+    var p = P();
+    if (!p || typeof p.addListener !== "function") return;
+    p.addListener("ttsState", function (d) {
+      nativeSpeaking = !!(d && d.speaking);
+    });
+  }
+  if (isNative()) { try { hookTtsState(); } catch (e) {} }
 
   // bolkar text lo (Android ka speech dialog). Promise<string>
   function listen(lang) {
@@ -139,12 +206,12 @@
   }
   if (isNative()) { try { hookAuthResult(); } catch (e) {} }
 
-  // ---- Bluetooth headphone ka long-press -> beep (native) -> Mini sunna shuru kare ----
+  // ---- Bluetooth headphone ka long-press ya popup chat button -> Mini kholo ----
   function whenMiniReady(fn, giveUp) {
     var n = 0;
     (function tick() {
       if (w.Assistant && typeof w.Assistant.listen === "function") return fn();
-      if (++n > 240) { if (giveUp) giveUp(); return; }   // ~60 second (app abhi khul rahi ho ya login chal raha ho)
+      if (++n > 240) { if (giveUp) giveUp(); return; }
       setTimeout(tick, 250);
     })();
   }
@@ -152,8 +219,14 @@
   function hookVoiceTrigger() {
     var p = P();
     if (!p || typeof p.addListener !== "function") return;
-    p.addListener("voiceTrigger", function () {
-      whenMiniReady(function () { w.Assistant.listen(); }, function () { note("Mini abhi ready nahi hai (developer login chahiye)"); });
+    p.addListener("voiceTrigger", function (d) {
+      whenMiniReady(function () {
+        if (d && d.autoListen === false && typeof w.Assistant.open === "function") {
+          w.Assistant.open();
+        } else {
+          w.Assistant.listen();
+        }
+      }, function () { note("Mini abhi ready nahi hai (developer login chahiye)"); });
     });
   }
   if (isNative()) { try { hookVoiceTrigger(); } catch (e) {} }
@@ -163,5 +236,18 @@
     return p ? Promise.resolve(p.status()) : Promise.resolve({ native: false });
   }
 
-  w.JarvisPhone = { isNative: isNative, run: run, listen: listen, status: status, googleIdToken: googleIdToken, webLogin: webLogin };
+  w.JarvisPhone = {
+    isNative: isNative,
+    run: run,
+    listen: listen,
+    speak: speak,
+    stopSpeak: stopSpeak,
+    isSpeaking: isSpeaking,
+    savePrefs: savePrefs,
+    openMiniPopup: openMiniPopup,
+    requestMicPermission: requestMicPermission,
+    status: status,
+    googleIdToken: googleIdToken,
+    webLogin: webLogin
+  };
 })(window);

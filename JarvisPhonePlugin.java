@@ -1,24 +1,32 @@
 package __APP_ID__;
 
+import android.Manifest;
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.hardware.camera2.CameraCharacteristics;
 import android.hardware.camera2.CameraManager;
+import android.media.AudioAttributes;
 import android.media.AudioManager;
 import android.media.ToneGenerator;
 import android.net.Uri;
 import android.os.Build;
+import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.Settings;
 import android.speech.RecognizerIntent;
+import android.speech.tts.TextToSpeech;
+import android.speech.tts.UtteranceProgressListener;
+import android.speech.tts.Voice;
 import android.view.KeyEvent;
 
 import androidx.activity.result.ActivityResult;
+import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 import androidx.credentials.Credential;
 import androidx.credentials.CredentialManager;
@@ -40,26 +48,62 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 
 import java.net.URLEncoder;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * Web ki Mini (JavaScript) yahan se phone ko chalati hai.
- * JS side: window.JarvisPhone.run(cmd, arg) -> plugin.run({cmd, arg})
+ * Web ki Mini (JavaScript) yahan se phone ko chalati hai aur native Android voice (TTS) bolti hai.
+ * JS side: window.JarvisPhone.run(cmd, arg), speak(text, opts), stopSpeak(), listen(lang), savePrefs(...)
  */
 @CapacitorPlugin(name = "JarvisPhone")
 public class JarvisPhonePlugin extends Plugin {
+    public static final String PREFS_NAME = "jarvis_mini_prefs";
+    public static final String KEY_NAME = "assistant_name";
+    public static final String KEY_CALL_ME = "call_me";
+    public static final String KEY_GREETING = "greeting";
+    public static final String KEY_TTS_LANG = "tts_lang";
+    public static final String KEY_MIC_LANG = "mic_lang";
+
     private final Handler main = new Handler(Looper.getMainLooper());
+    private final AtomicInteger uttCounter = new AtomicInteger(1);
+
+    private TextToSpeech tts;
+    private volatile boolean ttsReady = false;
+    private volatile boolean ttsInitializing = false;
+    private volatile boolean ttsSpeaking = false;
+
+    private String pendingText = null;
+    private String pendingLang = "en-IN";
+    private float pendingPitch = 1.12f;
+    private float pendingRate = 1.0f;
+    private boolean pendingQueue = false;
+
+    public static class ActionResult {
+        public final boolean ok;
+        public final String message;
+        public final String label;
+
+        public ActionResult(boolean ok, String message, String label) {
+            this.ok = ok;
+            this.message = message;
+            this.label = label;
+        }
+    }
 
     private Context ctx() {
         return getContext();
     }
 
-    /* ---------------- Web login ke baad deep link se wapas aana ---------------- */
+    /* ---------------- Lifecycle & Deep Links ---------------- */
 
     @Override
     public void load() {
         try {
+            initTts();
             Activity a = getActivity();
             if (a != null) {
                 deliverAuth(a.getIntent());
@@ -76,20 +120,40 @@ public class JarvisPhonePlugin extends Plugin {
         deliverVoice(intent);
     }
 
+    @Override
+    protected void handleOnDestroy() {
+        super.handleOnDestroy();
+        try {
+            if (tts != null) {
+                tts.stop();
+                tts.shutdown();
+                tts = null;
+            }
+        } catch (Exception ignored) {
+        }
+        ttsReady = false;
+        ttsInitializing = false;
+        ttsSpeaking = false;
+    }
+
     /**
-     * Bluetooth headphone ka long-press ("voice command") aaye to ek chhoti beep bajata hai
-     * aur JS ko "voiceTrigger" event bhejta hai (Mini sunna shuru karegi).
+     * Bluetooth headphone ka long-press ("voice command") ya explicit Mini open aaye
+     * to JS ko "voiceTrigger" event bhejta hai.
      */
     private void deliverVoice(Intent intent) {
         if (intent == null) return;
         String act = intent.getAction();
-        if (!Intent.ACTION_VOICE_COMMAND.equals(act) && !Intent.ACTION_ASSIST.equals(act)) return;
-        // recents se wapas khulne par purana intent dobara na chale
+        boolean openChat = intent.getBooleanExtra("open_mini_chat", false);
+        if (!openChat && !Intent.ACTION_VOICE_COMMAND.equals(act) && !Intent.ACTION_ASSIST.equals(act)) return;
         if ((intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return;
         intent.setAction(Intent.ACTION_MAIN);
-        beep();
+        intent.removeExtra("open_mini_chat");
+        if (!openChat) {
+            beep();
+        }
         JSObject r = new JSObject();
-        r.put("source", "voice_command");
+        r.put("source", openChat ? "popup_chat" : "voice_command");
+        r.put("autoListen", !openChat);
         notifyListeners("voiceTrigger", r, true);
     }
 
@@ -100,7 +164,10 @@ public class JarvisPhonePlugin extends Plugin {
             main.postDelayed(new Runnable() {
                 @Override
                 public void run() {
-                    tg.release();
+                    try {
+                        tg.release();
+                    } catch (Exception ignored) {
+                    }
                 }
             }, 600);
         } catch (Exception ignored) {
@@ -120,7 +187,410 @@ public class JarvisPhonePlugin extends Plugin {
         intent.setData(null);
     }
 
-    /** Browser me link kholta hai (web login page ke liye). */
+    /* ---------------- Native Android TextToSpeech (Mini ki awaaz) ---------------- */
+
+    private void initTts() {
+        if (ttsReady || ttsInitializing) return;
+        final Context appCtx = ctx() != null ? ctx().getApplicationContext() : null;
+        if (appCtx == null) return;
+        ttsInitializing = true;
+        main.post(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    tts = new TextToSpeech(appCtx, new TextToSpeech.OnInitListener() {
+                        @Override
+                        public void onInit(int status) {
+                            ttsInitializing = false;
+                            if (status == TextToSpeech.SUCCESS && tts != null) {
+                                ttsReady = true;
+                                try {
+                                    if (Build.VERSION.SDK_INT >= 21) {
+                                        AudioAttributes attrs = new AudioAttributes.Builder()
+                                                .setUsage(AudioAttributes.USAGE_ASSISTANT)
+                                                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                                                .build();
+                                        tts.setAudioAttributes(attrs);
+                                    }
+                                } catch (Exception ignored) {
+                                }
+                                configureTtsVoice(tts, pendingLang);
+                                tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
+                                    @Override
+                                    public void onStart(String utteranceId) {
+                                        ttsSpeaking = true;
+                                        emitTtsState(true);
+                                    }
+
+                                    @Override
+                                    public void onDone(String utteranceId) {
+                                        ttsSpeaking = false;
+                                        emitTtsState(false);
+                                    }
+
+                                    @Override
+                                    public void onError(String utteranceId) {
+                                        ttsSpeaking = false;
+                                        emitTtsState(false);
+                                    }
+
+                                    @Override
+                                    public void onStop(String utteranceId, boolean interrupted) {
+                                        ttsSpeaking = false;
+                                        emitTtsState(false);
+                                    }
+                                });
+
+                                // Agar init ke dauran koi text bolne ke liye aaya tha to ab bol do
+                                final String textToSpeak = pendingText;
+                                pendingText = null;
+                                if (textToSpeak != null && !textToSpeak.isEmpty()) {
+                                    speakNow(textToSpeak, pendingLang, pendingPitch, pendingRate, pendingQueue);
+                                }
+                            } else {
+                                ttsReady = false;
+                                ttsSpeaking = false;
+                                emitTtsState(false);
+                            }
+                        }
+                    });
+                } catch (Exception e) {
+                    ttsInitializing = false;
+                    ttsReady = false;
+                }
+            }
+        });
+    }
+
+    private void emitTtsState(final boolean speaking) {
+        main.post(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    JSObject r = new JSObject();
+                    r.put("speaking", speaking);
+                    notifyListeners("ttsState", r, false);
+                } catch (Exception ignored) {
+                }
+            }
+        });
+    }
+
+    private void speakNow(final String text, final String lang, final float pitch, final float rate, final boolean queue) {
+        main.post(new Runnable() {
+            @Override
+            public void run() {
+                if (tts == null || !ttsReady) return;
+                try {
+                    configureTtsVoice(tts, lang);
+                    tts.setPitch(Math.max(0.6f, Math.min(1.6f, pitch)));
+                    tts.setSpeechRate(Math.max(0.6f, Math.min(1.6f, rate)));
+                    String uid = "mini_" + uttCounter.incrementAndGet();
+                    int mode = queue ? TextToSpeech.QUEUE_ADD : TextToSpeech.QUEUE_FLUSH;
+                    if (Build.VERSION.SDK_INT >= 21) {
+                        Bundle params = new Bundle();
+                        params.putInt(TextToSpeech.Engine.KEY_PARAM_STREAM, AudioManager.STREAM_MUSIC);
+                        params.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, 1.0f);
+                        tts.speak(text, mode, params, uid);
+                    } else {
+                        HashMap<String, String> params = new HashMap<String, String>();
+                        params.put(TextToSpeech.Engine.KEY_PARAM_UTTERANCE_ID, uid);
+                        params.put(TextToSpeech.Engine.KEY_PARAM_STREAM, String.valueOf(AudioManager.STREAM_MUSIC));
+                        tts.speak(text, mode, params);
+                    }
+                    ttsSpeaking = true;
+                    emitTtsState(true);
+                } catch (Exception ignored) {
+                    ttsSpeaking = false;
+                    emitTtsState(false);
+                }
+            }
+        });
+    }
+
+    @PluginMethod
+    public void speak(PluginCall call) {
+        String raw = call.getString("text", "");
+        String clean = cleanForSpeech(raw);
+        if (clean.isEmpty()) {
+            done(call, true, null);
+            return;
+        }
+        String lang = call.getString("lang", "en-IN");
+        if (lang == null || lang.isEmpty()) lang = "en-IN";
+        boolean queue = Boolean.TRUE.equals(call.getBoolean("queue", false));
+        Float pObj = call.getFloat("pitch");
+        Float rObj = call.getFloat("rate");
+        float pitch = pObj != null ? pObj : 1.12f;
+        float rate = rObj != null ? rObj : 1.0f;
+
+        if (!ttsReady) {
+            pendingText = clean;
+            pendingLang = lang;
+            pendingPitch = pitch;
+            pendingRate = rate;
+            pendingQueue = queue;
+            initTts();
+            done(call, true, null);
+            return;
+        }
+        speakNow(clean, lang, pitch, rate, queue);
+        done(call, true, null);
+    }
+
+    @PluginMethod
+    public void stopSpeak(PluginCall call) {
+        pendingText = null;
+        ttsSpeaking = false;
+        main.post(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    if (tts != null) tts.stop();
+                } catch (Exception ignored) {
+                }
+                emitTtsState(false);
+            }
+        });
+        done(call, true, null);
+    }
+
+    @PluginMethod
+    public void isSpeaking(PluginCall call) {
+        boolean sp = ttsSpeaking;
+        try {
+            if (tts != null && ttsReady) sp = sp || tts.isSpeaking();
+        } catch (Exception ignored) {
+        }
+        JSObject r = new JSObject();
+        r.put("speaking", sp);
+        call.resolve(r);
+    }
+
+    @PluginMethod
+    public void saveAssistantPrefs(PluginCall call) {
+        try {
+            SharedPreferences sp = ctx().getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+            SharedPreferences.Editor ed = sp.edit();
+            String name = call.getString("name", null);
+            String callMe = call.getString("callMe", null);
+            String greeting = call.getString("greeting", null);
+            String lang = call.getString("lang", null);
+            String mic = call.getString("mic", null);
+            if (name != null && !name.trim().isEmpty()) ed.putString(KEY_NAME, name.trim());
+            if (callMe != null && !callMe.trim().isEmpty()) ed.putString(KEY_CALL_ME, callMe.trim());
+            if (greeting != null) ed.putString(KEY_GREETING, greeting.trim());
+            if (lang != null && !lang.trim().isEmpty()) ed.putString(KEY_TTS_LANG, lang.trim());
+            if (mic != null && !mic.trim().isEmpty()) ed.putString(KEY_MIC_LANG, mic.trim());
+            ed.apply();
+            done(call, true, null);
+        } catch (Exception e) {
+            done(call, false, e.getMessage());
+        }
+    }
+
+    @PluginMethod
+    public void openMiniPopup(PluginCall call) {
+        boolean ok = JarvisInteractionService.triggerPopup();
+        if (ok) {
+            done(call, true, null);
+        } else {
+            done(call, false, "Pehle Settings > Default apps > Digital assistant app me 'Jarvis' ko select karo");
+        }
+    }
+
+    @PluginMethod
+    public void requestMicPermission(PluginCall call) {
+        Activity act = getActivity();
+        if (act == null) {
+            done(call, false, "Activity nahi mili");
+            return;
+        }
+        boolean granted = ContextCompat.checkSelfPermission(act, Manifest.permission.RECORD_AUDIO)
+                == PackageManager.PERMISSION_GRANTED;
+        if (!granted) {
+            ActivityCompat.requestPermissions(act, new String[]{Manifest.permission.RECORD_AUDIO}, 1001);
+        }
+        JSObject r = new JSObject();
+        r.put("granted", granted);
+        call.resolve(r);
+    }
+
+    /* ---------------- Shared static TTS & text helpers ---------------- */
+
+    public static String cleanForSpeech(String text) {
+        if (text == null) return "";
+        StringBuilder sb = new StringBuilder(text.length());
+        for (int i = 0; i < text.length(); ) {
+            int cp = text.codePointAt(i);
+            i += Character.charCount(cp);
+            // Skip emojis & pictographs so TTS doesn't read out "smiling face with heart eyes"
+            if ((cp >= 0x1F000 && cp <= 0x1FAFF)
+                    || (cp >= 0x2600 && cp <= 0x27BF)
+                    || cp == 0xFE0F || cp == 0x200D) {
+                continue;
+            }
+            char ch = (char) cp;
+            if (ch == '*' || ch == '_' || ch == '`' || ch == '#' || ch == '~') continue;
+            sb.appendCodePoint(cp);
+        }
+        return sb.toString().replaceAll("\\s+", " ").trim();
+    }
+
+    public static void configureTtsVoice(TextToSpeech engine, String langCode) {
+        if (engine == null) return;
+        Locale want = "hi-IN".equalsIgnoreCase(langCode)
+                ? new Locale("hi", "IN")
+                : new Locale("en", "IN");
+        try {
+            if (Build.VERSION.SDK_INT >= 21) {
+                Set<Voice> voices = engine.getVoices();
+                if (voices != null && !voices.isEmpty()) {
+                    Voice best = null;
+                    int bestScore = -1;
+                    String wantLang = want.getLanguage().toLowerCase(Locale.ROOT);
+                    String wantCountry = want.getCountry().toLowerCase(Locale.ROOT);
+                    for (Voice v : voices) {
+                        if (v == null || v.getLocale() == null) continue;
+                        if (v.isNetworkConnectionRequired()) continue;
+                        Locale vl = v.getLocale();
+                        String l = vl.getLanguage().toLowerCase(Locale.ROOT);
+                        String c = vl.getCountry().toLowerCase(Locale.ROOT);
+                        if (!l.equals(wantLang)) continue;
+                        int sc = 10;
+                        if (c.equals(wantCountry)) sc += 20;
+                        String vn = v.getName() != null ? v.getName().toLowerCase(Locale.ROOT) : "";
+                        // Prefer female / clear Indian voices (Google TTS uses ene/end/enc for en-IN female, hia/hid for hi-IN female)
+                        if (vn.contains("female") || vn.contains("woman")
+                                || vn.contains("ene") || vn.contains("enc")
+                                || vn.contains("hia") || vn.contains("hid")
+                                || vn.contains("sfb")) {
+                            sc += 15;
+                        }
+                        if (v.getQuality() >= Voice.QUALITY_HIGH) sc += 5;
+                        if (sc > bestScore) {
+                            bestScore = sc;
+                            best = v;
+                        }
+                    }
+                    if (best != null) {
+                        engine.setVoice(best);
+                        return;
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        try {
+            int res = engine.setLanguage(want);
+            if (res == TextToSpeech.LANG_MISSING_DATA || res == TextToSpeech.LANG_NOT_SUPPORTED) {
+                res = engine.setLanguage(new Locale("en", "IN"));
+                if (res == TextToSpeech.LANG_MISSING_DATA || res == TextToSpeech.LANG_NOT_SUPPORTED) {
+                    engine.setLanguage(Locale.US);
+                }
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
+    /** Devanagari Hindi speech output ko Roman Hinglish me badalta hai (e.g. "इंस्टा ओपन करो" -> "insta open karo"). */
+    private static final Map<Character, String> DEVA_CONS = new HashMap<Character, String>();
+    private static final Map<Character, String> DEVA_VOW = new HashMap<Character, String>();
+    private static final Map<Character, String> DEVA_MATRA = new HashMap<Character, String>();
+    static {
+        DEVA_CONS.put('क', "k"); DEVA_CONS.put('ख', "kh"); DEVA_CONS.put('ग', "g"); DEVA_CONS.put('घ', "gh"); DEVA_CONS.put('ङ', "ng");
+        DEVA_CONS.put('च', "ch"); DEVA_CONS.put('छ', "chh"); DEVA_CONS.put('ज', "j"); DEVA_CONS.put('झ', "jh"); DEVA_CONS.put('ञ', "n");
+        DEVA_CONS.put('ट', "t"); DEVA_CONS.put('ठ', "th"); DEVA_CONS.put('ड', "d"); DEVA_CONS.put('ढ', "dh"); DEVA_CONS.put('ण', "n");
+        DEVA_CONS.put('त', "t"); DEVA_CONS.put('थ', "th"); DEVA_CONS.put('द', "d"); DEVA_CONS.put('ध', "dh"); DEVA_CONS.put('न', "n");
+        DEVA_CONS.put('प', "p"); DEVA_CONS.put('फ', "ph"); DEVA_CONS.put('ब', "b"); DEVA_CONS.put('भ', "bh"); DEVA_CONS.put('म', "m");
+        DEVA_CONS.put('य', "y"); DEVA_CONS.put('र', "r"); DEVA_CONS.put('ल', "l"); DEVA_CONS.put('व', "v"); DEVA_CONS.put('श', "sh");
+        DEVA_CONS.put('ष', "sh"); DEVA_CONS.put('स', "s"); DEVA_CONS.put('ह', "h");
+        DEVA_CONS.put('\u0958', "q"); DEVA_CONS.put('\u0959', "kh"); DEVA_CONS.put('\u095A', "g"); DEVA_CONS.put('\u095B', "z");
+        DEVA_CONS.put('\u095C', "r"); DEVA_CONS.put('\u095D', "rh"); DEVA_CONS.put('\u095E', "f"); DEVA_CONS.put('ळ', "l");
+
+        DEVA_VOW.put('अ', "a"); DEVA_VOW.put('आ', "a"); DEVA_VOW.put('इ', "i"); DEVA_VOW.put('ई', "i");
+        DEVA_VOW.put('उ', "u"); DEVA_VOW.put('ऊ', "u"); DEVA_VOW.put('ऋ', "ri"); DEVA_VOW.put('ए', "e");
+        DEVA_VOW.put('ऐ', "ai"); DEVA_VOW.put('ओ', "o"); DEVA_VOW.put('औ', "au"); DEVA_VOW.put('ऑ', "o"); DEVA_VOW.put('ऍ', "e");
+
+        DEVA_MATRA.put('ा', "a"); DEVA_MATRA.put('ि', "i"); DEVA_MATRA.put('ी', "i"); DEVA_MATRA.put('ु', "u");
+        DEVA_MATRA.put('ू', "u"); DEVA_MATRA.put('ृ', "ri"); DEVA_MATRA.put('े', "e"); DEVA_MATRA.put('ै', "ai");
+        DEVA_MATRA.put('ो', "o"); DEVA_MATRA.put('ौ', "au"); DEVA_MATRA.put('ॉ', "o"); DEVA_MATRA.put('ॅ', "e");
+    }
+
+    public static String devaToRoman(String text) {
+        if (text == null || text.isEmpty()) return "";
+        boolean hasDeva = false;
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (c >= '\u0900' && c <= '\u097F') {
+                hasDeva = true;
+                break;
+            }
+        }
+        if (!hasDeva) return text.trim();
+        StringBuilder out = new StringBuilder(text.length());
+        int len = text.length();
+        for (int i = 0; i < len; i++) {
+            char ch = text.charAt(i);
+            if (ch >= '०' && ch <= '९') {
+                out.append((char) ('0' + (ch - '०')));
+                continue;
+            }
+            if (DEVA_VOW.containsKey(ch)) {
+                out.append(DEVA_VOW.get(ch));
+                continue;
+            }
+            if (ch == 'ं' || ch == 'ँ') {
+                out.append('n');
+                continue;
+            }
+            if (ch == 'ः') {
+                out.append('h');
+                continue;
+            }
+            if (ch == '।' || ch == '॥') {
+                out.append(' ');
+                continue;
+            }
+            if (ch == '\u200c' || ch == '\u200d' || ch == '़') continue;
+            if (DEVA_CONS.containsKey(ch)) {
+                String r = DEVA_CONS.get(ch);
+                int j = i + 1;
+                if (j < len && text.charAt(j) == '़') {
+                    if (ch == 'ज') r = "z";
+                    else if (ch == 'फ') r = "f";
+                    else if (ch == 'क') r = "q";
+                    j++;
+                }
+                char next = j < len ? text.charAt(j) : 0;
+                if (next == '्') {
+                    out.append(r);
+                    i = j;
+                    continue;
+                }
+                if (next != 0 && DEVA_MATRA.containsKey(next)) {
+                    out.append(r).append(DEVA_MATRA.get(next));
+                    i = j;
+                    continue;
+                }
+                boolean atEnd = (j >= len || !(text.charAt(j) >= '\u0900' && text.charAt(j) <= '\u097F')
+                        || text.charAt(j) == 'ं' || text.charAt(j) == 'ँ' || text.charAt(j) == '।');
+                out.append(r);
+                if (!atEnd) out.append('a');
+                i = j - 1;
+                continue;
+            }
+            if (DEVA_MATRA.containsKey(ch)) {
+                out.append(DEVA_MATRA.get(ch));
+                continue;
+            }
+            out.append(ch);
+        }
+        return out.toString().replaceAll("\\s+", " ").trim();
+    }
+
+    /* ---------------- Browser URL ---------------- */
+
     @PluginMethod
     public void openUrl(PluginCall call) {
         String url = call.getString("url", "");
@@ -154,7 +624,6 @@ public class JarvisPhonePlugin extends Plugin {
         }
     }
 
-    /** Accessibility service ON nahi to settings khol deta hai aur true deta hai (kaam rok do). */
     private boolean needService(PluginCall call, String what) {
         if (JarvisAccessibilityService.instance != null) return false;
         openAccessibilitySettings();
@@ -167,6 +636,15 @@ public class JarvisPhonePlugin extends Plugin {
         JSObject r = new JSObject();
         r.put("native", true);
         r.put("accessibility", JarvisAccessibilityService.instance != null);
+        r.put("ttsReady", ttsReady);
+        r.put("assistantReady", JarvisInteractionService.activeInstance != null);
+        boolean micGranted = false;
+        try {
+            micGranted = ContextCompat.checkSelfPermission(ctx(), Manifest.permission.RECORD_AUDIO)
+                    == PackageManager.PERMISSION_GRANTED;
+        } catch (Exception ignored) {
+        }
+        r.put("micGranted", micGranted);
         r.put("sdk", Build.VERSION.SDK_INT);
         call.resolve(r);
     }
@@ -179,9 +657,11 @@ public class JarvisPhonePlugin extends Plugin {
         if (arg == null) arg = "";
         try {
             switch (cmd) {
-                case "youtube":
-                    youtube(call, arg);
+                case "youtube": {
+                    ActionResult res = openYoutubeStatic(ctx(), main, arg);
+                    done(call, res.ok, res.message);
                     return;
+                }
                 case "screenOff": {
                     if (needService(call, "screen lock")) return;
                     boolean ok = JarvisAccessibilityService.instance.lockScreen();
@@ -208,18 +688,26 @@ public class JarvisPhonePlugin extends Plugin {
                     done(call, JarvisAccessibilityService.instance.scroll("up".equals(arg)), null);
                     return;
                 }
-                case "openApp":
-                    openApp(call, arg);
+                case "openApp": {
+                    ActionResult res = openAppStatic(ctx(), arg);
+                    done(call, res.ok, res.message);
                     return;
-                case "torch":
-                    torch(call, "on".equals(arg));
+                }
+                case "torch": {
+                    ActionResult res = setTorchStatic(ctx(), "on".equals(arg));
+                    done(call, res.ok, res.message);
                     return;
-                case "volume":
-                    volume(call, arg);
+                }
+                case "volume": {
+                    ActionResult res = adjustVolumeStatic(ctx(), arg);
+                    done(call, res.ok, res.message);
                     return;
-                case "media":
-                    media(call, arg);
+                }
+                case "media": {
+                    ActionResult res = dispatchMediaStatic(ctx(), arg);
+                    done(call, res.ok, res.message);
                     return;
+                }
                 case "setup":
                     openAccessibilitySettings();
                     done(call, true, null);
@@ -232,10 +720,9 @@ public class JarvisPhonePlugin extends Plugin {
         }
     }
 
-    /* ---------------- YouTube ---------------- */
+    /* ---------------- Shared Static Phone Actions (Plugin + Floating Popup) ---------------- */
 
-    private void youtube(PluginCall call, String query) {
-        Context c = ctx();
+    public static ActionResult openYoutubeStatic(Context c, final Handler h, String query) {
         String q = query == null ? "" : query.trim();
         Intent i;
         if (q.isEmpty()) {
@@ -259,24 +746,21 @@ public class JarvisPhonePlugin extends Plugin {
             try {
                 c.startActivity(i);
             } catch (Exception e2) {
-                done(call, false, "YouTube nahi khul paya 😕");
-                return;
+                return new ActionResult(false, "YouTube nahi khul paya", "YouTube");
             }
         }
         if (q.isEmpty()) {
-            done(call, true, null);
-            return;
+            return new ActionResult(true, null, "YouTube");
         }
         if (JarvisAccessibilityService.instance == null) {
-            done(call, true, "YouTube khol diya. Video khud chalane ke liye ‘accessibility chalu karo’ bolo, phir main pehla video khud chala dungi ♿");
-            return;
+            return new ActionResult(true, "YouTube khol diya. Video khud chalane ke liye accessibility chalu karo", "YouTube");
         }
-        playFirstVideoLater(q.toLowerCase(Locale.ROOT), 0);
-        done(call, true, null);
+        playFirstVideoLaterStatic(h, q.toLowerCase(Locale.ROOT), 0);
+        return new ActionResult(true, null, "YouTube");
     }
 
-    private void playFirstVideoLater(final String query, final int attempt) {
-        main.postDelayed(new Runnable() {
+    private static void playFirstVideoLaterStatic(final Handler h, final String query, final int attempt) {
+        h.postDelayed(new Runnable() {
             @Override
             public void run() {
                 JarvisAccessibilityService s = JarvisAccessibilityService.instance;
@@ -288,10 +772,10 @@ public class JarvisPhonePlugin extends Plugin {
                 }
                 if (clicked) return;
                 if (attempt < 9) {
-                    playFirstVideoLater(query, attempt + 1);
+                    playFirstVideoLaterStatic(h, query, attempt + 1);
                 } else {
                     try {
-                        s.tapRelativeIfYoutube(0.5f, 0.36f); // aakhri koshish
+                        s.tapRelativeIfYoutube(0.5f, 0.36f);
                     } catch (Exception ignored) {
                     }
                 }
@@ -299,71 +783,190 @@ public class JarvisPhonePlugin extends Plugin {
         }, attempt == 0 ? 2500 : 1000);
     }
 
-    /* ---------------- apps ---------------- */
-
-    private String alias(String n) {
+    public static String normalizeAppAlias(String raw) {
+        String n = raw == null ? "" : raw.toLowerCase(Locale.ROOT).trim();
+        n = n.replaceAll("[^a-z0-9 ]", " ").replaceAll("\\s+", " ").trim();
         switch (n) {
             case "insta":
+            case "instaa":
+            case "instagrm":
+            case "instagraam":
+            case "instagramm":
+            case "ig":
                 return "instagram";
             case "fb":
+            case "fesbuk":
+            case "faisbuk":
+            case "face book":
                 return "facebook";
             case "watsapp":
+            case "whatsap":
+            case "vhatsapp":
+            case "vhatsaep":
+            case "vhatsap":
+            case "whats app":
+            case "wa":
                 return "whatsapp";
+            case "yt":
+            case "utube":
+            case "yutyub":
+            case "you tube":
+                return "youtube";
             case "gpay":
+            case "g pay":
+            case "gugal pe":
+            case "googlepay":
                 return "google pay";
+            case "fonpe":
+            case "phone pay":
+            case "phone pe":
+                return "phonepe";
+            case "petiem":
+            case "pay tm":
+                return "paytm";
+            case "krom":
+            case "crome":
+            case "google chrome":
+                return "chrome";
+            case "kaimra":
+            case "camra":
+                return "camera";
+            case "gaileri":
+            case "galery":
+            case "photo":
+                return "gallery";
+            case "setings":
+            case "setting":
+                return "settings";
+            case "playstore":
+            case "ple stor":
+                return "play store";
             case "message":
             case "messages":
+            case "sms":
                 return "messages";
+            case "dialer":
+            case "call":
+            case "caller":
+                return "phone";
+            case "snap":
+            case "snap chat":
+                return "snapchat";
+            case "tele":
+            case "tg":
+                return "telegram";
+            case "spotifi":
+                return "spotify";
+            case "calc":
+            case "calci":
+                return "calculator";
+            case "map":
+            case "google maps":
+                return "maps";
+            case "mail":
+            case "email":
+                return "gmail";
+            case "twitter":
+            case "x":
+                return "x";
             default:
                 return n;
         }
     }
 
-    private String findApp(PackageManager pm, List<ResolveInfo> apps, String n) {
-        String bestPkg = null;
-        int bestScore = 0;
-        for (ResolveInfo ri : apps) {
-            String label = String.valueOf(ri.loadLabel(pm)).toLowerCase(Locale.ROOT);
-            int score = label.equals(n) ? 3 : label.startsWith(n) ? 2 : label.contains(n) ? 1 : 0;
-            if (score > bestScore) {
-                bestScore = score;
-                bestPkg = ri.activityInfo.packageName;
-            }
+    private static String knownPackageFor(String n) {
+        switch (n) {
+            case "instagram": return "com.instagram.android";
+            case "whatsapp": return "com.whatsapp";
+            case "facebook": return "com.facebook.katana";
+            case "youtube": return "com.google.android.youtube";
+            case "chrome": return "com.android.chrome";
+            case "telegram": return "org.telegram.messenger";
+            case "snapchat": return "com.snapchat.android";
+            case "spotify": return "com.spotify.music";
+            case "gmail": return "com.google.android.gm";
+            case "maps": return "com.google.android.apps.maps";
+            case "play store": return "com.android.vending";
+            case "google pay": return "com.google.android.apps.nbu.paisa.user";
+            case "phonepe": return "com.phonepe.app";
+            case "paytm": return "net.one97.paytm";
+            case "netflix": return "com.netflix.mediaclient";
+            case "x": return "com.twitter.android";
+            default: return null;
         }
-        return bestPkg;
     }
 
-    private void openApp(PluginCall call, String name) {
-        String n = alias(name.toLowerCase(Locale.ROOT).trim());
-        if (n.isEmpty()) {
-            done(call, false, "Kaun sa app kholun?");
-            return;
+    private static ResolveInfo findBestApp(PackageManager pm, List<ResolveInfo> apps, String n) {
+        ResolveInfo best = null;
+        int bestScore = 0;
+        String nCompact = n.replace(" ", "");
+        for (ResolveInfo ri : apps) {
+            if (ri == null || ri.activityInfo == null) continue;
+            String label = String.valueOf(ri.loadLabel(pm)).toLowerCase(Locale.ROOT).trim();
+            String labelCompact = label.replace(" ", "");
+            int score = 0;
+            if (label.equals(n) || labelCompact.equals(nCompact)) score = 4;
+            else if (label.startsWith(n) || labelCompact.startsWith(nCompact)) score = 3;
+            else if (label.contains(n) || labelCompact.contains(nCompact)) score = 2;
+            else if (n.length() >= 4 && ri.activityInfo.packageName.toLowerCase(Locale.ROOT).contains(nCompact)) score = 1;
+            if (score > bestScore) {
+                bestScore = score;
+                best = ri;
+            }
         }
-        PackageManager pm = ctx().getPackageManager();
+        return best;
+    }
+
+    public static ActionResult openAppStatic(Context c, String name) {
+        String n = normalizeAppAlias(name);
+        if (n.isEmpty()) {
+            return new ActionResult(false, "Kaun sa app kholun?", "");
+        }
+        if ("settings".equals(n)) {
+            try {
+                Intent i = new Intent(Settings.ACTION_SETTINGS);
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                c.startActivity(i);
+                return new ActionResult(true, null, "Settings");
+            } catch (Exception ignored) {
+            }
+        }
+        PackageManager pm = c.getPackageManager();
+        // Fast path: direct package launch for popular apps
+        String directPkg = knownPackageFor(n);
+        if (directPkg != null) {
+            Intent launch = pm.getLaunchIntentForPackage(directPkg);
+            if (launch != null) {
+                launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                c.startActivity(launch);
+                String nice = Character.toUpperCase(n.charAt(0)) + n.substring(1);
+                return new ActionResult(true, null, nice);
+            }
+        }
         Intent q = new Intent(Intent.ACTION_MAIN);
         q.addCategory(Intent.CATEGORY_LAUNCHER);
         List<ResolveInfo> apps = pm.queryIntentActivities(q, 0);
-        String pkg = findApp(pm, apps, n);
-        if (pkg == null && "gallery".equals(n)) pkg = findApp(pm, apps, "photos");
-        if (pkg == null) {
-            done(call, false, "‘" + name + "’ naam ka app nahi mila 😕");
-            return;
+        ResolveInfo hit = findBestApp(pm, apps, n);
+        if (hit == null && "gallery".equals(n)) hit = findBestApp(pm, apps, "photos");
+        if (hit == null && "x".equals(n)) hit = findBestApp(pm, apps, "twitter");
+        if (hit == null && "facebook".equals(n)) hit = findBestApp(pm, apps, "lite");
+        if (hit == null) {
+            return new ActionResult(false, "'" + name + "' naam ka app nahi mila", name);
         }
+        String pkg = hit.activityInfo.packageName;
+        String label = String.valueOf(hit.loadLabel(pm));
         Intent launch = pm.getLaunchIntentForPackage(pkg);
         if (launch == null) {
-            done(call, false, "‘" + name + "’ khul nahi paya 😕");
-            return;
+            return new ActionResult(false, "'" + label + "' khul nahi paya", label);
         }
         launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        ctx().startActivity(launch);
-        done(call, true, null);
+        c.startActivity(launch);
+        return new ActionResult(true, null, label);
     }
 
-    /* ---------------- torch / volume / media ---------------- */
-
-    private void torch(PluginCall call, boolean on) {
+    public static ActionResult setTorchStatic(Context c, boolean on) {
         try {
-            CameraManager cm = (CameraManager) ctx().getSystemService(Context.CAMERA_SERVICE);
+            CameraManager cm = (CameraManager) c.getSystemService(Context.CAMERA_SERVICE);
             String id = null;
             for (String cid : cm.getCameraIdList()) {
                 CameraCharacteristics ch = cm.getCameraCharacteristics(cid);
@@ -375,18 +978,17 @@ public class JarvisPhonePlugin extends Plugin {
                 }
             }
             if (id == null) {
-                done(call, false, "Is phone mein torch nahi mili 🔦");
-                return;
+                return new ActionResult(false, "Is phone mein torch nahi mili", "Torch");
             }
             cm.setTorchMode(id, on);
-            done(call, true, null);
+            return new ActionResult(true, null, on ? "Torch on" : "Torch off");
         } catch (Exception e) {
-            done(call, false, "Torch nahi chal paayi 😕");
+            return new ActionResult(false, "Torch nahi chal paayi", "Torch");
         }
     }
 
-    private void volume(PluginCall call, String how) {
-        AudioManager am = (AudioManager) ctx().getSystemService(Context.AUDIO_SERVICE);
+    public static ActionResult adjustVolumeStatic(Context c, String how) {
+        AudioManager am = (AudioManager) c.getSystemService(Context.AUDIO_SERVICE);
         int max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
         switch (how) {
             case "mute":
@@ -403,20 +1005,20 @@ public class JarvisPhonePlugin extends Plugin {
                 am.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_RAISE, 0);
                 am.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_RAISE, AudioManager.FLAG_SHOW_UI);
         }
-        done(call, true, null);
+        return new ActionResult(true, null, "Volume");
     }
 
-    private void media(PluginCall call, String what) {
-        AudioManager am = (AudioManager) ctx().getSystemService(Context.AUDIO_SERVICE);
+    public static ActionResult dispatchMediaStatic(Context c, String what) {
+        AudioManager am = (AudioManager) c.getSystemService(Context.AUDIO_SERVICE);
         int code = "next".equals(what) ? KeyEvent.KEYCODE_MEDIA_NEXT
                 : "prev".equals(what) ? KeyEvent.KEYCODE_MEDIA_PREVIOUS
                 : KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE;
         am.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, code));
         am.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, code));
-        done(call, true, null);
+        return new ActionResult(true, null, "Media");
     }
 
-    /* ---------------- Google login (native), WebView me browser wala login nahi chalta ---------------- */
+    /* ---------------- Google login (native) ---------------- */
 
     @PluginMethod
     public void googleSignIn(final PluginCall call) {
