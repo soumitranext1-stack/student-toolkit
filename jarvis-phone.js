@@ -103,10 +103,15 @@
   function webLogin() {
     var p = P();
     if (!p) return Promise.reject(new Error("no-plugin"));
+    var OLD = "Native hissa purana hai: naya build-apk.yml daalo, APK dobara banao";
+    if (typeof p.openUrl !== "function") return Promise.reject(new Error(OLD));
     var st = rnd();
     try { w.localStorage.setItem("jv_login_state", st); } catch (e) {}
     var sep = LOGIN_URL.indexOf("?") < 0 ? "?" : "&";
-    return Promise.resolve(p.openUrl({ url: LOGIN_URL + sep + "state=" + encodeURIComponent(st) }));
+    return Promise.resolve(p.openUrl({ url: LOGIN_URL + sep + "state=" + encodeURIComponent(st) })).catch(function (e) {
+      if (/not implemented|not a function/i.test(String((e && e.message) || e))) throw new Error(OLD);
+      throw e;
+    });
   }
 
   function whenLoginReady(fn) {
