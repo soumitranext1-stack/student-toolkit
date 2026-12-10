@@ -132,17 +132,55 @@
     return Promise.resolve(p.listen({ lang: lang || "hi-IN" })).then(function (r) { return (r && r.text) || ""; });
   }
 
-  // Google login ke liye: Firebase > Authentication > Sign-in method > Google > "Web client ID" yahan paste karo
+  // Google login ke liye: manual Web client ID ho to wahi, warna Firebase se auto-discover ho jata hai
   var WEB_CLIENT_ID = "PASTE_WEB_CLIENT_ID_HERE";
+  var FB_API_KEY = "AIzaSyA5rrpi1fe6YCkLkBxUVz3vJNDlcUTiRHA";
+  var FB_AUTH_DOMAIN = "study-game-8ce0c.firebaseapp.com";
 
-  // Android ka native Google sign-in; Google ID token deta hai (firebase.js is se login karta hai)
+  function discoverWebClientId() {
+    if (WEB_CLIENT_ID && WEB_CLIENT_ID.indexOf("PASTE") !== 0 && WEB_CLIENT_ID.indexOf(".apps.googleusercontent.com") > 0) {
+      return Promise.resolve(WEB_CLIENT_ID);
+    }
+    try {
+      var cached = w.localStorage.getItem("jv_web_client_id") || "";
+      if (cached && cached.indexOf(".apps.googleusercontent.com") > 0) {
+        return Promise.resolve(cached);
+      }
+    } catch (e) {}
+    return fetch("https://identitytoolkit.googleapis.com/v1/accounts:createAuthUri?key=" + encodeURIComponent(FB_API_KEY), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        continueUri: "https://" + FB_AUTH_DOMAIN + "/__/auth/handler",
+        providerId: "google.com"
+      })
+    }).then(function (res) {
+      if (!res.ok) throw new Error("clientId lookup HTTP " + res.status);
+      return res.json();
+    }).then(function (data) {
+      var authUri = (data && data.authUri) || "";
+      var cid = "";
+      try {
+        cid = new URL(authUri).searchParams.get("client_id") || "";
+      } catch (e) {
+        var m = authUri.match(/[?&]client_id=([^&]+)/);
+        cid = m ? decodeURIComponent(m[1]) : "";
+      }
+      if (!cid || cid.indexOf(".apps.googleusercontent.com") < 0) {
+        throw new Error("Google Web client ID nahi mila");
+      }
+      try { w.localStorage.setItem("jv_web_client_id", cid); } catch (e) {}
+      return cid;
+    });
+  }
+
+  // Android ka native Google sign-in; Google ID token deta hai (bina browser khole seedha app ke andar)
   function googleIdToken() {
     var p = P();
-    if (!p) return Promise.reject(new Error("no-plugin"));
-    if (!WEB_CLIENT_ID || WEB_CLIENT_ID.indexOf("PASTE") === 0) {
-      return Promise.reject(new Error("Web client ID set nahi hai (jarvis-phone.js me)"));
-    }
-    return Promise.resolve(p.googleSignIn({ clientId: WEB_CLIENT_ID })).then(function (r) {
+    if (!p || typeof p.googleSignIn !== "function") return Promise.reject(new Error("no-plugin"));
+    return discoverWebClientId().then(function (cid) {
+      return Promise.resolve(p.googleSignIn({ clientId: cid }));
+    }).then(function (r) {
       if (!r || !r.idToken) throw new Error("Google token nahi mila");
       return r.idToken;
     });

@@ -12,11 +12,12 @@
          background: #0b1020; color: #e8ecf8; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
   main { width: 100%; max-width: 390px; text-align: center; }
   h1 { font-size: 22px; margin: 0 0 8px; }
-  p { color: #aab3d0; line-height: 1.5; margin: 0 0 22px; min-height: 3em; font-size: 15px; }
+  p { color: #aab3d0; line-height: 1.5; margin: 0 0 20px; min-height: 3em; font-size: 15px; }
+  .hint { color: #8c96b8; font-size: 13px; margin: 14px 0 0; min-height: 0; }
   .btn { display: block; width: 100%; padding: 15px 18px; border: 0; border-radius: 14px; font-size: 16px; font-weight: 700;
          color: #fff; background: linear-gradient(135deg, #6d5dfc, #a855f7); text-decoration: none; cursor: pointer; margin-bottom: 12px; }
   .btn.ok { background: linear-gradient(135deg, #10b981, #059669); }
-  .btn.alt { background: rgba(255,255,255,.09); border: 1px solid rgba(255,255,255,.18); font-weight: 600; }
+  .btn.alt { background: rgba(255,255,255,.09); border: 1px solid rgba(255,255,255,.18); font-weight: 600; font-size: 14px; }
   .btn:disabled { opacity: .6; }
   [hidden] { display: none !important; }
 </style>
@@ -27,8 +28,10 @@
   <p id="msg">Neeche button dabao, Google se login karo, phir Jarvis app apne aap khul jayegi.</p>
   <a id="openChrome" class="btn ok" hidden>🌐 Chrome mein kholo (Recommended)</a>
   <button id="go" class="btn" type="button">Google se login karo</button>
+  <button id="goRedirect" class="btn alt" type="button">Method 2: Direct Redirect Login</button>
   <a id="back" class="btn ok" hidden>✅ Jarvis app mein wapas jao</a>
   <a id="backRaw" class="btn alt" hidden>Alternative: Open Jarvis App</a>
+  <p id="hint" class="hint" hidden></p>
 </main>
 
 <script type="module">
@@ -46,15 +49,21 @@ const firebaseConfig = {
 
 const $ = (id) => document.getElementById(id);
 const setMsg = (t) => { $("msg").textContent = t; };
+const setHint = (t) => { $("hint").textContent = t || ""; $("hint").hidden = !t; };
 
-// "state" Jarvis app ne banaya hota hai; redirect ke baad bhi yaad rakhne ke liye sessionStorage backup
+// "state" Jarvis app ne banaya hota hai; redirect ke baad bhi yaad rakhne ke liye sessionStorage + localStorage backup
 const urlState = new URLSearchParams(location.search).get("state") || "";
 let savedState = "";
-try { savedState = sessionStorage.getItem("jv_bridge_state") || ""; } catch (e) {}
+try {
+  savedState = sessionStorage.getItem("jv_bridge_state") || localStorage.getItem("jv_bridge_state") || "";
+} catch (e) {}
 const rawState = urlState || savedState;
 const state = /^[A-Za-z0-9_-]{16,128}$/.test(rawState) ? rawState : "";
 if (state) {
-  try { sessionStorage.setItem("jv_bridge_state", state); } catch (e) {}
+  try {
+    sessionStorage.setItem("jv_bridge_state", state);
+    localStorage.setItem("jv_bridge_state", state);
+  } catch (e) {}
 }
 
 const isAndroid = /Android/i.test(navigator.userAgent || "");
@@ -80,18 +89,22 @@ function finish(result) {
   inFlight = false;
   const cred = GoogleAuthProvider.credentialFromResult(result);
   if (!cred || !cred.idToken) {
-    setMsg("Google se token nahi mila. Dobara try karo.");
+    setMsg("Google se token nahi mila. Neeche Method 2 try karo.");
     $("go").disabled = false;
+    $("goRedirect").disabled = false;
     return;
   }
   finished = true;
   try {
     sessionStorage.removeItem("jv_bridge_state");
+    localStorage.removeItem("jv_bridge_state");
     sessionStorage.removeItem("jv_redirect_tried");
   } catch (e) {}
   const links = buildAppLinks(cred.idToken, cred.accessToken || "");
   $("go").hidden = true;
+  $("goRedirect").hidden = true;
   $("openChrome").hidden = true;
+  setHint("");
   $("back").href = isAndroid ? links.intentUrl : links.rawUrl;
   $("back").hidden = false;
   $("backRaw").href = links.rawUrl;
@@ -100,20 +113,45 @@ function finish(result) {
   try { location.href = isAndroid ? links.intentUrl : links.rawUrl; } catch (e) {}
 }
 
+function startRedirectLogin() {
+  if (inFlight || finished) return;
+  if (isStandalonePwa && isAndroid) {
+    setMsg("Pehle upar green 'Chrome mein kholo' button dabao, phir login karo.");
+    return;
+  }
+  inFlight = true;
+  $("go").disabled = true;
+  $("goRedirect").disabled = true;
+  setMsg("Google redirect khul raha hai...");
+  try { sessionStorage.setItem("jv_redirect_tried", "1"); } catch (e) {}
+  const provider = new GoogleAuthProvider();
+  provider.setCustomParameters({ prompt: "select_account" });
+  signInWithRedirect(auth, provider).catch((e) => {
+    inFlight = false;
+    $("go").disabled = false;
+    $("goRedirect").disabled = false;
+    setMsg("Redirect login fail hua: " + String((e && e.message) || e).slice(0, 140));
+  });
+}
+
 function resetIfStuck() {
   if (!inFlight || finished) return;
   clearTimeout(stuckTimer);
+  // Firebase popup polling ~8s leti hai, isliye 12s ke baad hi unlock karo
   stuckTimer = setTimeout(() => {
     if (inFlight && !finished) {
       inFlight = false;
       $("go").disabled = false;
+      $("goRedirect").disabled = false;
       if (isStandalonePwa && isAndroid) {
-        setMsg("Ye page Study Game PWA ke andar khula hai jahan popup ruk jata hai. Upar green 'Chrome mein kholo' button dabao!");
+        setMsg("Ye page Study Game PWA ke andar khula hai. Upar green 'Chrome mein kholo' button dabao!");
       } else {
-        setMsg("Google window se jawab nahi aaya. Ek baar phir 'Google se login karo' dabao.");
+        setMsg("Popup se jawab nahi aaya. Neeche 'Method 2: Direct Redirect Login' dabao.");
+        $("goRedirect").className = "btn";
+        $("go").className = "btn alt";
       }
     }
-  }, 4500);
+  }, 12000);
 }
 
 window.addEventListener("focus", resetIfStuck);
@@ -123,47 +161,54 @@ document.addEventListener("visibilitychange", () => {
 
 if (!state) {
   $("go").hidden = true;
+  $("goRedirect").hidden = true;
   setMsg("Ye page sirf Jarvis app ke andar se kholne ke liye hai. App mein Profile > Sign In dabao.");
 } else {
-  // Agar installed Study Game PWA (WebAPK) ne is link ko hijack kar liya ho, to seedha Chrome mein kholne ka 1-tap button do
   if (isStandalonePwa && isAndroid) {
     const chromeIntent = "intent://" + location.host + location.pathname + "?state=" + encodeURIComponent(state) +
                          "#Intent;scheme=https;package=com.android.chrome;end";
     $("openChrome").href = chromeIntent;
     $("openChrome").hidden = false;
     $("go").className = "btn alt";
-    setMsg("Ye link installed Study Game Web App me khul gaya hai, isliye Google login loop ho raha tha. Neeche green 'Chrome mein kholo' button dabao!");
+    $("goRedirect").hidden = true;
+    setMsg("Ye link installed Study Game Web App me khul gaya hai. Neeche green 'Chrome mein kholo' button dabao!");
   }
 
-  $("go").onclick = async () => {
+  $("go").onclick = () => {
     if (inFlight || finished) return;
     inFlight = true;
     $("go").disabled = true;
+    $("goRedirect").disabled = true;
     setMsg("Google khul raha hai...");
     const provider = new GoogleAuthProvider();
     provider.setCustomParameters({ prompt: "select_account" });
-    try {
-      finish(await signInWithPopup(auth, provider));
-    } catch (e) {
+    // User gesture bachane ke liye signInWithPopup bina await ke turant call karo
+    signInWithPopup(auth, provider).then((res) => {
+      finish(res);
+    }).catch((e) => {
       inFlight = false;
       clearTimeout(stuckTimer);
       const c = String((e && e.code) || "");
       let triedRedir = false;
       try { triedRedir = sessionStorage.getItem("jv_redirect_tried") === "1"; } catch (err) {}
-      // Sirf ek baar redirect try karo (loop se bachne ke liye), aur standalone PWA me redirect mat karo
       if (!isStandalonePwa && !triedRedir && (c.includes("popup-blocked") || c.includes("operation-not-supported"))) {
-        try {
-          sessionStorage.setItem("jv_redirect_tried", "1");
-          await signInWithRedirect(auth, provider);
-          return;
-        } catch (e2) { e = e2; }
+        startRedirectLogin();
+        return;
       }
       $("go").disabled = false;
-      setMsg(c.includes("popup-closed-by-user") || c.includes("cancelled-popup-request")
-        ? "Login cancel hua. Dobara 'Google se login karo' dabao."
-        : "Login nahi hua: " + String((e && e.message) || c).slice(0, 140));
-    }
+      $("goRedirect").disabled = false;
+      if (c.includes("popup-closed-by-user") || c.includes("cancelled-popup-request")) {
+        $("goRedirect").className = "btn";
+        $("go").className = "btn alt";
+        setMsg("Chrome ne popup ka jawab block kiya ya login cancel hua. Ab neeche 'Method 2: Direct Redirect Login' dabao.");
+        setHint("Tip: Chrome Settings > Site settings > Third-party cookies allow rakho, ya naye Jarvis APK me seedha in-app Google login use karo.");
+      } else {
+        setMsg("Login nahi hua: " + String((e && e.message) || c).slice(0, 140));
+      }
+    });
   };
+
+  $("goRedirect").onclick = startRedirectLogin;
 
   // Redirect se wapas aaye hon to natija yahan milta hai
   getRedirectResult(auth).then((r) => {
@@ -173,7 +218,8 @@ if (!state) {
       try {
         if (sessionStorage.getItem("jv_redirect_tried") === "1") {
           sessionStorage.removeItem("jv_redirect_tried");
-          setMsg("Redirect se token wapas nahi aaya. 'Google se login karo' dobara dabao (ya Chrome me kholo).");
+          setMsg("Chrome ne third-party storage block kiya hai isliye browser se token wapas nahi aaya.");
+          setHint("Fix: Chrome Settings > Site settings > Third-party cookies > Allow karo, ya naya Jarvis APK install karke seedha app ke andar login karo.");
         }
       } catch (e) {}
     }
