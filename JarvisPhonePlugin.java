@@ -2,6 +2,7 @@ package __APP_ID__;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.SearchManager;
 import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.Intent;
@@ -18,6 +19,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.provider.MediaStore;
 import android.provider.Settings;
 import android.speech.RecognizerIntent;
 import android.speech.tts.TextToSpeech;
@@ -49,6 +51,7 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 import java.net.URLEncoder;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -743,6 +746,371 @@ public class JarvisPhonePlugin extends Plugin {
         }
     }
 
+    /* ---------------- Installed Music App Discovery & Multi-App Playback ---------------- */
+
+    public static class MusicApp {
+        public final String packageName;
+        public final String label;
+        public final String kind; // "youtube", "yt_music", "spotify", "music"
+
+        public MusicApp(String packageName, String label, String kind) {
+            this.packageName = packageName;
+            this.label = label;
+            this.kind = kind;
+        }
+    }
+
+    /**
+     * Phone mein installed sabhi music / YouTube / Vanced / ReVanced / Spotify / JioSaavn / Wynk apps scan karta hai.
+     */
+    public static List<MusicApp> findInstalledMusicApps(Context c) {
+        LinkedHashMap<String, MusicApp> found = new LinkedHashMap<String, MusicApp>();
+        try {
+            PackageManager pm = c.getPackageManager();
+            Intent q = new Intent(Intent.ACTION_MAIN);
+            q.addCategory(Intent.CATEGORY_LAUNCHER);
+            List<ResolveInfo> launcherApps = pm.queryIntentActivities(q, 0);
+            HashMap<String, String> installedLabels = new HashMap<String, String>();
+            for (ResolveInfo ri : launcherApps) {
+                if (ri == null || ri.activityInfo == null || ri.activityInfo.packageName == null) continue;
+                String pkg = ri.activityInfo.packageName;
+                if (!installedLabels.containsKey(pkg)) {
+                    String lbl = "";
+                    try {
+                        lbl = String.valueOf(ri.loadLabel(pm)).trim();
+                    } catch (Exception ignored) {
+                    }
+                    installedLabels.put(pkg, lbl);
+                }
+            }
+
+            // Priority 1: Known popular music & YouTube / Vanced / ReVanced packages
+            String[][] known = new String[][]{
+                    {"com.google.android.youtube", "YouTube", "youtube"},
+                    {"com.vanced.android.youtube", "YouTube Vanced", "youtube"},
+                    {"app.revanced.android.youtube", "YouTube ReVanced", "youtube"},
+                    {"app.rvx.android.youtube", "YouTube RVX", "youtube"},
+                    {"com.google.android.apps.youtube.music", "YouTube Music", "yt_music"},
+                    {"com.vanced.android.apps.youtube.music", "Vanced Music", "yt_music"},
+                    {"app.revanced.android.apps.youtube.music", "ReVanced Music", "yt_music"},
+                    {"app.rvx.android.apps.youtube.music", "RVX Music", "yt_music"},
+                    {"com.spotify.music", "Spotify", "spotify"},
+                    {"com.spotify.lite", "Spotify Lite", "spotify"},
+                    {"com.jio.media.jiobeats", "JioSaavn", "music"},
+                    {"com.bsbportal.music", "Wynk Music", "music"},
+                    {"com.gaana", "Gaana", "music"},
+                    {"com.amazon.mp3", "Amazon Music", "music"},
+                    {"com.apple.android.music", "Apple Music", "music"},
+                    {"com.soundcloud.android", "SoundCloud", "music"},
+                    {"com.moonvideo.android.resso", "Resso", "music"},
+                    {"com.hungama.myplay.activity", "Hungama Music", "music"},
+                    {"com.zionhuang.music", "InnerTune", "music"},
+                    {"it.fast4x.rimusic", "RiMusic", "music"},
+                    {"it.vfsfitvnm.vimusic", "ViMusic", "music"},
+                    {"com.shadow.blackhole", "BlackHole", "music"},
+                    {"oss.krtirtho.spotube", "Spotube", "music"},
+                    {"org.schabi.newpipe", "NewPipe", "youtube"},
+                    {"org.polymorphicshade.tubular", "Tubular", "youtube"},
+                    {"com.github.libretube", "LibreTube", "youtube"}
+            };
+
+            for (String[] row : known) {
+                String pkg = row[0];
+                if (installedLabels.containsKey(pkg) || pm.getLaunchIntentForPackage(pkg) != null) {
+                    if (!found.containsKey(pkg)) {
+                        found.put(pkg, new MusicApp(pkg, row[1], row[2]));
+                    }
+                }
+            }
+
+            // Priority 2: Dynamic scan for custom/renamed Vanced, ReVanced, RVX, or music players
+            for (Map.Entry<String, String> entry : installedLabels.entrySet()) {
+                String pkg = entry.getKey();
+                if (found.containsKey(pkg)) continue;
+                String pkgLow = pkg.toLowerCase(Locale.ROOT);
+                String lbl = entry.getValue();
+                String lblLow = lbl.toLowerCase(Locale.ROOT);
+
+                // Skip creator/studio/kids/system utility apps
+                if (pkgLow.contains("studio") || pkgLow.contains("kids") || pkgLow.contains("manager")
+                        || pkgLow.contains("microg") || lblLow.contains("studio") || lblLow.contains("manager")) {
+                    continue;
+                }
+
+                if (pkgLow.contains("vanced") || pkgLow.contains("revanced") || pkgLow.contains("rvx")
+                        || lblLow.contains("vanced") || lblLow.contains("revanced") || lblLow.contains("rvx")) {
+                    boolean isMusicVariant = pkgLow.contains("music") || lblLow.contains("music");
+                    String niceLabel = lbl;
+                    if (niceLabel.isEmpty() || niceLabel.equalsIgnoreCase("youtube")) {
+                        niceLabel = pkgLow.contains("revanced") ? "YouTube ReVanced"
+                                : (pkgLow.contains("rvx") ? "YouTube RVX" : "YouTube Vanced");
+                    }
+                    found.put(pkg, new MusicApp(pkg, niceLabel, isMusicVariant ? "yt_music" : "youtube"));
+                } else if (lblLow.contains("saavn") || lblLow.contains("wynk") || lblLow.contains("gaana")
+                        || lblLow.contains("spotify") || lblLow.contains("soundcloud")
+                        || lblLow.contains("innertune") || lblLow.contains("rimusic")
+                        || lblLow.contains("vimusic") || lblLow.contains("blackhole")
+                        || lblLow.contains("spotube") || lblLow.equals("music")
+                        || lblLow.endsWith(" music") || lblLow.startsWith("music ")) {
+                    found.put(pkg, new MusicApp(pkg, lbl.isEmpty() ? pkg : lbl, "music"));
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        return new ArrayList<MusicApp>(found.values());
+    }
+
+    /**
+     * User ki voice se installed music app match karta hai.
+     * "youtube vanished", "youtube vance", "revanced", "rvx" sab Vanced/ReVanced par map hote hain!
+     */
+    public static MusicApp matchMusicAppInSpeech(String low, List<MusicApp> installed, boolean appSelectionMode) {
+        if (low == null || low.trim().isEmpty() || installed == null || installed.isEmpty()) return null;
+        String s = low.toLowerCase(Locale.ROOT).trim();
+
+        // 1. Vanced / ReVanced / RVX / NewPipe (check BEFORE plain YouTube!)
+        if (s.matches(".*\\b(vanced|vanished|vanish|vance|banced|bance|vansh|vans|revanced|re\\s*vanced|re\\s*vanished|rvx|newpipe|tubular|libretube)\\b.*")) {
+            boolean wantMusic = s.matches(".*\\b(music|myuzik)\\b.*");
+            MusicApp fallbackVanced = null;
+            for (MusicApp a : installed) {
+                String p = a.packageName.toLowerCase(Locale.ROOT);
+                String l = a.label.toLowerCase(Locale.ROOT);
+                boolean isV = p.contains("vanced") || p.contains("revanced") || p.contains("rvx")
+                        || p.contains("newpipe") || p.contains("tubular") || p.contains("libretube")
+                        || l.contains("vanced") || l.contains("revanced") || l.contains("rvx");
+                if (isV) {
+                    if (wantMusic && "yt_music".equals(a.kind)) return a;
+                    if (!wantMusic && "youtube".equals(a.kind)) return a;
+                    if (fallbackVanced == null) fallbackVanced = a;
+                }
+            }
+            if (fallbackVanced != null) return fallbackVanced;
+        }
+
+        // 2. YouTube Music
+        if (s.matches(".*\\b(youtube\\s*music|you\\s*tube\\s*music|yt\\s*music|vanced\\s*music|revanced\\s*music)\\b.*")) {
+            for (MusicApp a : installed) {
+                if ("yt_music".equals(a.kind)) return a;
+            }
+        }
+
+        // 3. Spotify
+        if (s.matches(".*\\b(spotify|spotifi|spotfy|ispotify)\\b.*")) {
+            for (MusicApp a : installed) {
+                if ("spotify".equals(a.kind) || a.label.toLowerCase(Locale.ROOT).contains("spotify")) return a;
+            }
+        }
+
+        // 4. JioSaavn
+        if (s.matches(".*\\b(jiosaavn|jio\\s*saavn|saavn|savan|jio\\s*savan|jio\\s*music)\\b.*")) {
+            for (MusicApp a : installed) {
+                if (a.label.toLowerCase(Locale.ROOT).contains("saavn") || a.packageName.contains("jiobeats")) return a;
+            }
+        }
+
+        // 5. Wynk
+        if (s.matches(".*\\b(wynk|wink|vink)\\b.*")) {
+            for (MusicApp a : installed) {
+                if (a.label.toLowerCase(Locale.ROOT).contains("wynk") || a.packageName.contains("bsbportal")) return a;
+            }
+        }
+
+        // 6. Gaana app (only match bare "gaana" when Mini specifically asked which app!)
+        if (s.matches(".*\\b(gaana\\s*app|gana\\s*app)\\b.*")
+                || (appSelectionMode && s.matches(".*\\b(gaana|gana)\\b.*"))) {
+            for (MusicApp a : installed) {
+                if (a.label.equalsIgnoreCase("gaana") || a.packageName.contains("gaana")) return a;
+            }
+        }
+
+        // 7. Amazon / Apple / SoundCloud / Resso / Hungama / Open-source players
+        String[][] extraKeys = new String[][]{
+                {"amazon", "amazon"},
+                {"apple", "apple"},
+                {"soundcloud", "soundcloud"},
+                {"sound cloud", "soundcloud"},
+                {"resso", "resso"},
+                {"hungama", "hungama"},
+                {"innertune", "innertune"},
+                {"rimusic", "rimusic"},
+                {"vimusic", "vimusic"},
+                {"blackhole", "blackhole"},
+                {"spotube", "spotube"}
+        };
+        for (String[] ek : extraKeys) {
+            if (s.contains(ek[0])) {
+                for (MusicApp a : installed) {
+                    if (a.label.toLowerCase(Locale.ROOT).contains(ek[1])
+                            || a.packageName.toLowerCase(Locale.ROOT).contains(ek[1])) {
+                        return a;
+                    }
+                }
+            }
+        }
+
+        // 8. Official YouTube (or fallback to Vanced/ReVanced if official YouTube isn't installed)
+        if (s.matches(".*\\b(youtube|you\\s*tube|yt|utube|yutyub)\\b.*")) {
+            for (MusicApp a : installed) {
+                if ("com.google.android.youtube".equals(a.packageName)) return a;
+            }
+            for (MusicApp a : installed) {
+                if ("youtube".equals(a.kind)) return a;
+            }
+        }
+
+        // 9. Fuzzy label match during app selection
+        if (appSelectionMode) {
+            String compact = s.replace(" ", "");
+            for (MusicApp a : installed) {
+                String lbl = a.label.toLowerCase(Locale.ROOT).trim();
+                String lblCompact = lbl.replace(" ", "");
+                if (!lbl.isEmpty() && (s.contains(lbl) || compact.contains(lblCompact)
+                        || (compact.length() >= 4 && lblCompact.contains(compact)))) {
+                    return a;
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Kisi bhi installed music/video app (YouTube, Vanced, ReVanced, Spotify, YT Music, JioSaavn, etc.)
+     * mein song/query play karta hai.
+     */
+    public static ActionResult playInMusicAppStatic(Context c, final Handler h, MusicApp app, String query) {
+        if (app == null) {
+            return openYoutubeStatic(c, h, query);
+        }
+        String q = query == null ? "" : query.trim();
+        PackageManager pm = c.getPackageManager();
+        if (q.isEmpty()) {
+            Intent launch = pm.getLaunchIntentForPackage(app.packageName);
+            if (launch != null) {
+                launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                try {
+                    c.startActivity(launch);
+                    return new ActionResult(true, null, app.label);
+                } catch (Exception ignored) {
+                }
+            }
+            return new ActionResult(false, app.label + " nahi khul paya", app.label);
+        }
+
+        String enc;
+        try {
+            enc = URLEncoder.encode(q, "UTF-8");
+        } catch (Exception e) {
+            enc = q;
+        }
+
+        // YouTube / YouTube Vanced / ReVanced / RVX
+        if ("youtube".equals(app.kind)) {
+            boolean launched = false;
+            // Attempt 1: YouTube search results URL directly targeted to this package
+            try {
+                Intent i = new Intent(Intent.ACTION_VIEW,
+                        Uri.parse("https://www.youtube.com/results?search_query=" + enc));
+                i.setPackage(app.packageName);
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                c.startActivity(i);
+                launched = true;
+            } catch (Exception ignored) {
+            }
+            // Attempt 2: MEDIA_PLAY_FROM_SEARCH targeted to this package
+            if (!launched) {
+                try {
+                    Intent i = new Intent(MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH);
+                    i.setPackage(app.packageName);
+                    i.putExtra(MediaStore.EXTRA_MEDIA_FOCUS, "vnd.android.cursor.item/*");
+                    i.putExtra(SearchManager.QUERY, q);
+                    i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    c.startActivity(i);
+                    launched = true;
+                } catch (Exception ignored) {
+                }
+            }
+            // Attempt 3: ACTION_SEARCH targeted to this package
+            if (!launched) {
+                try {
+                    Intent i = new Intent(Intent.ACTION_SEARCH);
+                    i.setPackage(app.packageName);
+                    i.putExtra(SearchManager.QUERY, q);
+                    i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    c.startActivity(i);
+                    launched = true;
+                } catch (Exception ignored) {
+                }
+            }
+            if (!launched) {
+                return openYoutubeStatic(c, h, q);
+            }
+            if (JarvisAccessibilityService.instance != null) {
+                playFirstMediaLaterStatic(h, app.packageName, q.toLowerCase(Locale.ROOT), 0);
+            }
+            return new ActionResult(true, null, app.label);
+        }
+
+        // Spotify / YouTube Music / JioSaavn / Wynk / Gaana / Amazon Music / Apple Music / etc.
+        // Attempt 1: Android standard direct voice play intent (auto-plays on Spotify, YT Music, Amazon, etc.)
+        try {
+            Intent i = new Intent(MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH);
+            i.setPackage(app.packageName);
+            i.putExtra(MediaStore.EXTRA_MEDIA_FOCUS, "vnd.android.cursor.item/*");
+            i.putExtra(SearchManager.QUERY, q);
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            c.startActivity(i);
+            return new ActionResult(true, null, app.label);
+        } catch (Exception ignored) {
+        }
+
+        // Attempt 2: App-specific search deep link
+        if ("spotify".equals(app.kind)) {
+            try {
+                Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse("spotify:search:" + enc));
+                i.setPackage(app.packageName);
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                c.startActivity(i);
+                return new ActionResult(true, null, app.label);
+            } catch (Exception ignored) {
+            }
+        } else if ("yt_music".equals(app.kind)) {
+            try {
+                Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse("https://music.youtube.com/search?q=" + enc));
+                i.setPackage(app.packageName);
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                c.startActivity(i);
+                if (JarvisAccessibilityService.instance != null) {
+                    playFirstMediaLaterStatic(h, app.packageName, q.toLowerCase(Locale.ROOT), 0);
+                }
+                return new ActionResult(true, null, app.label);
+            } catch (Exception ignored) {
+            }
+        }
+
+        // Attempt 3: Generic ACTION_SEARCH in that package
+        try {
+            Intent i = new Intent(Intent.ACTION_SEARCH);
+            i.setPackage(app.packageName);
+            i.putExtra(SearchManager.QUERY, q);
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            c.startActivity(i);
+            return new ActionResult(true, null, app.label);
+        } catch (Exception ignored) {
+        }
+
+        // Attempt 4: Just launch the app
+        try {
+            Intent launch = pm.getLaunchIntentForPackage(app.packageName);
+            if (launch != null) {
+                launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                c.startActivity(launch);
+                return new ActionResult(true, null, app.label);
+            }
+        } catch (Exception ignored) {
+        }
+        return new ActionResult(false, app.label + " mein gaana nahi chal paya", app.label);
+    }
+
     /* ---------------- Shared Static Phone Actions (Plugin + Floating Popup) ---------------- */
 
     public static ActionResult openYoutubeStatic(Context c, final Handler h, String query) {
@@ -778,11 +1146,11 @@ public class JarvisPhonePlugin extends Plugin {
         if (JarvisAccessibilityService.instance == null) {
             return new ActionResult(true, "YouTube khol diya. Video khud chalane ke liye accessibility chalu karo", "YouTube");
         }
-        playFirstVideoLaterStatic(h, q.toLowerCase(Locale.ROOT), 0);
+        playFirstMediaLaterStatic(h, "com.google.android.youtube", q.toLowerCase(Locale.ROOT), 0);
         return new ActionResult(true, null, "YouTube");
     }
 
-    private static void playFirstVideoLaterStatic(final Handler h, final String query, final int attempt) {
+    private static void playFirstMediaLaterStatic(final Handler h, final String targetPkg, final String query, final int attempt) {
         h.postDelayed(new Runnable() {
             @Override
             public void run() {
@@ -790,15 +1158,15 @@ public class JarvisPhonePlugin extends Plugin {
                 if (s == null) return;
                 boolean clicked = false;
                 try {
-                    clicked = s.clickFirstYoutubeVideo(query);
+                    clicked = s.clickFirstMediaItem(targetPkg, query);
                 } catch (Exception ignored) {
                 }
                 if (clicked) return;
                 if (attempt < 9) {
-                    playFirstVideoLaterStatic(h, query, attempt + 1);
+                    playFirstMediaLaterStatic(h, targetPkg, query, attempt + 1);
                 } else {
                     try {
-                        s.tapRelativeIfYoutube(0.5f, 0.36f);
+                        s.tapRelativeIfPackage(targetPkg, 0.5f, 0.36f);
                     } catch (Exception ignored) {
                     }
                 }
@@ -835,6 +1203,33 @@ public class JarvisPhonePlugin extends Plugin {
             case "yutyub":
             case "you tube":
                 return "youtube";
+            case "youtube vanced":
+            case "youtube vanished":
+            case "youtube vanish":
+            case "youtube vance":
+            case "youtube banced":
+            case "youtube vansh":
+            case "youtube revanced":
+            case "youtube re vanced":
+            case "youtube re vanished":
+            case "youtube rvx":
+            case "vanced":
+            case "vanished":
+            case "revanced":
+            case "rvx":
+                return "youtube vanced";
+            case "yt music":
+            case "you tube music":
+                return "youtube music";
+            case "saavn":
+            case "savan":
+            case "jio saavn":
+            case "jio savan":
+                return "jiosaavn";
+            case "wink":
+            case "vink":
+            case "wynk":
+                return "wynk music";
             case "gpay":
             case "g pay":
             case "gugal pe":
@@ -879,7 +1274,13 @@ public class JarvisPhonePlugin extends Plugin {
             case "tg":
                 return "telegram";
             case "spotifi":
+            case "spotfy":
                 return "spotify";
+            case "pintrest":
+            case "pin trest":
+                return "pinterest";
+            case "rail one":
+                return "railone";
             case "calc":
             case "calci":
                 return "calculator";
@@ -903,10 +1304,15 @@ public class JarvisPhonePlugin extends Plugin {
             case "whatsapp": return "com.whatsapp";
             case "facebook": return "com.facebook.katana";
             case "youtube": return "com.google.android.youtube";
+            case "youtube music": return "com.google.android.apps.youtube.music";
             case "chrome": return "com.android.chrome";
             case "telegram": return "org.telegram.messenger";
             case "snapchat": return "com.snapchat.android";
             case "spotify": return "com.spotify.music";
+            case "jiosaavn": return "com.jio.media.jiobeats";
+            case "wynk music": return "com.bsbportal.music";
+            case "gaana": return "com.gaana";
+            case "pinterest": return "com.pinterest";
             case "gmail": return "com.google.android.gm";
             case "maps": return "com.google.android.apps.maps";
             case "play store": return "com.android.vending";
@@ -955,6 +1361,22 @@ public class JarvisPhonePlugin extends Plugin {
             }
         }
         PackageManager pm = c.getPackageManager();
+        // Fast path for YouTube Vanced / ReVanced / RVX
+        if ("youtube vanced".equals(n)) {
+            String[] vancedPkgs = {
+                    "com.vanced.android.youtube",
+                    "app.revanced.android.youtube",
+                    "app.rvx.android.youtube"
+            };
+            for (String vp : vancedPkgs) {
+                Intent launch = pm.getLaunchIntentForPackage(vp);
+                if (launch != null) {
+                    launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    c.startActivity(launch);
+                    return new ActionResult(true, null, "YouTube Vanced");
+                }
+            }
+        }
         // Fast path: direct package launch for popular apps
         String directPkg = knownPackageFor(n);
         if (directPkg != null) {

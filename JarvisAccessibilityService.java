@@ -98,32 +98,66 @@ public class JarvisAccessibilityService extends AccessibilityService {
 
     /** Screen ke (fx, fy) hisse par tap, sirf tab jab YouTube saamne ho. */
     public boolean tapRelativeIfYoutube(float fx, float fy) {
+        return tapRelativeIfPackage(YT_PACKAGE, fx, fy);
+    }
+
+    /** Screen ke (fx, fy) hisse par tap, sirf tab jab target app saamne ho. */
+    public boolean tapRelativeIfPackage(String targetPackage, float fx, float fy) {
         AccessibilityNodeInfo root = getRootInActiveWindow();
-        if (root == null || !YT_PACKAGE.contentEquals(String.valueOf(root.getPackageName()))) return false;
+        String pkg = (targetPackage == null || targetPackage.trim().isEmpty()) ? YT_PACKAGE : targetPackage;
+        if (root == null || !pkg.contentEquals(String.valueOf(root.getPackageName()))) return false;
         DisplayMetrics m = getResources().getDisplayMetrics();
         return tap(m.widthPixels * fx, m.heightPixels * fy);
     }
 
-    /* ---------------- YouTube: search result ka pehla video ---------------- */
+    /* ---------------- YouTube / Vanced / ReVanced / Music: pehla result ---------------- */
 
     /**
      * YouTube me search results khule hon (screen par query likhi dikhe) to pehla video dabata hai.
-     * query ka text na mile to false (plugin thodi der baad phir try karta hai).
      */
     public boolean clickFirstYoutubeVideo(String query) {
+        return clickFirstMediaItem(YT_PACKAGE, query);
+    }
+
+    /**
+     * YouTube, YouTube Vanced, ReVanced, RVX ya kisi bhi media app me pehla search result play karta hai.
+     */
+    public boolean clickFirstMediaItem(String targetPackage, String query) {
         AccessibilityNodeInfo root = getRootInActiveWindow();
         if (root == null) return false;
-        if (!YT_PACKAGE.contentEquals(String.valueOf(root.getPackageName()))) return false;
+        String pkg = (targetPackage == null || targetPackage.trim().isEmpty()) ? YT_PACKAGE : targetPackage;
+        if (!pkg.contentEquals(String.valueOf(root.getPackageName()))) return false;
+
         String q = query == null ? "" : query.trim().toLowerCase();
-        if (!q.isEmpty() && !hasText(root, q, 0)) return false; // abhi results page nahi khula
+        if (!q.isEmpty() && !hasQueryMatch(root, q)) return false; // abhi results page nahi khula
+
+        DisplayMetrics dm = getResources().getDisplayMetrics();
         AccessibilityNodeInfo hit = findVideo(root, 0);
+        if (hit == null) {
+            hit = findPlayableResultRow(root, 0, dm.widthPixels, dm.heightPixels);
+        }
         if (hit == null) return false;
+
         AccessibilityNodeInfo n = hit;
         while (n != null && !n.isClickable()) n = n.getParent();
         if (n != null && n.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true;
         Rect r = new Rect();
         hit.getBoundsInScreen(r);
-        return tap(r.centerX(), r.centerY());
+        if (r.width() > 0 && r.height() > 0) {
+            return tap(r.centerX(), r.centerY());
+        }
+        return false;
+    }
+
+    private boolean hasQueryMatch(AccessibilityNodeInfo root, String q) {
+        if (hasText(root, q, 0)) return true;
+        String[] words = q.split("\\s+");
+        for (String w : words) {
+            if (w.length() >= 3 && hasText(root, w, 0)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private boolean hasText(AccessibilityNodeInfo node, String q, int depth) {
@@ -143,10 +177,47 @@ public class JarvisAccessibilityService extends AccessibilityService {
         CharSequence d = node.getContentDescription();
         if (d != null) {
             String s = d.toString().toLowerCase();
-            if (s.contains("play video") || s.contains("वीडियो चलाएं")) return node;
+            if (s.contains("play video")
+                    || s.contains("वीडियो चलाएं")
+                    || s.contains("play song")
+                    || s.contains("play track")) {
+                return node;
+            }
         }
         for (int i = 0; i < node.getChildCount(); i++) {
             AccessibilityNodeInfo r = findVideo(node.getChild(i), depth + 1);
+            if (r != null) return r;
+        }
+        return null;
+    }
+
+    /**
+     * Fallback for Vanced/ReVanced/YT Music builds jahan "play video" label alag hota hai:
+     * search bar ke neeche pehla clickable media card/row dhundta hai.
+     */
+    private AccessibilityNodeInfo findPlayableResultRow(AccessibilityNodeInfo node, int depth, int screenW, int screenH) {
+        if (node == null || depth > 40) return null;
+        CharSequence cls = node.getClassName();
+        String clsName = cls == null ? "" : cls.toString().toLowerCase();
+        if (!clsName.contains("edittext") && node.isVisibleToUser()) {
+            CharSequence d = node.getContentDescription();
+            if (d != null) {
+                String s = d.toString().toLowerCase();
+                boolean looksLikeMedia = (s.contains("minute") || s.contains("second")
+                        || s.contains("views") || s.contains("ago") || s.contains("song"))
+                        && !s.contains("search") && !s.contains("filter") && !s.contains("shorts");
+                if (looksLikeMedia) {
+                    Rect r = new Rect();
+                    node.getBoundsInScreen(r);
+                    if (r.top > screenH * 0.14f && r.top < screenH * 0.72f
+                            && r.width() > screenW * 0.40f && r.height() > screenH * 0.05f) {
+                        return node;
+                    }
+                }
+            }
+        }
+        for (int i = 0; i < node.getChildCount(); i++) {
+            AccessibilityNodeInfo r = findPlayableResultRow(node.getChild(i), depth + 1, screenW, screenH);
             if (r != null) return r;
         }
         return null;

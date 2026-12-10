@@ -30,6 +30,9 @@ TOP = """
         </intent>
         <package android:name="com.android.chrome" />
         <package android:name="com.google.android.youtube" />
+        <package android:name="com.google.android.tts" />
+        <package android:name="com.google.android.googlequicksearchbox" />
+        <package android:name="com.google.android.as" />
     </queries>
 
 """
