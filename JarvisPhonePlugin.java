@@ -1174,6 +1174,102 @@ public class JarvisPhonePlugin extends Plugin {
         }, attempt == 0 ? 2500 : 1000);
     }
 
+
+    /* ---------------- Instagram DM (accessibility se step-by-step) ---------------- */
+
+    public interface DmCallback {
+        void done(boolean ok, String message);
+    }
+
+    private static final String IG_PKG = "com.instagram.android";
+
+    /**
+     * Instagram kholta hai, inbox -> search -> naam -> chat -> text likh kar Send dabata hai.
+     * Har step screen dekh kar chalta hai, isliye dheere/fail hone par retry karta hai.
+     * Instagram ka UI badalta rehta hai, isliye labels ki list me kuch aur jod sakte ho.
+     */
+    public static void sendInstagramDmStatic(final Context c, final Handler h, final String name,
+                                             final String text, final DmCallback cb) {
+        if (JarvisAccessibilityService.instance == null) {
+            cb.done(false, "Accessibility chalu nahi hai");
+            return;
+        }
+        ActionResult open = openAppStatic(c, "instagram");
+        if (!open.ok) {
+            cb.done(false, open.message != null ? open.message : "Instagram nahi khul paya");
+            return;
+        }
+        final int[] phase = {0};   // 0 inbox kholo, 1 search me naam, 2 result dabao, 3 text + send
+        final int[] tries = {0};
+        final long[] phaseSince = {System.currentTimeMillis()};
+        final boolean[] finished = {false};
+
+        final Runnable[] tick = new Runnable[1];
+        tick[0] = new Runnable() {
+            @Override
+            public void run() {
+                if (finished[0]) return;
+                JarvisAccessibilityService s = JarvisAccessibilityService.instance;
+                tries[0]++;
+                if (s == null || tries[0] > 45) {
+                    finished[0] = true;
+                    cb.done(false, "Instagram me message bhejna ho nahi paya");
+                    return;
+                }
+                boolean advanced = false;
+                try {
+                    if (phase[0] == 0) {
+                        // Agar search box pehle se dikh raha hai to inbox khula hua hai
+                        if (s.hasEdit(IG_PKG, "search")) {
+                            advanced = true;
+                        } else if (s.clickByLabel(IG_PKG, new String[]{
+                                "message", "messages", "messenger", "direct", "inbox",
+                                "मैसेज", "संदेश"})) {
+                            advanced = true;
+                        }
+                    } else if (phase[0] == 1) {
+                        if (s.typeInto(IG_PKG, "search", name)) advanced = true;
+                    } else if (phase[0] == 2) {
+                        // Search results aane ke liye thoda ruko
+                        if (System.currentTimeMillis() - phaseSince[0] > 1800
+                                && s.clickResultNamed(IG_PKG, name)) {
+                            advanced = true;
+                        }
+                    } else if (phase[0] == 3) {
+                        if (System.currentTimeMillis() - phaseSince[0] > 1500
+                                && s.hasEdit(IG_PKG, "message")) {
+                            if (s.typeInto(IG_PKG, "message", text)) {
+                                // Text likhte hi mic/like icon "Send" ban jata hai
+                                h.postDelayed(new Runnable() {
+                                    @Override
+                                    public void run() {
+                                        JarvisAccessibilityService s2 = JarvisAccessibilityService.instance;
+                                        boolean sent = false;
+                                        if (s2 != null) {
+                                            sent = s2.clickByLabel(IG_PKG, new String[]{"send", "भेजें"});
+                                        }
+                                        finished[0] = true;
+                                        cb.done(sent, sent ? null : "Text likh diya par Send nahi daba paya");
+                                    }
+                                }, 700);
+                                return;
+                            }
+                        }
+                    }
+                } catch (Exception ignored) {
+                }
+                if (advanced) {
+                    phase[0]++;
+                    phaseSince[0] = System.currentTimeMillis();
+                    h.postDelayed(tick[0], 1100);
+                } else {
+                    h.postDelayed(tick[0], 900);
+                }
+            }
+        };
+        h.postDelayed(tick[0], 3000); // Instagram ko khulne do
+    }
+
     public static String normalizeAppAlias(String raw) {
         String n = raw == null ? "" : raw.toLowerCase(Locale.ROOT).trim();
         n = n.replaceAll("[^a-z0-9 ]", " ").replaceAll("\\s+", " ").trim();
@@ -1457,6 +1553,8 @@ public class JarvisPhonePlugin extends Plugin {
         AudioManager am = (AudioManager) c.getSystemService(Context.AUDIO_SERVICE);
         int code = "next".equals(what) ? KeyEvent.KEYCODE_MEDIA_NEXT
                 : "prev".equals(what) ? KeyEvent.KEYCODE_MEDIA_PREVIOUS
+                : "pause".equals(what) ? KeyEvent.KEYCODE_MEDIA_PAUSE
+                : "play".equals(what) ? KeyEvent.KEYCODE_MEDIA_PLAY
                 : KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE;
         am.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, code));
         am.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, code));

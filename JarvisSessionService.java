@@ -87,6 +87,11 @@ public class JarvisSessionService extends VoiceInteractionSessionService {
         private static final int CONV_NONE = 0;
         private static final int CONV_ASK_MUSIC_APP = 1;
         private static final int CONV_ASK_MUSIC_SONG = 2;
+        private static final int CONV_ASK_DM_TARGET = 3;   // "Kisko message karna hai?"
+        private static final int CONV_ASK_DM_TEXT = 4;     // "Kya likhna hai?"
+        private static final int CONV_ASK_NEXT = 5;        // "Aur kuch karna hai?"
+        private static final int CONV_CONFIRM_DM = 6;      // "Bhej doon? Haan/Nahi"
+        private static final int CONV_CONFIRM_SEARCH = 7;  // "Google par search karun?"
 
         // UI refs
         private FrameLayout rootLayout;
@@ -107,6 +112,11 @@ public class JarvisSessionService extends VoiceInteractionSessionService {
         private JarvisPhonePlugin.MusicApp pendingMusicApp = null;
         private String pendingMusicQuery = null;
         private String pendingMusicLabel = null;
+        private String pendingDmName = null;
+        private String pendingDmText = null;
+        private boolean pausedForListen = false;
+        private String pendingSearch = null;
+        private String lastSpoken = "";
         private final Random random = new Random();
 
         // Audio & Speech
@@ -467,6 +477,7 @@ public class JarvisSessionService extends VoiceInteractionSessionService {
         @Override
         public void onHide() {
             sessionVisible = false;
+            resumeIfPaused();
             resetConversation();
             cancelAutoHide();
             cancelTtsSafety();
@@ -933,6 +944,7 @@ public class JarvisSessionService extends VoiceInteractionSessionService {
                         if (!sessionVisible) return;
 
                         if (error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) {
+                            resumeIfPaused();
                             setUiState(STATE_IDLE, "Kuch suna nahi — mic tap karke bolo", "Tap to speak");
                             scheduleAutoHide(7000);
                             return;
@@ -1163,6 +1175,90 @@ public class JarvisSessionService extends VoiceInteractionSessionService {
                 return;
             }
 
+            // 1D. "Aur kuch karna hai?" ke baad: nahi/bas = band, warna naya command normal chalega
+            if (convState == CONV_ASK_NEXT) {
+                resetConversation();
+                resumeIfPaused();
+                if (low.isEmpty() || low.matches("^(nahi|nahin|nhi|no|nope|bas|bas\\s*itna|thanks?|thank\\s*you|shukriya|dhanyawad|ho\\s*gaya|theek\\s*hai|ok|okay)\\b.*")) {
+                    replyAndDismiss("Theek hai " + callMe + ", jab chahiye bula lena");
+                    return;
+                }
+            }
+
+            // 1E. Instagram message: "Kisko message karna hai?"
+            if (convState == CONV_ASK_DM_TARGET) {
+                if (low.matches("^(nahi|nahin|nhi|no|koi\\s*nahi|kisi\\s*ko\\s*nahi)\\b.*")) {
+                    resetConversation();
+                    replyAndDismiss("Theek hai " + callMe);
+                    return;
+                }
+                if (!tryDirectDm(low)) {
+                    String nm = cleanDmName(low);
+                    if (nm.isEmpty()) {
+                        replyAndListenAgain("Kisko message karna hai " + callMe + "? Naam bolo");
+                    } else {
+                        startDmFlow(nm, null);
+                    }
+                }
+                return;
+            }
+
+            // 1F. Instagram message: "Kya likhna hai?"
+            if (convState == CONV_ASK_DM_TEXT) {
+                String txt = cleanDmText(spokenRaw);
+                if (txt.isEmpty()) {
+                    replyAndListenAgain("Kya likhna hai " + callMe + "?");
+                } else {
+                    confirmDm(pendingDmName, txt);
+                }
+                return;
+            }
+
+            // 1F2. Bhejne se pehle confirm
+            if (convState == CONV_CONFIRM_DM) {
+                final String nm = pendingDmName;
+                final String tx = pendingDmText;
+                if (low.matches("^(haan|han|haa|ha|yes|yep|ok|okay|theek|thik|sahi|bhej|bhejo|bhej\\s*do|kar\\s*do|karo|send)\\b.*")) {
+                    executeInstagramDm(nm, tx);
+                } else if (low.matches("^(nahi|nahin|nhi|no|nope|ruko|cancel|mat)\\b.*")) {
+                    resetConversation();
+                    replyAndDismiss("Theek hai " + callMe + ", message nahi bheja");
+                } else {
+                    replyAndListenAgain("Bhej doon? Haan ya nahi bolo");
+                }
+                return;
+            }
+
+            // 1F3. Samajh na aaya -> "Google par search karun?"
+            if (convState == CONV_CONFIRM_SEARCH) {
+                final String q = pendingSearch;
+                resetConversation();
+                if (low.matches("^(haan|han|haa|ha|yes|yep|ok|okay|kar\\s*do|karo|theek|thik|search)\\b.*") && q != null) {
+                    replyAndRun("Google par search kar rahi hoon", new Runnable() {
+                        @Override
+                        public void run() {
+                            try {
+                                Intent i = new Intent(Intent.ACTION_VIEW,
+                                        Uri.parse("https://www.google.com/search?q=" + URLEncoder.encode(q, "UTF-8")));
+                                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                                getContext().startActivity(i);
+                            } catch (Exception ignored) {
+                            }
+                            hide();
+                        }
+                    });
+                    return;
+                }
+                if (low.matches("^(nahi|nahin|nhi|no|nope|rehne|rahne|cancel)\\b.*")) {
+                    replyAndDismiss("Theek hai " + callMe);
+                    return;
+                }
+                // Kuch aur bola = naya command, neeche normal flow chalega
+            }
+
+            // 1G. Seedha command: "Riya ko message karo" / "Riya ko hello bhej do"
+            if (tryDirectDm(low)) return;
+
             // 2. Open full Study Game / Mini Chat explicitly
             if (low.matches(".*\\b(study\\s*game|mini\\s*chat|full\\s*app|poora\\s*app|pura\\s*app|jarvis\\s*app)\\b.*")) {
                 replyAndRun("Study Game khol rahi hoon " + callMe, new Runnable() {
@@ -1203,6 +1299,24 @@ public class JarvisSessionService extends VoiceInteractionSessionService {
                 JarvisPhonePlugin.adjustVolumeStatic(getContext(), how);
                 replyAndDismiss(msg);
                 return;
+            }
+
+            // 4B. Sleep timer: "10 minute baad gaana band karo"
+            final String lowN = numWords(low);
+            if (lowN.matches(".*\\d+\\s*(minute|min|mint|ghanta|ghante|hour)\\s*(baad|bad|ke\\s*baad)\\b.*\\b(band|pause|stop|bandh)\\b.*")) {
+                Matcher sm = Pattern.compile("(\\d+)\\s*(minute|min|mint|ghanta|ghante|hour)").matcher(lowN);
+                if (sm.find()) {
+                    long ms = Long.parseLong(sm.group(1)) * (sm.group(2).startsWith("m") ? 60000L : 3600000L);
+                    final Context appCtx = getContext().getApplicationContext();
+                    new Handler(Looper.getMainLooper()).postDelayed(new Runnable() {
+                        @Override
+                        public void run() {
+                            JarvisPhonePlugin.dispatchMediaStatic(appCtx, "pause");
+                        }
+                    }, ms);
+                    replyAndDismiss(sm.group(1) + " " + sm.group(2) + " baad gaana band kar dungi " + callMe);
+                    return;
+                }
             }
 
             // 5. Media controls (next / previous / pause / resume)
@@ -1306,6 +1420,92 @@ public class JarvisSessionService extends VoiceInteractionSessionService {
                 }, 240);
                 return;
             }
+
+            // 5B. Dobara bolo / repeat
+            if (low.matches(".*\\b(dobara\\s*bol|phir\\s*se\\s*bol|repeat|kya\\s*bola|ek\\s*baar\\s*aur\\s*bol)\\w*\\b.*") && !lastSpoken.isEmpty()) {
+                replyAndStay(lastSpoken);
+                return;
+            }
+
+            // 5C. "Kya kar sakti ho?" / help
+            if (low.matches(".*\\b(kya\\s*kya\\s*kar|kya\\s*kar\\s*sak|help|madad|features|kya\\s*aata|kaam\\s*kya)\\b.*")) {
+                replyAndStay("Main gaana chala sakti hoon, Instagram par message bhej sakti hoon, timer aur alarm laga sakti hoon, "
+                        + "torch, volume, screenshot, call, calculator aur Google search kar sakti hoon. Bas bolo " + callMe);
+                return;
+            }
+
+            // 5D. Calculator: "5 plus 7", "paanch guna chhe", "100 bhag 4"
+            {
+                String calc = numWords(low);
+                Matcher cm = Pattern.compile("(\\d+(?:\\.\\d+)?)\\s*(plus|jod|add|\\+|minus|ghata|ghatao|guna|into|multiply|times|bhag|divide|divided\\s*by)\\s*(\\d+(?:\\.\\d+)?)").matcher(calc);
+                if (cm.find()) {
+                    double a = Double.parseDouble(cm.group(1));
+                    double b = Double.parseDouble(cm.group(3));
+                    String op = cm.group(2);
+                    double r;
+                    if (op.matches("plus|jod|add|\\+")) r = a + b;
+                    else if (op.matches("minus|ghata|ghatao")) r = a - b;
+                    else if (op.matches("guna|into|multiply|times")) r = a * b;
+                    else {
+                        if (b == 0) {
+                            replyAndStay("Zero se bhag nahi hota " + callMe);
+                            return;
+                        }
+                        r = a / b;
+                    }
+                    String rs = (r == Math.floor(r) && Math.abs(r) < 1e12)
+                            ? String.valueOf((long) r) : String.format(Locale.ENGLISH, "%.2f", r);
+                    replyAndStay(cm.group(1) + " " + op.replace("+", "plus") + " " + cm.group(3) + " barabar " + rs);
+                    return;
+                }
+            }
+
+            // 5E. Settings shortcuts: wifi / bluetooth / location / display / sound
+            if (low.matches(".*\\b(wifi|wi\\s*fi|wai\\s*fai|bluetooth|blutooth|location|gps|hotspot|display|brightness|sound)\\b.*")
+                    && low.matches(".*\\b(kholo|khol|open|settings|setting|on|off|chalu|band|karo|kar)\\b.*")
+                    && !low.matches(".*\\b(gaana|gana|song|youtube|play)\\b.*")) {
+                String action = Settings.ACTION_WIRELESS_SETTINGS;
+                String nm = "Network settings";
+                if (low.matches(".*\\b(wifi|wi\\s*fi|wai\\s*fai)\\b.*")) { action = Settings.ACTION_WIFI_SETTINGS; nm = "Wi-Fi settings"; }
+                else if (low.matches(".*\\b(bluetooth|blutooth)\\b.*")) { action = Settings.ACTION_BLUETOOTH_SETTINGS; nm = "Bluetooth settings"; }
+                else if (low.matches(".*\\b(location|gps)\\b.*")) { action = Settings.ACTION_LOCATION_SOURCE_SETTINGS; nm = "Location settings"; }
+                else if (low.matches(".*\\b(display|brightness)\\b.*")) { action = Settings.ACTION_DISPLAY_SETTINGS; nm = "Display settings"; }
+                else if (low.matches(".*\\bsound\\b.*")) { action = Settings.ACTION_SOUND_SETTINGS; nm = "Sound settings"; }
+                final String act = action;
+                replyAndRun(nm + " khol rahi hoon, wahan se on ya off kar lo", new Runnable() {
+                    @Override
+                    public void run() {
+                        try {
+                            Intent i = new Intent(act);
+                            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                            getContext().startActivity(i);
+                        } catch (Exception ignored) {
+                        }
+                        hide();
+                    }
+                });
+                return;
+            }
+
+            // 6B. Screenshot
+            if (low.matches(".*\\b(screenshot|screen\\s*shot|skrinshot)\\b.*")) {
+                JarvisAccessibilityService acc = JarvisAccessibilityService.instance;
+                if (acc == null) {
+                    askAccessibility("Screenshot ke liye Accessibility chalu karo " + callMe);
+                } else {
+                    final boolean okShot = acc.takeScreenshot();
+                    replyAndRun(okShot ? "Screenshot le rahi hoon" : "Screenshot ke liye Android 9 ya upar chahiye", new Runnable() {
+                        @Override
+                        public void run() {
+                            if (okShot) hide();
+                        }
+                    });
+                }
+                return;
+            }
+
+            // 6C. Timer / Alarm
+            if (low.matches(".*\\b(timer|alarm)\\b.*") && handleTimerOrAlarm(low)) return;
 
             // 7. Call / Dial a phone number
             Matcher phoneMatcher = Pattern.compile("\\b(?:call|dial|phone)\\b.*?(\\+?\\d[\\d\\s]{5,14})|(\\+?\\d[\\d\\s]{5,14}).*?\\b(?:call|dial)\\b").matcher(low);
@@ -1469,11 +1669,16 @@ public class JarvisSessionService extends VoiceInteractionSessionService {
                 if (res.ok) {
                     String nice = (res.label != null && !res.label.isEmpty()) ? res.label : appCandidate;
                     setUiState(STATE_SPEAKING, nice + " khol rahi hoon...", "Opening " + nice);
+                    final boolean isInsta = "instagram".equals(JarvisPhonePlugin.normalizeAppAlias(appCandidate));
                     speakAndThen(nice + " khol rahi hoon, " + callMe, new Runnable() {
                         @Override
                         public void run() {
                             keepSpeakingOnHide = false;
-                            hide();
+                            if (isInsta && sessionVisible) {
+                                askDmTarget();
+                            } else {
+                                hide();
+                            }
                         }
                     });
                     return;
@@ -1498,6 +1703,7 @@ public class JarvisSessionService extends VoiceInteractionSessionService {
                 return;
             }
             if (low.matches(".*\\b(good\\s*night|shubh\\s*ratri)\\b.*")) {
+                JarvisPhonePlugin.dispatchMediaStatic(getContext(), "pause");
                 replyAndDismiss("Good night " + callMe + ", sweet dreams!");
                 return;
             }
@@ -1517,11 +1723,16 @@ public class JarvisSessionService extends VoiceInteractionSessionService {
                 if (direct.ok) {
                     String nice = (direct.label != null && !direct.label.isEmpty()) ? direct.label : low;
                     setUiState(STATE_SPEAKING, nice + " khol rahi hoon...", "Opening " + nice);
+                    final boolean isInsta2 = "instagram".equals(JarvisPhonePlugin.normalizeAppAlias(low));
                     speakAndThen(nice + " khol rahi hoon, " + callMe, new Runnable() {
                         @Override
                         public void run() {
                             keepSpeakingOnHide = false;
-                            hide();
+                            if (isInsta2 && sessionVisible) {
+                                askDmTarget();
+                            } else {
+                                hide();
+                            }
                         }
                     });
                     return;
@@ -1530,7 +1741,13 @@ public class JarvisSessionService extends VoiceInteractionSessionService {
             }
 
             // 14. Unknown command -> stay open briefly so user can retry or open full chat
-            replyAndStay("Samajh nahi aaya " + callMe + ". Dobara bolo jaise insta open karo, ya orb tap karo");
+            if (low.split("\\s+").length >= 2) {
+                pendingSearch = spokenRaw;
+                convState = CONV_CONFIRM_SEARCH;
+                replyAndListenAgain("Ye mujhe samajh nahi aaya " + callMe + ". Google par search karun? Haan ya nahi");
+            } else {
+                replyAndStay("Samajh nahi aaya " + callMe + ". Dobara bolo jaise insta open karo, ya orb tap karo");
+            }
         }
 
         /* ---------------- Interactive Multi-Turn Music Assistant Helpers ---------------- */
@@ -1552,6 +1769,9 @@ public class JarvisSessionService extends VoiceInteractionSessionService {
             pendingMusicApp = null;
             pendingMusicQuery = null;
             pendingMusicLabel = null;
+            pendingDmName = null;
+            pendingDmText = null;
+            pendingSearch = null;
             hideQuickChips();
         }
 
@@ -1668,8 +1888,14 @@ public class JarvisSessionService extends VoiceInteractionSessionService {
             speakAndThen(msg, new Runnable() {
                 @Override
                 public void run() {
-                    keepSpeakingOnHide = false;
-                    if (sessionVisible) hide();
+                    // Pehla video khulne/chalne ka time do, phir Gemini ki tarah poochho "aur kuch?"
+                    main.postDelayed(new Runnable() {
+                        @Override
+                        public void run() {
+                            keepSpeakingOnHide = false;
+                            if (sessionVisible) askNext("Chala diya.");
+                        }
+                    }, 4500);
                 }
             });
         }
@@ -1683,9 +1909,213 @@ public class JarvisSessionService extends VoiceInteractionSessionService {
                 @Override
                 public void run() {
                     keepSpeakingOnHide = false;
-                    if (sessionVisible) hide();
+                    if (sessionVisible) askNext("");
                 }
             });
+        }
+
+        /* ---------------- Instagram message + "aur kuch?" helpers ---------------- */
+
+        /** "5 minute ka timer", "subah 6 baje alarm", "alarm 7 30 pm" */
+        private boolean handleTimerOrAlarm(String low) {
+            low = numWords(low);
+            try {
+                if (low.contains("timer")) {
+                    java.util.regex.Matcher m = java.util.regex.Pattern
+                            .compile("(\\d+)\\s*(second|sec|minute|min|mint|ghanta|ghante|hour|hr)").matcher(low);
+                    int secs = 0;
+                    while (m.find()) {
+                        int n = Integer.parseInt(m.group(1));
+                        String u = m.group(2);
+                        if (u.startsWith("sec")) secs += n;
+                        else if (u.startsWith("min")) secs += n * 60;
+                        else secs += n * 3600;
+                    }
+                    if (secs <= 0) return false;
+                    Intent i = new Intent(android.provider.AlarmClock.ACTION_SET_TIMER);
+                    i.putExtra(android.provider.AlarmClock.EXTRA_LENGTH, secs);
+                    i.putExtra(android.provider.AlarmClock.EXTRA_SKIP_UI, true);
+                    i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    getContext().startActivity(i);
+                    replyAndDismiss("Timer laga diya " + callMe);
+                    return true;
+                }
+                java.util.regex.Matcher m = java.util.regex.Pattern
+                        .compile("(\\d{1,2})(?:\\s*(?:[: ])\\s*(\\d{2}))?").matcher(low);
+                if (!m.find()) return false;
+                int h = Integer.parseInt(m.group(1));
+                int min = m.group(2) != null ? Integer.parseInt(m.group(2)) : 0;
+                boolean pm = low.matches(".*\\b(pm|shaam|sham|raat|dopahar|dophar)\\b.*");
+                boolean am = low.matches(".*\\b(am|subah|savere)\\b.*");
+                if (pm && h < 12) h += 12;
+                if (am && h == 12) h = 0;
+                if (h > 23 || min > 59) return false;
+                Intent i = new Intent(android.provider.AlarmClock.ACTION_SET_ALARM);
+                i.putExtra(android.provider.AlarmClock.EXTRA_HOUR, h);
+                i.putExtra(android.provider.AlarmClock.EXTRA_MINUTES, min);
+                i.putExtra(android.provider.AlarmClock.EXTRA_SKIP_UI, true);
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                getContext().startActivity(i);
+                replyAndDismiss(String.format(Locale.ENGLISH, "Alarm %02d:%02d par laga diya %s", h, min, callMe));
+                return true;
+            } catch (Exception e) {
+                return false;
+            }
+        }
+
+        private static final String NUMW = "ek|do|teen|char|chaar|paanch|panch|chhe|che|chah|saat|aath|nau|das|gyarah|barah|terah|chaudah|pandrah|solah|satrah|atharah|unnis|bees|pachees|tees|chalis|pachas|saath";
+        private static final String NUMCTX = "minute|min|mint|second|sec|ghanta|ghante|hour|baje|plus|minus|guna|into|bhag|divide|times|jod|ghata|multiply|add";
+
+        private int numValue(String w) {
+            switch (w) {
+                case "ek": return 1; case "do": return 2; case "teen": return 3;
+                case "char": case "chaar": return 4; case "paanch": case "panch": return 5;
+                case "chhe": case "che": case "chah": return 6; case "saat": return 7;
+                case "aath": return 8; case "nau": return 9; case "das": return 10;
+                case "gyarah": return 11; case "barah": return 12; case "terah": return 13;
+                case "chaudah": return 14; case "pandrah": return 15; case "solah": return 16;
+                case "satrah": return 17; case "atharah": return 18; case "unnis": return 19;
+                case "bees": return 20; case "pachees": return 25; case "tees": return 30;
+                case "chalis": return 40; case "pachas": return 50; case "saath": return 60;
+                default: return -1;
+            }
+        }
+
+        /** "paanch minute ka timer" -> "5 minute ka timer"; "do" tabhi number banta hai jab unit/operator saath ho. */
+        private String numWords(String in) {
+            if (in == null) return "";
+            Matcher m1 = Pattern.compile("\\b(" + NUMW + ")\\b(?=\\s*(?:" + NUMCTX + "|\\+))").matcher(in);
+            StringBuffer sb = new StringBuffer();
+            while (m1.find()) {
+                m1.appendReplacement(sb, String.valueOf(numValue(m1.group(1))));
+            }
+            m1.appendTail(sb);
+            Matcher m2 = Pattern.compile("\\b(plus|minus|guna|into|bhag|divide|times|jod|ghata|multiply|add)\\s+(" + NUMW + ")\\b").matcher(sb.toString());
+            StringBuffer sb2 = new StringBuffer();
+            while (m2.find()) {
+                m2.appendReplacement(sb2, m2.group(1) + " " + numValue(m2.group(2)));
+            }
+            m2.appendTail(sb2);
+            return sb2.toString();
+        }
+
+        private void resumeIfPaused() {
+            if (!pausedForListen) return;
+            pausedForListen = false;
+            try {
+                JarvisPhonePlugin.dispatchMediaStatic(getContext(), "play");
+            } catch (Exception ignored) {
+            }
+        }
+
+        private void askNext(String prefix) {
+            convState = CONV_ASK_NEXT;
+            keepSpeakingOnHide = false;
+            String p = (prefix == null || prefix.isEmpty()) ? "" : prefix + " ";
+            // Gaana bajta ho to pause karo taaki mic gaane ki awaaz na pakde (Gemini jaisa)
+            try {
+                if (audioManager != null && audioManager.isMusicActive() && !pausedForListen) {
+                    JarvisPhonePlugin.dispatchMediaStatic(getContext(), "pause");
+                    pausedForListen = true;
+                }
+            } catch (Exception ignored) {
+            }
+            replyAndListenAgain(p + "Aur kuch karna hai " + callMe + "?");
+        }
+
+        private void askDmTarget() {
+            convState = CONV_ASK_DM_TARGET;
+            keepSpeakingOnHide = false;
+            replyAndListenAgain("Kisko message karna hai " + callMe + "?");
+        }
+
+        private String cap(String s) {
+            if (s == null || s.isEmpty()) return s;
+            return Character.toUpperCase(s.charAt(0)) + s.substring(1);
+        }
+
+        /** "riya ko message karo" -> "riya" */
+        private String cleanDmName(String low) {
+            if (low == null) return "";
+            return low.replaceAll("\\b(ko|ka|ke|ki|message|massage|msage|msg|sms|dm|text|karo|kar|karna|do|dena|de|bhejo|bhej|bhejna|vaj|send|likho|likh|bolo|bol|please|plz|insta|instagram|par|pe|me|mein|se|ek|aur|hai|hello)\\b", " ")
+                    .replaceAll("\\s+", " ").trim();
+        }
+
+        /** "hello bhej do" -> "hello" (original spelling/case bachakar) */
+        private String cleanDmText(String raw) {
+            if (raw == null) return "";
+            String t = raw.trim();
+            t = t.replaceAll("(?i)\\s*\\b(?:bh?e+j|vaj|vej|bhaj)\\s*(?:do|de|dena|o|na)?\\s*$", "");
+            t = t.replaceAll("(?i)\\s*\\b(?:likh\\s*do|likho|likh\\s*dena|bol\\s*do|bolo|send\\s*(?:it|karo|kar\\s*do)?|kar\\s*do|karo)\\s*$", "");
+            t = t.replaceAll("\\s*(?:भेज\\s*दो|भेजो|भेज\\s*दें|लिख\\s*दो|लिखो|बोल\\s*दो)\\s*$", "");
+            return t.trim();
+        }
+
+        /**
+         * "riya ko message karo" -> naam mila, text poochho.
+         * "riya ko hello bhej do" -> naam + text dono mile, seedha bhejo.
+         */
+        private boolean tryDirectDm(String low) {
+            if (low == null) return false;
+            if (!low.matches(".*\\bko\\b.*\\b(message|massage|msage|msg|sms|dm|text|bhej\\w*|vaj|likh\\w*)\\b.*")) return false;
+            if (low.matches(".*\\b(whatsapp|watsapp|telegram|sms)\\b.*")) {
+                replyAndStay("Abhi main sirf Instagram par message bhej sakti hoon " + callMe);
+                return true;
+            }
+            int idx = low.indexOf(" ko ");
+            if (idx <= 0) return false;
+            String name = cleanDmName(low.substring(0, idx));
+            String rest = low.substring(idx + 4)
+                    .replaceAll("\\b(message|massage|msage|msg|dm|text|insta|instagram|par|pe|me|mein)\\b", " ")
+                    .replaceAll("\\s+", " ").trim();
+            String txt = cleanDmText(rest);
+            txt = txt.replaceAll("\\b(karo|kar|do|bhejo|bhej|send)\\b", " ").replaceAll("\\s+", " ").trim();
+            if (name.isEmpty()) return false;
+            startDmFlow(name, txt.isEmpty() ? null : cleanDmText(rest));
+            return true;
+        }
+
+        private void startDmFlow(String name, String textOrNull) {
+            pendingDmName = name;
+            if (textOrNull == null || textOrNull.isEmpty()) {
+                convState = CONV_ASK_DM_TEXT;
+                keepSpeakingOnHide = false;
+                replyAndListenAgain(cap(name) + " ko kya likhna hai " + callMe + "?");
+            } else {
+                confirmDm(name, textOrNull);
+            }
+        }
+
+        private void confirmDm(String name, String text) {
+            pendingDmName = name;
+            pendingDmText = text;
+            convState = CONV_CONFIRM_DM;
+            keepSpeakingOnHide = false;
+            replyAndListenAgain(cap(name) + " ko " + text + " bhej doon? Haan ya nahi");
+        }
+
+        private void executeInstagramDm(final String name, final String text) {
+            resetConversation();
+            if (JarvisAccessibilityService.instance == null) {
+                askAccessibility("Message bhejne ke liye Accessibility chalu karo " + callMe);
+                return;
+            }
+            keepSpeakingOnHide = true;
+            setUiState(STATE_WORKING, cap(name) + " ko “" + text + "” bhej rahi hoon", "Instagram");
+            speakAndThen(cap(name) + " ko " + text + " bhej rahi hoon", null);
+            JarvisPhonePlugin.sendInstagramDmStatic(getContext(), main, name, text,
+                    new JarvisPhonePlugin.DmCallback() {
+                        @Override
+                        public void done(boolean ok, String message) {
+                            keepSpeakingOnHide = false;
+                            if (!sessionVisible) return;
+                            if (ok) {
+                                askNext("Message bhej diya.");
+                            } else {
+                                askNext((message != null ? message : "Message nahi ja paya") + ".");
+                            }
+                        }
+                    });
         }
 
         private boolean isAutoPickPhrase(String low) {
@@ -1963,6 +2393,7 @@ public class JarvisSessionService extends VoiceInteractionSessionService {
         }
 
         private void replyAndDismiss(String msg) {
+            lastSpoken = msg;
             setUiState(STATE_SPEAKING, msg, "Done");
             speakAndThen(msg, new Runnable() {
                 @Override
@@ -1978,6 +2409,7 @@ public class JarvisSessionService extends VoiceInteractionSessionService {
         }
 
         private void replyAndRun(String msg, final Runnable action) {
+            lastSpoken = msg;
             setUiState(STATE_SPEAKING, msg, "Executing...");
             speakAndThen(msg, new Runnable() {
                 @Override
@@ -1988,6 +2420,7 @@ public class JarvisSessionService extends VoiceInteractionSessionService {
         }
 
         private void replyAndStay(String msg) {
+            lastSpoken = msg;
             setUiState(STATE_SPEAKING, msg, "Bol rahi hoon...");
             speakAndThen(msg, new Runnable() {
                 @Override
@@ -2000,6 +2433,7 @@ public class JarvisSessionService extends VoiceInteractionSessionService {
         }
 
         private void replyAndListenAgain(String msg) {
+            lastSpoken = msg;
             setUiState(STATE_SPEAKING, msg, "Bol rahi hoon...");
             speakAndThen(msg, new Runnable() {
                 @Override

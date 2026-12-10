@@ -8,6 +8,7 @@ STRINGS = "android/app/src/main/res/values/strings.xml"
 TOP = """
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
 
     <queries>
         <intent>

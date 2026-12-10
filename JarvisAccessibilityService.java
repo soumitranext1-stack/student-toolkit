@@ -6,6 +6,9 @@ import android.content.Intent;
 import android.graphics.Path;
 import android.graphics.Rect;
 import android.os.Build;
+import android.os.Bundle;
+import android.view.accessibility.AccessibilityWindowInfo;
+import java.util.List;
 import android.util.DisplayMetrics;
 import android.view.accessibility.AccessibilityEvent;
 import android.view.accessibility.AccessibilityNodeInfo;
@@ -59,6 +62,11 @@ public class JarvisAccessibilityService extends AccessibilityService {
 
     public boolean goHome() {
         return performGlobalAction(GLOBAL_ACTION_HOME);
+    }
+
+    public boolean takeScreenshot() {
+        if (Build.VERSION.SDK_INT < 28) return false;
+        return performGlobalAction(GLOBAL_ACTION_TAKE_SCREENSHOT);
     }
 
     public boolean showRecents() {
@@ -221,5 +229,143 @@ public class JarvisAccessibilityService extends AccessibilityService {
             if (r != null) return r;
         }
         return null;
+    }
+
+    /* ---------------- Generic app control (Instagram DM etc.) ---------------- */
+
+    /**
+     * Target app ki window ka root. Mini ka voice overlay upar ho to getRootInActiveWindow()
+     * overlay ko de sakta hai, isliye pehle saari windows me target package dhundte hain.
+     */
+    public AccessibilityNodeInfo rootForPackage(String pkg) {
+        try {
+            List<AccessibilityWindowInfo> wins = getWindows();
+            if (wins != null) {
+                for (AccessibilityWindowInfo w : wins) {
+                    AccessibilityNodeInfo r = w.getRoot();
+                    if (r != null && pkg.contentEquals(String.valueOf(r.getPackageName()))) return r;
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        AccessibilityNodeInfo r = getRootInActiveWindow();
+        if (r != null && pkg.contentEquals(String.valueOf(r.getPackageName()))) return r;
+        return null;
+    }
+
+    private static String lower(CharSequence c) {
+        return c == null ? "" : c.toString().toLowerCase();
+    }
+
+    private static String hintOf(AccessibilityNodeInfo n) {
+        if (Build.VERSION.SDK_INT >= 26) {
+            CharSequence h = n.getHintText();
+            if (h != null) return h.toString().toLowerCase();
+        }
+        return "";
+    }
+
+    private boolean isEdit(AccessibilityNodeInfo n) {
+        return n != null && (n.isEditable() || lower(n.getClassName()).contains("edittext"));
+    }
+
+    /** Pehla editable box (search / message). hintPart khali ho to koi bhi, warna hint/text me match. */
+    private AccessibilityNodeInfo findEdit(AccessibilityNodeInfo node, String hintPart, int depth) {
+        if (node == null || depth > 40) return null;
+        if (isEdit(node) && node.isVisibleToUser()) {
+            if (hintPart == null || hintPart.isEmpty()) return node;
+            String all = hintOf(node) + " " + lower(node.getText()) + " " + lower(node.getContentDescription());
+            if (all.contains(hintPart)) return node;
+        }
+        for (int i = 0; i < node.getChildCount(); i++) {
+            AccessibilityNodeInfo r = findEdit(node.getChild(i), hintPart, depth + 1);
+            if (r != null) return r;
+        }
+        return null;
+    }
+
+    /** Text / content-description se node dhundta hai. exact=true: poora match, warna contains. Edit box skip. */
+    private AccessibilityNodeInfo findByLabel(AccessibilityNodeInfo node, String label, boolean exact, int depth) {
+        if (node == null || depth > 40) return null;
+        if (!isEdit(node) && node.isVisibleToUser()) {
+            String t = lower(node.getText()).trim();
+            String d = lower(node.getContentDescription()).trim();
+            boolean hit = exact ? (t.equals(label) || d.equals(label))
+                    : ((!t.isEmpty() && t.contains(label)) || (!d.isEmpty() && d.contains(label)));
+            if (hit) return node;
+        }
+        for (int i = 0; i < node.getChildCount(); i++) {
+            AccessibilityNodeInfo r = findByLabel(node.getChild(i), label, exact, depth + 1);
+            if (r != null) return r;
+        }
+        return null;
+    }
+
+    private boolean clickNode(AccessibilityNodeInfo hit) {
+        if (hit == null) return false;
+        AccessibilityNodeInfo n = hit;
+        while (n != null && !n.isClickable()) n = n.getParent();
+        if (n != null && n.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true;
+        Rect r = new Rect();
+        hit.getBoundsInScreen(r);
+        if (r.width() > 0 && r.height() > 0) return tap(r.centerX(), r.centerY());
+        return false;
+    }
+
+    /** Target app me kisi bhi label (exact pehle, phir contains) wala button dabata hai. */
+    public boolean clickByLabel(String pkg, String[] labels) {
+        AccessibilityNodeInfo root = rootForPackage(pkg);
+        if (root == null) return false;
+        for (String l : labels) {
+            AccessibilityNodeInfo hit = findByLabel(root, l.toLowerCase(), true, 0);
+            if (hit != null && clickNode(hit)) return true;
+        }
+        for (String l : labels) {
+            AccessibilityNodeInfo hit = findByLabel(root, l.toLowerCase(), false, 0);
+            if (hit != null && clickNode(hit)) return true;
+        }
+        return false;
+    }
+
+    /** Screen par label wala node hai ya nahi (click kiye bina). */
+    public boolean hasLabel(String pkg, String label) {
+        AccessibilityNodeInfo root = rootForPackage(pkg);
+        return root != null && findByLabel(root, label.toLowerCase(), false, 0) != null;
+    }
+
+    /** Editable box dikh raha hai ya nahi (hintPart khali = koi bhi). */
+    public boolean hasEdit(String pkg, String hintPart) {
+        AccessibilityNodeInfo root = rootForPackage(pkg);
+        return root != null && findEdit(root, hintPart == null ? "" : hintPart.toLowerCase(), 0) != null;
+    }
+
+    /** Editable box me text likhta hai (purana text replace). */
+    public boolean typeInto(String pkg, String hintPart, String text) {
+        AccessibilityNodeInfo root = rootForPackage(pkg);
+        if (root == null) return false;
+        AccessibilityNodeInfo e = findEdit(root, hintPart == null ? "" : hintPart.toLowerCase(), 0);
+        if (e == null) return false;
+        e.performAction(AccessibilityNodeInfo.ACTION_FOCUS);
+        e.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+        Bundle b = new Bundle();
+        b.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text);
+        return e.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, b);
+    }
+
+    /** Search results me naam wali pehli row dabata hai (search box khud skip hota hai). */
+    public boolean clickResultNamed(String pkg, String name) {
+        AccessibilityNodeInfo root = rootForPackage(pkg);
+        if (root == null) return false;
+        String q = name.toLowerCase().trim();
+        AccessibilityNodeInfo hit = findByLabel(root, q, false, 0);
+        if (hit == null) {
+            for (String w : q.split("\\s+")) {
+                if (w.length() >= 3) {
+                    hit = findByLabel(root, w, false, 0);
+                    if (hit != null) break;
+                }
+            }
+        }
+        return hit != null && clickNode(hit);
     }
 }
