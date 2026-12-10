@@ -111,9 +111,9 @@ public class JarvisAccessibilityService extends AccessibilityService {
 
     /** Screen ke (fx, fy) hisse par tap, sirf tab jab target app saamne ho. */
     public boolean tapRelativeIfPackage(String targetPackage, float fx, float fy) {
-        AccessibilityNodeInfo root = getRootInActiveWindow();
         String pkg = (targetPackage == null || targetPackage.trim().isEmpty()) ? YT_PACKAGE : targetPackage;
-        if (root == null || !pkg.contentEquals(String.valueOf(root.getPackageName()))) return false;
+        AccessibilityNodeInfo root = rootForPackage(pkg);
+        if (root == null) return false;
         DisplayMetrics m = getResources().getDisplayMetrics();
         return tap(m.widthPixels * fx, m.heightPixels * fy);
     }
@@ -131,10 +131,9 @@ public class JarvisAccessibilityService extends AccessibilityService {
      * YouTube, YouTube Vanced, ReVanced, RVX ya kisi bhi media app me pehla search result play karta hai.
      */
     public boolean clickFirstMediaItem(String targetPackage, String query) {
-        AccessibilityNodeInfo root = getRootInActiveWindow();
-        if (root == null) return false;
         String pkg = (targetPackage == null || targetPackage.trim().isEmpty()) ? YT_PACKAGE : targetPackage;
-        if (!pkg.contentEquals(String.valueOf(root.getPackageName()))) return false;
+        AccessibilityNodeInfo root = rootForPackage(pkg);
+        if (root == null) return false;
 
         String q = query == null ? "" : query.trim().toLowerCase();
         if (!q.isEmpty() && !hasQueryMatch(root, q)) return false; // abhi results page nahi khula

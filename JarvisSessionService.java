@@ -116,6 +116,7 @@ public class JarvisSessionService extends VoiceInteractionSessionService {
         private String pendingDmText = null;
         private boolean pausedForListen = false;
         private String pendingSearch = null;
+        private JarvisPhonePlugin.MusicApp lastMusicApp = null;
         private String lastSpoken = "";
         private final Random random = new Random();
 
@@ -1319,6 +1320,25 @@ public class JarvisSessionService extends VoiceInteractionSessionService {
                 }
             }
 
+            // 4C. Search khula hai par video nahi chala: "play karo" / "pehla video chalao"
+            if (lastMusicApp != null
+                    && low.matches("^(play|chalao|chalu|chala\\s*do|chala|(?:pehla|first)\\s*video(?:\\s*chalao)?|pehla\\s*wala|isko\\s*chalao|ye\\s*wala|video\\s*chalao|video\\s*play)(\\s*(karo|kar|kar\\s*do|do|krdo))?$")
+                    && !low.matches(".*\\b(pause|roko|ruko|resume)\\b.*")) {
+                JarvisAccessibilityService accp = JarvisAccessibilityService.instance;
+                if (accp == null) {
+                    askAccessibility("Video chalane ke liye Accessibility chalu karo " + callMe);
+                } else {
+                    boolean okc = accp.clickFirstMediaItem(lastMusicApp.packageName, "");
+                    if (!okc) okc = accp.tapRelativeIfPackage(lastMusicApp.packageName, 0.5f, 0.36f);
+                    if (okc) {
+                        askNext("Chala diya.");
+                    } else {
+                        replyAndListenAgain("Video dikh nahi raha " + callMe + ", dobara gaane ka naam bolo");
+                    }
+                }
+                return;
+            }
+
             // 5. Media controls (next / previous / pause / resume)
             if (low.matches(".*\\b(next|agla|aage|skip)\\b.*\\b(gaana|gana|song|music|video|track)\\b.*")
                     || low.matches("^(next|agla\\s+gaana|agla\\s+song)$")) {
@@ -1461,7 +1481,7 @@ public class JarvisSessionService extends VoiceInteractionSessionService {
             }
 
             // 5E. Settings shortcuts: wifi / bluetooth / location / display / sound
-            if (low.matches(".*\\b(wifi|wi\\s*fi|wai\\s*fai|bluetooth|blutooth|location|gps|hotspot|display|brightness|sound)\\b.*")
+            if (low.matches(".*\\b(wifi|wi\\s*fi|wai\\s*fai|bluetooth|blutooth|location|gps|hotspot|display|brightness|sound|accessibility|assessibility|accesibility)\\b.*")
                     && low.matches(".*\\b(kholo|khol|open|settings|setting|on|off|chalu|band|karo|kar)\\b.*")
                     && !low.matches(".*\\b(gaana|gana|song|youtube|play)\\b.*")) {
                 String action = Settings.ACTION_WIRELESS_SETTINGS;
@@ -1470,6 +1490,7 @@ public class JarvisSessionService extends VoiceInteractionSessionService {
                 else if (low.matches(".*\\b(bluetooth|blutooth)\\b.*")) { action = Settings.ACTION_BLUETOOTH_SETTINGS; nm = "Bluetooth settings"; }
                 else if (low.matches(".*\\b(location|gps)\\b.*")) { action = Settings.ACTION_LOCATION_SOURCE_SETTINGS; nm = "Location settings"; }
                 else if (low.matches(".*\\b(display|brightness)\\b.*")) { action = Settings.ACTION_DISPLAY_SETTINGS; nm = "Display settings"; }
+                else if (low.matches(".*\\b(accessibility|assessibility|accesibility)\\b.*")) { action = Settings.ACTION_ACCESSIBILITY_SETTINGS; nm = "Accessibility settings"; }
                 else if (low.matches(".*\\bsound\\b.*")) { action = Settings.ACTION_SOUND_SETTINGS; nm = "Sound settings"; }
                 final String act = action;
                 replyAndRun(nm + " khol rahi hoon, wahan se on ya off kar lo", new Runnable() {
@@ -1884,7 +1905,15 @@ public class JarvisSessionService extends VoiceInteractionSessionService {
             String msg = "Theek hai " + callMe + ", " + app.label + " par " + showLabel + " chala rahi hoon";
             keepSpeakingOnHide = true;
             setUiState(STATE_SPEAKING, app.label + " • " + showLabel, "Playing...");
+            lastMusicApp = app;
             JarvisPhonePlugin.playInMusicAppStatic(getContext(), main, app, query);
+            if (JarvisAccessibilityService.instance == null
+                    && ("youtube".equals(app.kind) || "yt_music".equals(app.kind))) {
+                // Bina Accessibility ke YouTube/Vanced sirf search khol sakte hain, video khud nahi chalta
+                keepSpeakingOnHide = false;
+                askAccessibility(app.label + " me search khul gaya, par video khud chalane ke liye Accessibility chalu karo " + callMe);
+                return;
+            }
             speakAndThen(msg, new Runnable() {
                 @Override
                 public void run() {
@@ -2463,12 +2492,23 @@ public class JarvisSessionService extends VoiceInteractionSessionService {
         }
 
         private void askAccessibility(String msg) {
-            setUiState(STATE_IDLE, msg, "Accessibility needed");
-            showActionButton("♿ Open Accessibility Settings", new View.OnClickListener() {
+            final boolean restrictedLikely = android.os.Build.VERSION.SDK_INT >= 33;
+            String shown = restrictedLikely
+                    ? msg + ". Pehle App info me teen dot dabake Allow restricted settings karo, phir Accessibility me Jarvis on karo"
+                    : msg;
+            setUiState(STATE_IDLE, shown, "Accessibility needed");
+            showActionButton(restrictedLikely ? "⚙ App info kholo (Allow restricted settings)" : "♿ Open Accessibility Settings",
+                    new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
                     try {
-                        Intent i = new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS);
+                        Intent i;
+                        if (restrictedLikely) {
+                            i = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                    Uri.parse("package:" + getContext().getPackageName()));
+                        } else {
+                            i = new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS);
+                        }
                         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                         getContext().startActivity(i);
                     } catch (Exception ignored) {
@@ -2476,7 +2516,7 @@ public class JarvisSessionService extends VoiceInteractionSessionService {
                     hide();
                 }
             });
-            speakAndThen(msg, new Runnable() {
+            speakAndThen(shown, new Runnable() {
                 @Override
                 public void run() {
                     scheduleAutoHide(9000);
