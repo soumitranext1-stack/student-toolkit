@@ -88,7 +88,7 @@ function finish(result) {
   clearTimeout(stuckTimer);
   inFlight = false;
   const cred = GoogleAuthProvider.credentialFromResult(result);
-  if (!cred || !cred.idToken) {
+  if (!cred || (!cred.idToken && !cred.accessToken)) {
     setMsg("Google se token nahi mila. Neeche Method 2 try karo.");
     $("go").disabled = false;
     $("goRedirect").disabled = false;
@@ -100,7 +100,7 @@ function finish(result) {
     localStorage.removeItem("jv_bridge_state");
     sessionStorage.removeItem("jv_redirect_tried");
   } catch (e) {}
-  const links = buildAppLinks(cred.idToken, cred.accessToken || "");
+  const links = buildAppLinks(cred.idToken || "", cred.accessToken || "");
   $("go").hidden = true;
   $("goRedirect").hidden = true;
   $("openChrome").hidden = true;
@@ -137,7 +137,7 @@ function startRedirectLogin() {
 function resetIfStuck() {
   if (!inFlight || finished) return;
   clearTimeout(stuckTimer);
-  // Firebase popup polling ~8s leti hai, isliye 12s ke baad hi unlock karo
+  // Sirf 15s ke baad hi unlock karo taaki Firebase ka popup response interrupt na ho
   stuckTimer = setTimeout(() => {
     if (inFlight && !finished) {
       inFlight = false;
@@ -151,7 +151,7 @@ function resetIfStuck() {
         $("go").className = "btn alt";
       }
     }
-  }, 12000);
+  }, 15000);
 }
 
 window.addEventListener("focus", resetIfStuck);
@@ -182,7 +182,6 @@ if (!state) {
     setMsg("Google khul raha hai...");
     const provider = new GoogleAuthProvider();
     provider.setCustomParameters({ prompt: "select_account" });
-    // User gesture bachane ke liye signInWithPopup bina await ke turant call karo
     signInWithPopup(auth, provider).then((res) => {
       finish(res);
     }).catch((e) => {
@@ -200,8 +199,8 @@ if (!state) {
       if (c.includes("popup-closed-by-user") || c.includes("cancelled-popup-request")) {
         $("goRedirect").className = "btn";
         $("go").className = "btn alt";
-        setMsg("Chrome ne popup ka jawab block kiya ya login cancel hua. Ab neeche 'Method 2: Direct Redirect Login' dabao.");
-        setHint("Tip: Chrome Settings > Site settings > Third-party cookies allow rakho, ya naye Jarvis APK me seedha in-app Google login use karo.");
+        setMsg("Popup se login poora nahi hua. Neeche 'Method 2: Direct Redirect Login' dabao.");
+        setHint("Agar redirect bhi na chale to Chrome Settings > Site settings > Third-party cookies allow kar dena.");
       } else {
         setMsg("Login nahi hua: " + String((e && e.message) || c).slice(0, 140));
       }

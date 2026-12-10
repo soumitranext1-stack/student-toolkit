@@ -34,11 +34,9 @@ import androidx.credentials.CredentialManagerCallback;
 import androidx.credentials.CustomCredential;
 import androidx.credentials.GetCredentialRequest;
 import androidx.credentials.GetCredentialResponse;
-import androidx.credentials.exceptions.GetCredentialCancellationException;
 import androidx.credentials.exceptions.GetCredentialException;
 
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption;
-import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption;
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential;
 
 import com.getcapacitor.JSObject;
@@ -1053,75 +1051,51 @@ public class JarvisPhonePlugin extends Plugin {
             return;
         }
         final Activity act = getActivity();
-        if (act == null) {
-            call.reject("Activity ready nahi hai");
-            return;
-        }
         act.runOnUiThread(new Runnable() {
             @Override
             public void run() {
-                runGoogleCredentialFlow(act, clientId, true, call);
+                try {
+                    CredentialManager cm = CredentialManager.create(act);
+                    GetGoogleIdOption opt = new GetGoogleIdOption.Builder()
+                            .setFilterByAuthorizedAccounts(false)
+                            .setServerClientId(clientId)
+                            .setAutoSelectEnabled(false)
+                            .build();
+                    GetCredentialRequest req = new GetCredentialRequest.Builder()
+                            .addCredentialOption(opt)
+                            .build();
+                    cm.getCredentialAsync(act, req, null, ContextCompat.getMainExecutor(act),
+                            new CredentialManagerCallback<GetCredentialResponse, GetCredentialException>() {
+                                @Override
+                                public void onResult(GetCredentialResponse result) {
+                                    Credential cred = result.getCredential();
+                                    if (cred instanceof CustomCredential
+                                            && GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL.equals(cred.getType())) {
+                                        try {
+                                            GoogleIdTokenCredential g = GoogleIdTokenCredential.createFrom(((CustomCredential) cred).getData());
+                                            JSObject r = new JSObject();
+                                            r.put("idToken", g.getIdToken());
+                                            r.put("email", g.getId());
+                                            call.resolve(r);
+                                        } catch (Exception e) {
+                                            call.reject("Google token padh nahi paya: " + e.getMessage());
+                                        }
+                                    } else {
+                                        call.reject("Google credential nahi mila");
+                                    }
+                                }
+
+                                @Override
+                                public void onError(GetCredentialException e) {
+                                    String m = e.getMessage();
+                                    call.reject(m == null || m.isEmpty() ? "Google login cancel ya fail hua" : m);
+                                }
+                            });
+                } catch (Exception e) {
+                    call.reject("Google login shuru nahi hua: " + e.getMessage());
+                }
             }
         });
-    }
-
-    private void runGoogleCredentialFlow(final Activity act, final String clientId, final boolean useExplicitButtonFlow, final PluginCall call) {
-        try {
-            CredentialManager cm = CredentialManager.create(act);
-            GetCredentialRequest.Builder reqBuilder = new GetCredentialRequest.Builder();
-            if (useExplicitButtonFlow) {
-                GetSignInWithGoogleOption opt = new GetSignInWithGoogleOption.Builder(clientId).build();
-                reqBuilder.addCredentialOption(opt);
-            } else {
-                GetGoogleIdOption opt = new GetGoogleIdOption.Builder()
-                        .setFilterByAuthorizedAccounts(false)
-                        .setServerClientId(clientId)
-                        .setAutoSelectEnabled(false)
-                        .build();
-                reqBuilder.addCredentialOption(opt);
-            }
-            cm.getCredentialAsync(act, reqBuilder.build(), null, ContextCompat.getMainExecutor(act),
-                    new CredentialManagerCallback<GetCredentialResponse, GetCredentialException>() {
-                        @Override
-                        public void onResult(GetCredentialResponse result) {
-                            Credential cred = result.getCredential();
-                            if (cred instanceof CustomCredential
-                                    && GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL.equals(cred.getType())) {
-                                try {
-                                    GoogleIdTokenCredential g = GoogleIdTokenCredential.createFrom(((CustomCredential) cred).getData());
-                                    JSObject r = new JSObject();
-                                    r.put("idToken", g.getIdToken());
-                                    r.put("email", g.getId());
-                                    call.resolve(r);
-                                } catch (Exception e) {
-                                    call.reject("Google token padh nahi paya: " + e.getMessage());
-                                }
-                            } else {
-                                call.reject("Google credential nahi mila");
-                            }
-                        }
-
-                        @Override
-                        public void onError(GetCredentialException e) {
-                            if (e instanceof GetCredentialCancellationException) {
-                                call.reject("CANCELLED", "CANCELLED");
-                                return;
-                            }
-                            if (useExplicitButtonFlow) {
-                                runGoogleCredentialFlow(act, clientId, false, call);
-                                return;
-                            }
-                            String m = e.getMessage();
-                            call.reject(m == null || m.isEmpty() ? "Google login fail hua" : m);
-                        }
-                    });
-        } catch (Exception e) {
-            if (useExplicitButtonFlow) {
-                runGoogleCredentialFlow(act, clientId, false, call);
-                return;
-            }
-            call.reject("Google login shuru nahi hua: " + e.getMessage());
-        }
     }
 
     /* ---------------- bolkar text lena (Android ka speech dialog) ---------------- */
