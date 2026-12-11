@@ -83,22 +83,29 @@
 
 ---
 
-## Post-Fix Verification (`BUILD_TAG = "mini-build-2026-12-11-f"`)
+## Post-Fix Verification (`BUILD_TAG = "mini-build-2026-12-11-g"`)
 
 ### Java File Line Count Comparison (Pre-Fix vs Post-Fix)
 
 | File | Pre-Fix Lines | Post-Fix Lines | Delta |
 | --- | ---: | ---: | ---: |
-| `JarvisSessionService.java` | 3022 | 3343 | +321 |
-| `JarvisPhonePlugin.java` | 1708 | 2017 | +309 |
-| `JarvisAccessibilityService.java` | 495 | 1149 | +654 |
+| `JarvisSessionService.java` | 3022 | 3899 | +877 |
+| `JarvisPhonePlugin.java` | 1708 | 2382 | +674 |
+| `JarvisAccessibilityService.java` | 495 | 1605 | +1110 |
 | `MainActivity.java` | 65 | 64 | -1 (trailing blank) |
-| `JarvisInteractionService.java` | 53 | 88 | +35 |
+| `JarvisInteractionService.java` | 53 | 96 | +43 |
 | `JarvisRecognitionService.java` | 29 | 28 | -1 (trailing blank) |
-| **Total** | **5372** | **6689** | **+1317** |
+| **Total** | **5372** | **8074** | **+2702** |
 
 ### Additions (Zero Features Removed)
-- **New Conversation State**: `CONV_CONFIRM_HEARD = 9` (Step **1A** + Step **13B**) — when STT top confidence is low (`0 < conf < 0.45`) and the utterance did not match any command, asks `"Thoda kam sunai diya ..., kya aapne ... kaha? Haan ya nahi"` before falling back.
-- **Confirmed Preserved**: All 9 original `CONV_*` states (`CONV_NONE`..`CONV_PICK_RESULT`) and every single command step (`1`, `1B`..`1G`, `2`, `3`, `4`, `4B`..`4F`, `5`, `6`, `5F`..`5M`, `5B`..`5E`, `6B`, `6C`, `7`, `8`, `9`, `10`, `11`, `12`, `13`, `14`) are intact.
-- **Web Chat Routing Added (`jarvis-phone.js` + `assistant-ui.js`)**: Intercepts `status`, `debug`, `diagnose`, `build`, `build tag`, `check karo`, and `phone help`/`voice help` cleanly while keeping `mic test`, `help`, `app ka status`, `bots status`, and all 173 `AssistantBrain` intents untouched (`173/173` passing).
+- **Accessibility Self-Healing & Disconnected Detection**: `android:stopWithTask="false"` + `typeWindowsChanged` + `isEnabledInSettings()` / `getStateCode()` (`connected` / `disconnected` / `off`) + `isBatteryUnrestricted()` + 1-tap `OFF -> ON` & `Battery Unrestricted` buttons.
+- **New Conversation States**: `CONV_CONFIRM_HEARD = 9` (low-confidence STT confirmation) and `CONV_PICK_SCREEN_ITEM = 10` (numbered button picker after `"screen padho"` / `"buttons batao"`).
+- **Full-Phone Voice Control Engine**:
+  - Universal tap/click anything on screen (`"<button> dabao"`, `"like karo"`, `"subscribe karo"`, `"allow dabao"`), read screen buttons (`"screen padho"`), universal voice typing/clear/copy/paste/enter (`"likho ..."`, `"send dabao"`).
+  - System panels & gestures (`"notification kholo"`, `"quick settings kholo"`, `"power menu"`, `"split screen"`, `"pichla app"`, `"left/right swipe"`, `"agla/pichla reel"`, `"sabse upar jao"`, `"skip ad"`, `"full screen karo"`, `"10 second aage/peeche"`).
+  - Direct Quick Settings voice toggles (`"wifi on/off"`, `"bluetooth on/off"`, `"mobile data on/off"`, `"hotspot"`, `"airplane mode"`, `"dark mode"`, `"auto rotate"`), Ringer mode (`"phone silent karo"`, `"vibrate mode"`, `"ring mode"`), exact Volume % & streams (`"volume 50 percent"`, `"ringtone volume"`).
+  - WhatsApp DM voice flow (`"WhatsApp par Rahul ko hi bhej do"`), Call by contact name (`"Mummy ko call karo"`), and Camera photo/selfie/video (`"selfie lo"`, `"photo khicho"`, `"video banao"`).
+- **Confirmed Preserved**: All 9 original `CONV_*` states and every single pre-fix command step (`1` through `14`) are intact.
+- **Web Chat Routing (`jarvis-phone.js` + `assistant-ui.js`)**: Intercepts `status`, `debug`, `diagnose`, `build`, `check karo`, `phone help` with `disconnected` + `battery` diagnostics (`8/8` unit tests passing, `173/173` `AssistantBrain` intents passing).
+
 

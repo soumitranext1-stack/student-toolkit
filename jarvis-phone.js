@@ -10,7 +10,7 @@
    ===================================================================== */
 "use strict";
 (function (w) {
-  var BUILD_TAG = "mini-build-2026-12-11-f";
+  var BUILD_TAG = "mini-build-2026-12-11-g";
   var plugin = null;
   var nativeSpeaking = false;
 
@@ -283,9 +283,17 @@
 
     if (info.native) {
       var accOn = !!info.accessibility;
+      var accState = info.accessibilityState || (accOn ? "connected" : (info.accessibilityEnabledInSettings ? "disconnected" : "off"));
+      var isDisconnected = !accOn && accState === "disconnected";
       var sdk = typeof info.sdk === "number" ? info.sdk : 0;
-      var restrictedLikely = !!info.restrictedLikely || (!accOn && sdk >= 33);
-      rows.push("♿ Accessibility: " + (accOn ? "ON ✅" : "OFF ❌"));
+      var restrictedLikely = !accOn && !isDisconnected && (!!info.restrictedLikely || sdk >= 33);
+      var accText = accOn
+        ? "ON ✅ (Connected)"
+        : (isDisconnected ? "PAUSED ⚠️ (Settings me ON hai par service disconnected)" : "OFF ❌");
+      rows.push("♿ Accessibility: " + accText);
+      if (typeof info.batteryUnrestricted === "boolean") {
+        rows.push("🔋 Battery Optimization: " + (info.batteryUnrestricted ? "Unrestricted ✅" : "Restricted ⚠️ (Android service kill kar sakta hai)"));
+      }
       rows.push("🎤 Mic permission: " + (info.micGranted ? "Granted ✅" : "Denied ❌"));
       rows.push("🗣️ Native TTS: " + (info.ttsReady ? "Ready ✅" : "Loading ⏳"));
       rows.push("🎙️ Default Assistant: " + (info.assistantReady ? "Ready ✅" : "Set nahi ⚠️"));
@@ -300,7 +308,15 @@
 
       var bubbleText;
       if (accOn) {
-        bubbleText = "Sab diagnostics ready hain " + callMe + " ✅ (Build: " + tag + "). Accessibility ON hai!";
+        if (info.batteryUnrestricted === false) {
+          actions.push({ label: "🔋 Battery Unrestricted karo", cmd: "setup", arg: "battery" });
+        }
+        bubbleText = "Sab diagnostics ready hain " + callMe + " ✅ (Build: " + tag + "). Accessibility ON aur connected hai!";
+      } else if (isDisconnected) {
+        rows.push("🔧 Fix: Settings -> Accessibility -> Jarvis ko 1 baar OFF karke dobara ON karo, aur Battery Unrestricted karo (APK update ke baad Android service rok deta hai).");
+        actions.push({ label: "♿ Accessibility (OFF → ON karo)", cmd: "setup", arg: "accessibility" });
+        actions.push({ label: "🔋 Battery Unrestricted karo", cmd: "setup", arg: "battery" });
+        bubbleText = "Build " + tag + " chal raha hai " + callMe + ". Accessibility Settings me ON hai par Android ne service disconnect kar di ⚠️ — neeche button se Jarvis ko ek baar OFF karke phir ON kar do:";
       } else if (restrictedLikely) {
         rows.push("🔧 Android 13+ Fix: App Info -> top-right 3-dot (⋮) -> Allow restricted settings -> phir Accessibility -> Jarvis ON karo.");
         actions.push({ label: "1️⃣ App Info (Restricted)", cmd: "setup", arg: "appinfo" });
@@ -323,7 +339,7 @@
     rows.push("🌐 Mode: Web Browser (Jarvis Android APK nahi)");
     rows.push("🎤 Browser Speech API: " + (o.hasMic ? "Available ✅" : "Unavailable ❌"));
     rows.push("🔒 Secure Context: " + (o.secure ? "HTTPS / localhost ✅" : "HTTP ❌"));
-    rows.push("ℹ️ Phone control (YouTube autoplay, Instagram DM, Accessibility) sirf Jarvis Android APK me kaam karta hai.");
+    rows.push("ℹ️ Phone control (YouTube autoplay, Instagram/WhatsApp DM, Screen Tap, Accessibility) sirf Jarvis Android APK me kaam karta hai.");
     return {
       bubbles: ["Diagnostic report taiyaar hai " + callMe + " 🩺 (Build: " + tag + "). Abhi web browser mode chal raha hai."],
       cards: [{ type: "list", title: "🩺 Mini Status & Debug", rows: rows }],
@@ -335,17 +351,17 @@
     var tag = (st && st.buildTag) || BUILD_TAG;
     var who = callMe || "Boss";
     return {
-      bubbles: ["Ye rahe mere phone voice commands " + who + " 🎙️ (Build: " + tag + "):"],
+      bubbles: ["Ye rahe mere full-phone voice commands " + who + " 🎙️ (Build: " + tag + "):"],
       cards: [{
         type: "list",
-        title: "🎙️ Jarvis Voice Commands (" + tag + ")",
+        title: "🎙️ Jarvis Full-Phone Commands (" + tag + ")",
         rows: [
-          "🎵 Music/YouTube: 'Arijit Singh ka gaana chala do', 'dusra wala chalao', 'options batao'",
-          "💬 Instagram DM: 'Riya ko message karo' -> message bolo -> 'haan'",
-          "🔎 In-app Search: 'yahan search karo ...'",
-          "⏰ Timer/Alarm/Calc: '5 minute ka timer', 'subah 7 baje ka alarm', '25 ka 10 percent'",
-          "📝 Notes & Tools: 'yaad rakho ...', 'notes batao', 'torch on', 'volume badhao', 'screenshot lo'",
-          "🩺 Diagnostics: 'status', 'debug', 'diagnose', 'mic test'"
+          "👆 Screen Control: 'like dabao', 'skip ad', 'screen padho' -> 'pehla dabao', 'likho hello', 'send dabao'",
+          "📱 Navigation: 'back', 'home', 'recent apps', 'pichla app', 'agla reel', 'left/right swipe', 'notification kholo', 'split screen'",
+          "⚙️ Quick Toggles: 'wifi on/off', 'bluetooth on/off', 'mobile data on/off', 'silent mode', 'volume 50 percent', 'torch on'",
+          "💬 Messaging & Calls: 'Riya ko message karo' (Insta), 'WhatsApp par Rahul ko hi bhej do', 'Mummy ko call karo'",
+          "🎵 Music & Camera: 'Arijit Singh ka gaana chala do', 'dusra wala chalao', 'full screen karo', 'selfie lo', 'photo khicho'",
+          "⏰ Tools & Debug: '5 minute ka timer', 'subah 7 baje ka alarm', 'yaad rakho ...', 'status', 'debug'"
         ]
       }],
       actions: []

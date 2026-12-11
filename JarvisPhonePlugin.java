@@ -66,7 +66,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 @CapacitorPlugin(name = "JarvisPhone")
 public class JarvisPhonePlugin extends Plugin {
     private static final String TAG = "MiniVoice";
-    public static final String BUILD_TAG = "mini-build-2026-12-11-f";
+    public static final String BUILD_TAG = "mini-build-2026-12-11-g";
     public static final String PREFS_NAME = "jarvis_mini_prefs";
     public static final String KEY_NAME = "assistant_name";
     public static final String KEY_CALL_ME = "call_me";
@@ -663,10 +663,31 @@ public class JarvisPhonePlugin extends Plugin {
         }
     }
 
+    private void openBatterySettings() {
+        try {
+            Intent i;
+            if (Build.VERSION.SDK_INT >= 23) {
+                i = new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS);
+            } else {
+                i = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.parse("package:" + ctx().getPackageName()));
+            }
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            ctx().startActivity(i);
+        } catch (Exception ignored) {
+            openAppInfoSettings();
+        }
+    }
+
     private boolean needService(PluginCall call, String what) {
         if (JarvisAccessibilityService.instance != null) return false;
+        boolean enabledInSettings = JarvisAccessibilityService.isEnabledInSettings(ctx());
         openAccessibilitySettings();
-        done(call, false, "Iske liye Accessibility permission chahiye (" + what + "). Settings khol di hai: wahan ‘Jarvis’ ko ON kar do, phir dobara bolo ♿");
+        if (enabledInSettings) {
+            done(call, false, "Accessibility Settings me ON hai par Android ne service rok di (" + what + "). Jarvis ko ek baar OFF karke dobara ON karo ♿");
+        } else {
+            done(call, false, "Iske liye Accessibility permission chahiye (" + what + "). Settings khol di hai: wahan ‘Jarvis’ ko ON kar do, phir dobara bolo ♿");
+        }
         return true;
     }
 
@@ -675,6 +696,9 @@ public class JarvisPhonePlugin extends Plugin {
         JSObject r = new JSObject();
         JarvisAccessibilityService acc = JarvisAccessibilityService.instance;
         boolean accOn = acc != null;
+        String accState = JarvisAccessibilityService.getStateCode(ctx());
+        boolean accEnabledInSettings = JarvisAccessibilityService.isEnabledInSettings(ctx());
+        boolean batteryOk = JarvisAccessibilityService.isBatteryUnrestricted(ctx());
         String fgPkg = JarvisAccessibilityService.lastExternalPkg != null
                 ? JarvisAccessibilityService.lastExternalPkg : "";
         boolean targetReadable = false;
@@ -692,6 +716,8 @@ public class JarvisPhonePlugin extends Plugin {
             } catch (Exception e) {
                 diag = BUILD_TAG + ". Accessibility ON (diagnose error: " + e.getMessage() + ")";
             }
+        } else if ("disconnected".equals(accState)) {
+            diag = BUILD_TAG + ". Accessibility Settings me ON hai par Android ne service disconnect kar di (APK update/battery ke baad hota hai). Settings -> Accessibility me Jarvis ko ek baar OFF karke dobara ON karo, aur Battery ko Unrestricted karo.";
         } else {
             diag = BUILD_TAG + ". Accessibility OFF"
                     + (Build.VERSION.SDK_INT >= 33
@@ -701,13 +727,17 @@ public class JarvisPhonePlugin extends Plugin {
         r.put("native", true);
         r.put("buildTag", BUILD_TAG);
         r.put("accessibility", accOn);
-        r.put("restrictedLikely", Build.VERSION.SDK_INT >= 33);
+        r.put("accessibilityState", accState);
+        r.put("accessibilityEnabledInSettings", accEnabledInSettings);
+        r.put("batteryUnrestricted", batteryOk);
+        r.put("restrictedLikely", Build.VERSION.SDK_INT >= 33 && !accEnabledInSettings);
         r.put("ttsReady", ttsReady);
         r.put("assistantReady", JarvisInteractionService.activeInstance != null);
         r.put("foregroundPkg", fgPkg);
         r.put("targetReadable", targetReadable);
         r.put("videoRows", videoRows);
         r.put("diagnose", diag);
+        r.put("pid", android.os.Process.myPid());
         boolean micGranted = false;
         try {
             micGranted = ContextCompat.checkSelfPermission(ctx(), Manifest.permission.RECORD_AUDIO)
@@ -782,6 +812,8 @@ public class JarvisPhonePlugin extends Plugin {
                 case "setup":
                     if ("appinfo".equalsIgnoreCase(arg)) {
                         openAppInfoSettings();
+                    } else if ("battery".equalsIgnoreCase(arg)) {
+                        openBatterySettings();
                     } else {
                         openAccessibilitySettings();
                     }
@@ -790,11 +822,17 @@ public class JarvisPhonePlugin extends Plugin {
                 case "status":
                 case "debug": {
                     JarvisAccessibilityService acc = JarvisAccessibilityService.instance;
-                    String msg = acc != null
-                            ? (BUILD_TAG + ". " + acc.diagnose(JarvisAccessibilityService.lastExternalPkg))
-                            : (BUILD_TAG + ". Accessibility OFF" + (Build.VERSION.SDK_INT >= 33
+                    String state = JarvisAccessibilityService.getStateCode(ctx());
+                    String msg;
+                    if (acc != null) {
+                        msg = BUILD_TAG + ". " + acc.diagnose(JarvisAccessibilityService.lastExternalPkg);
+                    } else if ("disconnected".equals(state)) {
+                        msg = BUILD_TAG + ". Accessibility ON hai par Android ne service rok di — Settings -> Accessibility me Jarvis ko OFF karke dobara ON karo";
+                    } else {
+                        msg = BUILD_TAG + ". Accessibility OFF" + (Build.VERSION.SDK_INT >= 33
                                 ? " — App info me 3-dot -> Allow restricted settings karo, phir Accessibility me Jarvis ON karo"
-                                : " — Settings -> Accessibility me Jarvis ON karo"));
+                                : " — Settings -> Accessibility me Jarvis ON karo");
+                    }
                     done(call, true, msg);
                     return;
                 }
@@ -2012,5 +2050,333 @@ public class JarvisPhonePlugin extends Plugin {
         JSObject r = new JSObject();
         r.put("text", text);
         call.resolve(r);
+    }
+
+    /* ---------------- Full-Phone Voice Control Static Automations ---------------- */
+
+    /** WhatsApp (normal ya Business) khol kar contact dhoondh kar message bhejta hai. */
+    public static void sendWhatsAppDmStatic(final Context c, final Handler h, final String name,
+                                            final String text, final DmCallback cb) {
+        Log.d(TAG, "sendWhatsAppDmStatic START: name='" + name + "'");
+        if (JarvisAccessibilityService.instance == null) {
+            cb.done(false, "Accessibility chalu nahi hai");
+            return;
+        }
+        PackageManager pm = c.getPackageManager();
+        String pkg = "com.whatsapp";
+        Intent launch = pm.getLaunchIntentForPackage(pkg);
+        if (launch == null) {
+            pkg = "com.whatsapp.w4b";
+            launch = pm.getLaunchIntentForPackage(pkg);
+        }
+        if (launch == null) {
+            cb.done(false, "WhatsApp is phone me install nahi mila");
+            return;
+        }
+        final String waPkg = pkg;
+        try {
+            launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            c.startActivity(launch);
+        } catch (Exception e) {
+            cb.done(false, "WhatsApp nahi khul paya");
+            return;
+        }
+
+        final int[] phase = {0}; // 0=search bar open+type, 1=click contact row, 2=type message + send
+        final int[] tries = {0};
+        final long[] phaseSince = {System.currentTimeMillis()};
+        final boolean[] finished = {false};
+        final Runnable[] tick = new Runnable[1];
+        tick[0] = new Runnable() {
+            @Override
+            public void run() {
+                if (finished[0]) return;
+                JarvisAccessibilityService s = JarvisAccessibilityService.instance;
+                tries[0]++;
+                if (s == null) {
+                    finished[0] = true;
+                    cb.done(false, "Accessibility service disconnect ho gayi");
+                    return;
+                }
+                if (tries[0] > 38) {
+                    finished[0] = true;
+                    String reason;
+                    if (s.rootForPackage(waPkg) == null) {
+                        reason = "WhatsApp ki screen Accessibility se padh nahi pa rahi";
+                    } else if (phase[0] == 0) {
+                        reason = "WhatsApp me Search box nahi mila";
+                    } else if (phase[0] == 1) {
+                        reason = "WhatsApp me '" + name + "' naam ka contact nahi mila";
+                    } else {
+                        reason = "WhatsApp chat me message box nahi mila";
+                    }
+                    cb.done(false, reason);
+                    return;
+                }
+                boolean advanced = false;
+                try {
+                    if (phase[0] == 0) {
+                        if (s.hasEdit(waPkg, "search") || s.hasEdit(waPkg, "ask meta") || s.hasEdit(waPkg, "")) {
+                            String hint = s.hasEdit(waPkg, "search") ? "search" : "";
+                            if (s.typeInto(waPkg, hint, name)) {
+                                Log.d(TAG, "WA phase 0: typed '" + name + "'");
+                                advanced = true;
+                            }
+                        } else {
+                            if (!s.clickByViewId(waPkg, new String[]{
+                                    waPkg + ":id/menuitem_search", waPkg + ":id/my_search_bar", waPkg + ":id/search_src_text"
+                            })) {
+                                s.clickSearchBar(waPkg);
+                            }
+                        }
+                    } else if (phase[0] == 1) {
+                        if (System.currentTimeMillis() - phaseSince[0] > 1400) {
+                            if (s.clickResultNamed(waPkg, name)) {
+                                Log.d(TAG, "WA phase 1: clicked contact '" + name + "'");
+                                advanced = true;
+                            }
+                        }
+                    } else if (phase[0] == 2) {
+                        if (System.currentTimeMillis() - phaseSince[0] > 1200 && s.hasMessageComposer(waPkg)) {
+                            if (s.typeIntoMessageBox(waPkg, text)) {
+                                Log.d(TAG, "WA phase 2: typed message, clicking Send");
+                                h.postDelayed(new Runnable() {
+                                    @Override
+                                    public void run() {
+                                        JarvisAccessibilityService s2 = JarvisAccessibilityService.instance;
+                                        boolean sent = s2 != null && s2.clickWhatsAppSend(waPkg);
+                                        finished[0] = true;
+                                        cb.done(sent, sent ? null : "WhatsApp par text likh diya par Send button nahi mila");
+                                    }
+                                }, 750L);
+                                return;
+                            }
+                        }
+                    }
+                } catch (Exception e) {
+                    Log.d(TAG, "WA phase " + phase[0] + " error: " + e.getMessage());
+                }
+                if (advanced) {
+                    phase[0]++;
+                    phaseSince[0] = System.currentTimeMillis();
+                    h.postDelayed(tick[0], 1050L);
+                } else {
+                    h.postDelayed(tick[0], 850L);
+                }
+            }
+        };
+        h.postDelayed(tick[0], 2000L);
+    }
+
+    /** Phone/Dialer app khol kar contact naam search karke Call button dabata hai (bina READ_CONTACTS permission ke). */
+    public static void callContactByNameStatic(final Context c, final Handler h, final String contactName,
+                                               final DmCallback cb) {
+        Log.d(TAG, "callContactByNameStatic START: name='" + contactName + "'");
+        if (JarvisAccessibilityService.instance == null) {
+            cb.done(false, "Contact naam se call karne ke liye Accessibility chalu karo");
+            return;
+        }
+        try {
+            Intent i = new Intent(Intent.ACTION_DIAL);
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            c.startActivity(i);
+        } catch (Exception e) {
+            cb.done(false, "Phone dialer nahi khul paya");
+            return;
+        }
+        final int[] phase = {0}; // 0=search contact, 1=click result, 2=click call button
+        final int[] tries = {0};
+        final long[] phaseSince = {System.currentTimeMillis()};
+        final boolean[] finished = {false};
+        final Runnable[] tick = new Runnable[1];
+        tick[0] = new Runnable() {
+            @Override
+            public void run() {
+                if (finished[0]) return;
+                JarvisAccessibilityService s = JarvisAccessibilityService.instance;
+                tries[0]++;
+                if (s == null || tries[0] > 26) {
+                    finished[0] = true;
+                    cb.done(false, phase[0] == 0
+                            ? "Phone app me contact search box nahi mila"
+                            : contactName + " naam ka contact dialer me nahi mila");
+                    return;
+                }
+                String curPkg = JarvisAccessibilityService.lastExternalPkg;
+                boolean advanced = false;
+                try {
+                    if (phase[0] == 0) {
+                        if (s.typeIntoActiveField(contactName, false)) {
+                            advanced = true;
+                        } else {
+                            if (!s.clickSearchBar(curPkg)) {
+                                s.clickAnythingOnScreen("search contacts");
+                            }
+                        }
+                    } else if (phase[0] == 1) {
+                        if (System.currentTimeMillis() - phaseSince[0] > 1200) {
+                            if (s.clickResultNamed(curPkg, contactName) || s.clickAnythingOnScreen(contactName)) {
+                                advanced = true;
+                            }
+                        }
+                    } else if (phase[0] == 2) {
+                        if (System.currentTimeMillis() - phaseSince[0] > 900) {
+                            boolean dialed = s.clickAnythingOnScreen("call")
+                                    || s.clickByLabel(curPkg, new String[]{"call", "phone", "dial", "कॉल"});
+                            finished[0] = true;
+                            cb.done(dialed, dialed ? null : contactName + " ka contact khul gaya, Call button dabao");
+                            return;
+                        }
+                    }
+                } catch (Exception e) {
+                    Log.d(TAG, "callContact phase " + phase[0] + " error: " + e.getMessage());
+                }
+                if (advanced) {
+                    phase[0]++;
+                    phaseSince[0] = System.currentTimeMillis();
+                    h.postDelayed(tick[0], 1000L);
+                } else {
+                    h.postDelayed(tick[0], 800L);
+                }
+            }
+        };
+        h.postDelayed(tick[0], 1600L);
+    }
+
+    /** Quick Settings panel neeche khinch kar Wi-Fi / Bluetooth / Data / Hotspot / Airplane tile toggle karta hai. */
+    public static void toggleQuickSettingStatic(final Context c, final Handler h, final String[] tileLabels,
+                                                final String fallbackAction, final DmCallback cb) {
+        JarvisAccessibilityService s = JarvisAccessibilityService.instance;
+        if (s == null) {
+            if (fallbackAction != null) {
+                try {
+                    Intent i = new Intent(fallbackAction);
+                    i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    c.startActivity(i);
+                } catch (Exception ignored) {
+                }
+            }
+            cb.done(false, "Direct toggle ke liye Accessibility chalu karo");
+            return;
+        }
+        s.openQuickSettings();
+        h.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                JarvisAccessibilityService s2 = JarvisAccessibilityService.instance;
+                boolean ok = s2 != null && s2.clickQuickSettingTile(tileLabels);
+                if (ok) {
+                    h.postDelayed(new Runnable() {
+                        @Override
+                        public void run() {
+                            JarvisAccessibilityService s3 = JarvisAccessibilityService.instance;
+                            if (s3 != null) s3.goBack();
+                            cb.done(true, null);
+                        }
+                    }, 550L);
+                } else {
+                    if (s2 != null) s2.goBack();
+                    if (fallbackAction != null) {
+                        try {
+                            Intent i = new Intent(fallbackAction);
+                            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                            c.startActivity(i);
+                            cb.done(true, "Settings khol di hai");
+                            return;
+                        } catch (Exception ignored) {
+                        }
+                    }
+                    cb.done(false, "Quick Settings me ye button nahi mila");
+                }
+            }
+        }, 780L);
+    }
+
+    /** Phone ka Ringer Mode (silent / vibrate / normal) set karta hai. */
+    public static ActionResult setRingerModeStatic(Context c, String mode) {
+        try {
+            AudioManager am = (AudioManager) c.getSystemService(Context.AUDIO_SERVICE);
+            if (am == null) return new ActionResult(false, "Audio service nahi mili", null);
+            if ("vibrate".equals(mode)) {
+                am.setRingerMode(AudioManager.RINGER_MODE_VIBRATE);
+                return new ActionResult(true, "Phone vibrate mode par kar diya", null);
+            } else if ("normal".equals(mode)) {
+                am.setRingerMode(AudioManager.RINGER_MODE_NORMAL);
+                return new ActionResult(true, "Phone ring mode par kar diya", null);
+            } else {
+                am.setRingerMode(AudioManager.RINGER_MODE_SILENT);
+                return new ActionResult(true, "Phone silent kar diya", null);
+            }
+        } catch (SecurityException se) {
+            // Android DND policy restriction -> fallback to Vibrate or Sound Settings
+            try {
+                AudioManager am = (AudioManager) c.getSystemService(Context.AUDIO_SERVICE);
+                if (am != null && "silent".equals(mode)) {
+                    am.setRingerMode(AudioManager.RINGER_MODE_VIBRATE);
+                    return new ActionResult(true, "Silent ke liye DND permission lagti hai, isliye vibrate mode kar diya", null);
+                }
+            } catch (Exception ignored) {
+            }
+            try {
+                Intent i = new Intent(Settings.ACTION_SOUND_SETTINGS);
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                c.startActivity(i);
+            } catch (Exception ignored) {
+            }
+            return new ActionResult(false, "Sound settings khol di hai, wahan se silent kar lo", null);
+        } catch (Exception e) {
+            return new ActionResult(false, "Ringer mode nahi badal paya", null);
+        }
+    }
+
+    /** Exact percentage (0..100) par kisi bhi audio stream ka volume set karta hai. */
+    public static ActionResult setVolumePercentStatic(Context c, int percent, int streamType) {
+        try {
+            AudioManager am = (AudioManager) c.getSystemService(Context.AUDIO_SERVICE);
+            if (am == null) return new ActionResult(false, "Volume control nahi mila", null);
+            int p = Math.max(0, Math.min(100, percent));
+            int max = am.getStreamMaxVolume(streamType);
+            int target = Math.round((max * p) / 100f);
+            am.setStreamVolume(streamType, target, AudioManager.FLAG_SHOW_UI);
+            return new ActionResult(true, "Volume " + p + " percent kar diya", null);
+        } catch (Exception e) {
+            return new ActionResult(false, "Volume set nahi ho paya", null);
+        }
+    }
+
+    /** Camera kholta hai (photo / selfie / video) aur autoCapture=true hone par shutter dabata hai. */
+    public static void openCameraStatic(final Context c, final Handler h, boolean video, boolean front,
+                                        final boolean autoCapture, final DmCallback cb) {
+        try {
+            Intent i = new Intent(video
+                    ? MediaStore.INTENT_ACTION_VIDEO_CAMERA
+                    : MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA);
+            if (front) {
+                i.putExtra("android.intent.extras.CAMERA_FACING", 1);
+                i.putExtra("android.intent.extras.LENS_FACING_FRONT", 1);
+                i.putExtra("android.intent.extra.USE_FRONT_CAMERA", true);
+            }
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            c.startActivity(i);
+        } catch (Exception e) {
+            cb.done(false, "Camera nahi khul paya");
+            return;
+        }
+        if (!autoCapture) {
+            cb.done(true, null);
+            return;
+        }
+        h.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                JarvisAccessibilityService s = JarvisAccessibilityService.instance;
+                if (s == null) {
+                    cb.done(true, "Camera khol diya, photo khinchne ke liye button dabao");
+                    return;
+                }
+                boolean clicked = s.clickCameraShutter();
+                cb.done(clicked, clicked ? null : "Camera khul gaya, shutter button dabao");
+            }
+        }, 2300L);
     }
 }

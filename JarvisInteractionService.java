@@ -17,6 +17,7 @@ public class JarvisInteractionService extends VoiceInteractionService {
 
     public static final String EXTRA_FOLLOWUP_MSG = "mini_followup_msg";
     public static final String EXTRA_FOLLOWUP_ASK_NEXT = "mini_followup_ask_next";
+    public static final String EXTRA_FOLLOWUP_STATE = "mini_followup_state";
 
     @Override
     public void onCreate() {
@@ -54,10 +55,17 @@ public class JarvisInteractionService extends VoiceInteractionService {
      * chhupa kar kaam karne ke baad dobara follow-up message ke saath dikhata hai.
      */
     public static boolean triggerFollowUp(String spokenMessage, boolean askNext) {
+        return triggerFollowUp(spokenMessage, askNext, -1);
+    }
+
+    public static boolean triggerFollowUp(String spokenMessage, boolean askNext, int nextConvState) {
         Bundle args = new Bundle();
         args.putString(EXTRA_FOLLOWUP_MSG, spokenMessage == null ? "" : spokenMessage);
         args.putBoolean(EXTRA_FOLLOWUP_ASK_NEXT, askNext);
-        Log.d(TAG, "triggerFollowUp: askNext=" + askNext + " msg=" + spokenMessage);
+        if (nextConvState >= 0) {
+            args.putInt(EXTRA_FOLLOWUP_STATE, nextConvState);
+        }
+        Log.d(TAG, "triggerFollowUp: askNext=" + askNext + " state=" + nextConvState + " msg=" + spokenMessage);
         return triggerPopupWithArgs(args);
     }
 

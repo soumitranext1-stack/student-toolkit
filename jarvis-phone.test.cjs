@@ -112,6 +112,30 @@ test("formatStatusReport formats browser fallback cleanly", () => {
   assert.ok(res.cards[0].rows.some((r) => /Web Browser/.test(r)));
 });
 
+test("formatStatusReport detects Accessibility enabled-but-disconnected state and offers OFF->ON + Battery buttons", () => {
+  const res = JarvisPhone.formatStatusReport(
+    {
+      native: true,
+      buildTag: "mini-build-2026-12-11-g",
+      accessibility: false,
+      accessibilityState: "disconnected",
+      accessibilityEnabledInSettings: true,
+      batteryUnrestricted: false,
+      sdk: 35,
+      micGranted: true,
+      ttsReady: true,
+      assistantReady: true
+    },
+    { callMe: "Sudip sir" }
+  );
+  assert.match(res.bubbles[0], /disconnect/i);
+  assert.ok(res.cards[0].rows.some((r) => /PAUSED/.test(r)));
+  assert.ok(res.cards[0].rows.some((r) => /Restricted/.test(r)));
+  assert.equal(res.cards[0].actions.length, 2);
+  assert.equal(res.cards[0].actions[0].arg, "accessibility");
+  assert.equal(res.cards[0].actions[1].arg, "battery");
+});
+
 test("formatPhoneHelp includes build tag and key voice commands", () => {
   const res = JarvisPhone.formatPhoneHelp({ buildTag: JarvisPhone.BUILD_TAG }, "Boss");
   assert.match(res.bubbles[0], new RegExp(JarvisPhone.BUILD_TAG));

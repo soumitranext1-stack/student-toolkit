@@ -43,7 +43,8 @@ SERVICE = """
             android:name=".JarvisAccessibilityService"
             android:exported="true"
             android:label="@string/jarvis_service_label"
-            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
+            android:stopWithTask="false">
             <intent-filter>
                 <action android:name="android.accessibilityservice.AccessibilityService" />
             </intent-filter>
@@ -113,7 +114,8 @@ ASSIST_SERVICES = """
             android:name=".JarvisInteractionService"
             android:exported="true"
             android:label="@string/app_name"
-            android:permission="android.permission.BIND_VOICE_INTERACTION">
+            android:permission="android.permission.BIND_VOICE_INTERACTION"
+            android:stopWithTask="false">
             <meta-data
                 android:name="android.voice_interaction"
                 android:resource="@xml/jarvis_voice_interaction" />
@@ -125,7 +127,8 @@ ASSIST_SERVICES = """
         <service
             android:name=".JarvisSessionService"
             android:exported="true"
-            android:permission="android.permission.BIND_VOICE_INTERACTION" />
+            android:permission="android.permission.BIND_VOICE_INTERACTION"
+            android:stopWithTask="false" />
 
         <service
             android:name=".JarvisRecognitionService"

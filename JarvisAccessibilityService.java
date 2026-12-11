@@ -12,9 +12,12 @@ import android.graphics.Rect;
 import android.media.AudioManager;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.PowerManager;
+import android.provider.Settings;
 import android.util.DisplayMetrics;
 import android.util.Log;
 import android.view.accessibility.AccessibilityEvent;
+import android.view.accessibility.AccessibilityManager;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.view.accessibility.AccessibilityWindowInfo;
 
@@ -39,6 +42,13 @@ public class JarvisAccessibilityService extends AccessibilityService {
     private static final Pattern DURATION_PATTERN = Pattern.compile(".*\\b\\d{1,2}:\\d{2}\\b.*");
 
     @Override
+    public void onCreate() {
+        super.onCreate();
+        instance = this;
+        Log.d(TAG, "AccessibilityService onCreate (pid=" + android.os.Process.myPid() + ")");
+    }
+
+    @Override
     protected void onServiceConnected() {
         super.onServiceConnected();
         instance = this;
@@ -50,7 +60,8 @@ public class JarvisAccessibilityService extends AccessibilityService {
                         | AccessibilityServiceInfo.FLAG_INCLUDE_NOT_IMPORTANT_VIEWS;
                 setServiceInfo(info);
             }
-            Log.d(TAG, "AccessibilityService connected (SDK " + Build.VERSION.SDK_INT + ")");
+            Log.d(TAG, "AccessibilityService connected (SDK " + Build.VERSION.SDK_INT
+                    + ", pid=" + android.os.Process.myPid() + ")");
         } catch (Exception e) {
             Log.d(TAG, "onServiceConnected config error: " + e.getMessage());
         }
@@ -58,6 +69,9 @@ public class JarvisAccessibilityService extends AccessibilityService {
 
     @Override
     public void onAccessibilityEvent(AccessibilityEvent event) {
+        if (instance == null) {
+            instance = this;
+        }
         if (event == null) return;
         int type = event.getEventType();
         if (type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
@@ -90,15 +104,77 @@ public class JarvisAccessibilityService extends AccessibilityService {
     @Override
     public boolean onUnbind(Intent intent) {
         Log.d(TAG, "AccessibilityService unbound");
-        instance = null;
+        if (instance == this) instance = null;
         return super.onUnbind(intent);
     }
 
     @Override
     public void onDestroy() {
         Log.d(TAG, "AccessibilityService destroyed");
-        instance = null;
+        if (instance == this) instance = null;
         super.onDestroy();
+    }
+
+    /* ---------------- Accessibility & Battery health detection ---------------- */
+
+    /**
+     * Check karta hai ki Android Settings me Jarvis Accessibility ON hai ya nahi —
+     * bhale hi Android/APK update/battery optimizer ne service ko disconnect kar diya ho.
+     */
+    public static boolean isEnabledInSettings(Context ctx) {
+        if (ctx == null) return false;
+        String pkg = ctx.getPackageName();
+        String full = pkg + "/" + JarvisAccessibilityService.class.getName();
+        String shortName = pkg + "/.JarvisAccessibilityService";
+        try {
+            String enabled = Settings.Secure.getString(
+                    ctx.getContentResolver(), Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
+            if (enabled != null && !enabled.isEmpty()) {
+                String low = enabled.toLowerCase(Locale.ROOT);
+                if (low.contains(full.toLowerCase(Locale.ROOT))
+                        || low.contains(shortName.toLowerCase(Locale.ROOT))
+                        || (low.contains(pkg.toLowerCase(Locale.ROOT)) && low.contains("jarvisaccessibilityservice"))) {
+                    return true;
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        try {
+            AccessibilityManager am = (AccessibilityManager) ctx.getSystemService(Context.ACCESSIBILITY_SERVICE);
+            if (am != null) {
+                List<AccessibilityServiceInfo> list =
+                        am.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK);
+                if (list != null) {
+                    for (AccessibilityServiceInfo info : list) {
+                        if (info != null && info.getId() != null) {
+                            String id = info.getId().toLowerCase(Locale.ROOT);
+                            if (id.contains(pkg.toLowerCase(Locale.ROOT))
+                                    && id.contains("jarvisaccessibilityservice")) {
+                                return true;
+                            }
+                        }
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        return false;
+    }
+
+    /** Returns "connected", "disconnected" (enabled in Settings but killed/unbound by Android), or "off". */
+    public static String getStateCode(Context ctx) {
+        if (instance != null) return "connected";
+        return isEnabledInSettings(ctx) ? "disconnected" : "off";
+    }
+
+    public static boolean isBatteryUnrestricted(Context ctx) {
+        if (ctx == null || Build.VERSION.SDK_INT < 23) return true;
+        try {
+            PowerManager pm = (PowerManager) ctx.getSystemService(Context.POWER_SERVICE);
+            return pm == null || pm.isIgnoringBatteryOptimizations(ctx.getPackageName());
+        } catch (Exception e) {
+            return true;
+        }
     }
 
     /* ---------------- global buttons ---------------- */
@@ -125,15 +201,41 @@ public class JarvisAccessibilityService extends AccessibilityService {
         return performGlobalAction(GLOBAL_ACTION_RECENTS);
     }
 
+    public boolean openNotifications() {
+        return performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS);
+    }
+
+    public boolean openQuickSettings() {
+        return performGlobalAction(GLOBAL_ACTION_QUICK_SETTINGS);
+    }
+
+    public boolean openPowerDialog() {
+        return performGlobalAction(GLOBAL_ACTION_POWER_DIALOG);
+    }
+
+    public boolean toggleSplitScreen() {
+        if (Build.VERSION.SDK_INT < 24) return false;
+        return performGlobalAction(GLOBAL_ACTION_TOGGLE_SPLIT_SCREEN);
+    }
+
     /* ---------------- gestures ---------------- */
 
     /** up=true: upar scroll (finger upar se neeche), up=false: neeche scroll (finger neeche se upar). */
     public boolean scroll(boolean up) {
+        return scrollDistance(up, 0.30f, 0.70f, 350);
+    }
+
+    /** Tez aur lamba swipe (Reels/Shorts ya fast scroll ke liye). */
+    public boolean scrollFast(boolean up) {
+        return scrollDistance(up, 0.20f, 0.82f, 220);
+    }
+
+    private boolean scrollDistance(boolean up, float topFrac, float bottomFrac, long durationMs) {
         if (Build.VERSION.SDK_INT < 24) return false;
         DisplayMetrics m = getResources().getDisplayMetrics();
         float x = m.widthPixels / 2f;
-        float top = m.heightPixels * 0.30f;
-        float bottom = m.heightPixels * 0.70f;
+        float top = m.heightPixels * topFrac;
+        float bottom = m.heightPixels * bottomFrac;
         Path p = new Path();
         if (up) {
             p.moveTo(x, top);
@@ -143,7 +245,27 @@ public class JarvisAccessibilityService extends AccessibilityService {
             p.lineTo(x, top);
         }
         GestureDescription.Builder b = new GestureDescription.Builder();
-        b.addStroke(new GestureDescription.StrokeDescription(p, 0, 350));
+        b.addStroke(new GestureDescription.StrokeDescription(p, 0, durationMs));
+        return dispatchGesture(b.build(), null, null);
+    }
+
+    /** left=true: right-to-left swipe (agla page/photo), left=false: left-to-right swipe (pichla page/photo). */
+    public boolean swipeHorizontal(boolean left) {
+        if (Build.VERSION.SDK_INT < 24) return false;
+        DisplayMetrics m = getResources().getDisplayMetrics();
+        float y = m.heightPixels * 0.50f;
+        float leftX = m.widthPixels * 0.16f;
+        float rightX = m.widthPixels * 0.84f;
+        Path p = new Path();
+        if (left) {
+            p.moveTo(rightX, y);
+            p.lineTo(leftX, y);
+        } else {
+            p.moveTo(leftX, y);
+            p.lineTo(rightX, y);
+        }
+        GestureDescription.Builder b = new GestureDescription.Builder();
+        b.addStroke(new GestureDescription.StrokeDescription(p, 0, 260));
         return dispatchGesture(b.build(), null, null);
     }
 
@@ -154,6 +276,22 @@ public class JarvisAccessibilityService extends AccessibilityService {
         p.moveTo(x, y);
         GestureDescription.Builder b = new GestureDescription.Builder();
         b.addStroke(new GestureDescription.StrokeDescription(p, 0, 60));
+        return dispatchGesture(b.build(), null, null);
+    }
+
+    /** Double-tap at relative coordinates (e.g., YouTube 10s forward/rewind). */
+    public boolean doubleTapRelative(float fx, float fy) {
+        if (Build.VERSION.SDK_INT < 24) return false;
+        DisplayMetrics m = getResources().getDisplayMetrics();
+        float x = m.widthPixels * fx;
+        float y = m.heightPixels * fy;
+        Path p1 = new Path();
+        p1.moveTo(x, y);
+        Path p2 = new Path();
+        p2.moveTo(x, y);
+        GestureDescription.Builder b = new GestureDescription.Builder();
+        b.addStroke(new GestureDescription.StrokeDescription(p1, 0, 45));
+        b.addStroke(new GestureDescription.StrokeDescription(p2, 110, 45));
         return dispatchGesture(b.build(), null, null);
     }
 
@@ -1143,7 +1281,325 @@ public class JarvisAccessibilityService extends AccessibilityService {
                 .append(root == null ? " window padh nahi pa raha" : " window padh raha hai");
         int rowCount = root != null ? mediaRowsFromRoot(root).size() : 0;
         sb.append(", video rows: ").append(rowCount);
+        sb.append(", battery: ").append(isBatteryUnrestricted(this) ? "unrestricted" : "restricted");
         Log.d(TAG, "diagnose: " + sb.toString());
         return sb.toString();
+    }
+
+    /* ---------------- Universal Full-Phone Voice Control Engine ---------------- */
+
+    /** Current foreground screen ka sabse best non-Jarvis window root return karta hai (SystemUI panels include). */
+    public AccessibilityNodeInfo activeExternalRoot(boolean includeSystemUi) {
+        String ownPkg = getPackageName();
+        if (Build.VERSION.SDK_INT >= 21) {
+            try {
+                List<AccessibilityWindowInfo> wins = getWindows();
+                if (wins != null) {
+                    AccessibilityNodeInfo best = null;
+                    int bestArea = -1;
+                    for (AccessibilityWindowInfo w : wins) {
+                        if (w == null) continue;
+                        int wType = w.getType();
+                        if (wType == AccessibilityWindowInfo.TYPE_INPUT_METHOD) continue;
+                        if (!includeSystemUi && wType == AccessibilityWindowInfo.TYPE_SYSTEM) continue;
+                        AccessibilityNodeInfo r = w.getRoot();
+                        if (r == null) continue;
+                        CharSequence p = r.getPackageName();
+                        String ps = p == null ? "" : p.toString();
+                        if (ps.equals(ownPkg)) continue;
+                        if (!includeSystemUi && ps.equals("com.android.systemui")) continue;
+                        Rect b = new Rect();
+                        w.getBoundsInScreen(b);
+                        int area = Math.max(0, b.width()) * Math.max(0, b.height());
+                        if (includeSystemUi && ps.equals("com.android.systemui") && area > 200000) {
+                            return r; // Notification / Quick Settings shade khula hai
+                        }
+                        if (area > bestArea && r.getChildCount() > 0) {
+                            bestArea = area;
+                            best = r;
+                        }
+                    }
+                    if (best != null) return best;
+                }
+            } catch (Exception ignored) {
+            }
+        }
+        if (lastExternalPkg != null && !lastExternalPkg.isEmpty()) {
+            AccessibilityNodeInfo byLast = rootForPackage(lastExternalPkg);
+            if (byLast != null) return byLast;
+        }
+        AccessibilityNodeInfo active = getRootInActiveWindow();
+        if (active != null && active.getPackageName() != null && !active.getPackageName().toString().equals(ownPkg)) {
+            return active;
+        }
+        return null;
+    }
+
+    /** Kisi bhi screen par visible button / text / icon ko naam se dhoondh kar click/tap karta hai. */
+    public boolean clickAnythingOnScreen(String query) {
+        if (query == null || query.trim().isEmpty()) return false;
+        String q = query.toLowerCase(Locale.ROOT).replaceAll("\\s+", " ").trim();
+        AccessibilityNodeInfo root = activeExternalRoot(true);
+        if (root == null) {
+            Log.d(TAG, "clickAnythingOnScreen: no external root for '" + q + "'");
+            return false;
+        }
+        List<AccessibilityNodeInfo> candidates = new ArrayList<AccessibilityNodeInfo>();
+        collectLabeledNodes(root, 0, candidates);
+        AccessibilityNodeInfo best = null;
+        int bestScore = 0;
+        for (AccessibilityNodeInfo n : candidates) {
+            String lbl = nodeLabel(n);
+            if (lbl.isEmpty()) continue;
+            int sc = scoreScreenLabel(lbl, q);
+            if (sc > 0 && n.isClickable()) sc += 8;
+            if (sc > bestScore) {
+                bestScore = sc;
+                best = n;
+            }
+        }
+        if (best != null && bestScore >= 55) {
+            Log.d(TAG, "clickAnythingOnScreen: matched '" + nodeLabel(best) + "' score=" + bestScore + " for q='" + q + "'");
+            if (clickNode(best)) return true;
+            Rect r = new Rect();
+            best.getBoundsInScreen(r);
+            if (r.width() > 4 && r.height() > 4) {
+                return tap(r.centerX(), r.centerY());
+            }
+        }
+        Log.d(TAG, "clickAnythingOnScreen: no match for '" + q + "' (checked " + candidates.size() + " nodes)");
+        return false;
+    }
+
+    private void collectLabeledNodes(AccessibilityNodeInfo n, int depth, List<AccessibilityNodeInfo> out) {
+        if (n == null || depth > 22 || out.size() >= 180) return;
+        if (n.isVisibleToUser()) {
+            String lbl = nodeLabel(n);
+            if (!lbl.isEmpty()) {
+                Rect r = new Rect();
+                n.getBoundsInScreen(r);
+                if (r.width() > 8 && r.height() > 8 && r.top >= 0) {
+                    out.add(n);
+                }
+            }
+        }
+        for (int i = 0; i < n.getChildCount(); i++) {
+            collectLabeledNodes(n.getChild(i), depth + 1, out);
+        }
+    }
+
+    private String nodeLabel(AccessibilityNodeInfo n) {
+        if (n == null) return "";
+        CharSequence t = n.getText();
+        CharSequence d = n.getContentDescription();
+        String s = "";
+        if (t != null && t.length() > 0) s = t.toString();
+        else if (d != null && d.length() > 0) s = d.toString();
+        return s.replaceAll("\\s+", " ").trim();
+    }
+
+    private int scoreScreenLabel(String rawLabel, String q) {
+        String low = rawLabel.toLowerCase(Locale.ROOT).trim();
+        if (low.equals(q)) return 100;
+        if (low.startsWith(q + " ") || low.endsWith(" " + q) || low.contains(" " + q + " ")) return 88;
+        if (low.contains(q)) return Math.max(70, 84 - Math.min(14, low.length() - q.length()));
+        if (q.length() >= 4 && q.contains(low) && low.length() >= 3) return 68;
+        String[] words = low.split("[^a-z0-9]+");
+        String[] qWords = q.split("[^a-z0-9]+");
+        int hits = 0;
+        for (String qw : qWords) {
+            if (qw.length() < 2) continue;
+            for (String w : words) {
+                if (w.isEmpty()) continue;
+                if (w.equals(qw)) {
+                    hits += 2;
+                    break;
+                }
+                if (qw.length() >= 4 && w.length() >= 4 && levenshtein(w, qw) <= 1) {
+                    hits += 1;
+                    break;
+                }
+            }
+        }
+        if (hits >= qWords.length * 2 && qWords.length > 0) return 82;
+        if (hits > 0 && qWords.length > 0) return 55 + Math.min(20, hits * 8);
+        return 0;
+    }
+
+    /** Screen ke top visible clickable buttons/items ki list (numbered tap ke liye). */
+    public List<AccessibilityNodeInfo> screenInteractiveNodes(int max) {
+        List<AccessibilityNodeInfo> out = new ArrayList<AccessibilityNodeInfo>();
+        AccessibilityNodeInfo root = activeExternalRoot(true);
+        if (root == null) return out;
+        List<AccessibilityNodeInfo> all = new ArrayList<AccessibilityNodeInfo>();
+        collectClickableScreenNodes(root, 0, all);
+        Collections.sort(all, new Comparator<AccessibilityNodeInfo>() {
+            @Override
+            public int compare(AccessibilityNodeInfo a, AccessibilityNodeInfo b) {
+                Rect ra = new Rect();
+                Rect rb = new Rect();
+                a.getBoundsInScreen(ra);
+                b.getBoundsInScreen(rb);
+                if (Math.abs(ra.top - rb.top) > 25) return ra.top - rb.top;
+                return ra.left - rb.left;
+            }
+        });
+        List<String> seen = new ArrayList<String>();
+        for (AccessibilityNodeInfo n : all) {
+            String lbl = nodeLabel(n);
+            if (lbl.isEmpty()) lbl = collectSnippetText(n, 0);
+            if (lbl.isEmpty() || lbl.length() < 2) continue;
+            String key = lbl.toLowerCase(Locale.ROOT);
+            if (seen.contains(key)) continue;
+            seen.add(key);
+            out.add(n);
+            if (out.size() >= max) break;
+        }
+        return out;
+    }
+
+    private void collectClickableScreenNodes(AccessibilityNodeInfo n, int depth, List<AccessibilityNodeInfo> out) {
+        if (n == null || depth > 20 || out.size() >= 80) return;
+        if (n.isVisibleToUser() && n.isClickable()) {
+            Rect r = new Rect();
+            n.getBoundsInScreen(r);
+            if (r.width() > 24 && r.height() > 24 && r.top >= 40) {
+                String lbl = nodeLabel(n);
+                if (lbl.isEmpty()) lbl = collectSnippetText(n, 0);
+                if (!lbl.isEmpty()) {
+                    out.add(n);
+                    return;
+                }
+            }
+        }
+        for (int i = 0; i < n.getChildCount(); i++) {
+            collectClickableScreenNodes(n.getChild(i), depth + 1, out);
+        }
+    }
+
+    public List<String> screenInteractiveLabels(int max) {
+        List<String> out = new ArrayList<String>();
+        for (AccessibilityNodeInfo n : screenInteractiveNodes(max)) {
+            String lbl = nodeLabel(n);
+            if (lbl.isEmpty()) lbl = collectSnippetText(n, 0);
+            if (lbl.length() > 48) lbl = lbl.substring(0, 48);
+            out.add(lbl.trim());
+        }
+        return out;
+    }
+
+    public boolean clickScreenItem(int index) {
+        List<AccessibilityNodeInfo> items = screenInteractiveNodes(10);
+        if (index < 0 || index >= items.size()) return false;
+        AccessibilityNodeInfo target = items.get(index);
+        if (clickNode(target)) return true;
+        Rect r = new Rect();
+        target.getBoundsInScreen(r);
+        return r.width() > 4 && r.height() > 4 && tap(r.centerX(), r.centerY());
+    }
+
+    /** Quick Settings panel me Wi-Fi / Bluetooth / Data / Hotspot / Airplane / Rotate / Dark Mode tile click karta hai. */
+    public boolean clickQuickSettingTile(String[] labels) {
+        if (labels == null || labels.length == 0) return false;
+        AccessibilityNodeInfo root = rootForPackage("com.android.systemui");
+        if (root == null) root = activeExternalRoot(true);
+        if (root == null) return false;
+        AccessibilityNodeInfo hit = findByLabel(root, labels, 0);
+        if (hit != null) {
+            Log.d(TAG, "clickQuickSettingTile matched: " + nodeLabel(hit));
+            if (clickNode(hit)) return true;
+            Rect r = new Rect();
+            hit.getBoundsInScreen(r);
+            return r.width() > 4 && r.height() > 4 && tap(r.centerX(), r.centerY());
+        }
+        return false;
+    }
+
+    /** Kisi bhi app ke focused/visible EditText me text likhta hai (ACTION_SET_TEXT + paste fallback). */
+    public boolean typeIntoActiveField(String text, boolean appendIfExisting) {
+        if (text == null) return false;
+        AccessibilityNodeInfo root = activeExternalRoot(false);
+        if (root == null) return false;
+        AccessibilityNodeInfo edit = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT);
+        if (edit == null || !edit.isEditable()) {
+            edit = findEdit(root, "", 0);
+        }
+        if (edit == null) {
+            Log.d(TAG, "typeIntoActiveField: no EditText found");
+            return false;
+        }
+        String finalText = text;
+        if (appendIfExisting && edit.getText() != null && edit.getText().length() > 0) {
+            String prev = edit.getText().toString().trim();
+            CharSequence hint = Build.VERSION.SDK_INT >= 26 ? edit.getHintText() : null;
+            if (!prev.isEmpty() && (hint == null || !prev.equalsIgnoreCase(hint.toString().trim()))) {
+                finalText = prev + " " + text;
+            }
+        }
+        return setTextOnEditNode(edit, finalText);
+    }
+
+    public boolean clearActiveField() {
+        AccessibilityNodeInfo root = activeExternalRoot(false);
+        if (root == null) return false;
+        AccessibilityNodeInfo edit = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT);
+        if (edit == null || !edit.isEditable()) edit = findEdit(root, "", 0);
+        if (edit == null) return false;
+        Bundle args = new Bundle();
+        args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, "");
+        return edit.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args);
+    }
+
+    public boolean copyOrPasteActiveField(boolean paste) {
+        AccessibilityNodeInfo root = activeExternalRoot(false);
+        if (root == null) return false;
+        AccessibilityNodeInfo edit = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT);
+        if (edit == null || !edit.isEditable()) edit = findEdit(root, "", 0);
+        if (edit == null) return false;
+        edit.performAction(AccessibilityNodeInfo.ACTION_FOCUS);
+        return edit.performAction(paste ? AccessibilityNodeInfo.ACTION_PASTE : AccessibilityNodeInfo.ACTION_COPY);
+    }
+
+    public boolean pressSubmitOrSend() {
+        AccessibilityNodeInfo root = activeExternalRoot(false);
+        if (root == null) return false;
+        if (Build.VERSION.SDK_INT >= 30) {
+            AccessibilityNodeInfo edit = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT);
+            if (edit == null || !edit.isEditable()) edit = findEdit(root, "", 0);
+            if (edit != null && edit.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.getId())) {
+                return true;
+            }
+        }
+        AccessibilityNodeInfo sendBtn = findByLabel(root, new String[]{
+                "send", "bhejo", "भेजें", "post", "search", "खोजें", "submit", "done", "go"
+        }, 0);
+        return sendBtn != null && clickNode(sendBtn);
+    }
+
+    /** Camera screen par Shutter / Capture button dabata hai. */
+    public boolean clickCameraShutter() {
+        AccessibilityNodeInfo root = activeExternalRoot(false);
+        if (root != null) {
+            AccessibilityNodeInfo btn = findByLabel(root, new String[]{
+                    "shutter", "take photo", "take picture", "capture", "record video",
+                    "start recording", "photo", "कैप्चर", "फोटो लें"
+            }, 0);
+            if (btn != null && clickNode(btn)) return true;
+        }
+        DisplayMetrics dm = getResources().getDisplayMetrics();
+        return tap(dm.widthPixels * 0.50f, dm.heightPixels * 0.87f);
+    }
+
+    /** WhatsApp chat me Send button dabata hai. */
+    public boolean clickWhatsAppSend(String pkg) {
+        if (clickByViewId(pkg, new String[]{
+                pkg + ":id/send", "com.whatsapp:id/send", "com.whatsapp.w4b:id/send"
+        })) {
+            return true;
+        }
+        if (clickByLabel(pkg, new String[]{"send", "भेजें", "bhejo"})) {
+            return true;
+        }
+        return clickInstagramSend(pkg);
     }
 }
