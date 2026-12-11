@@ -334,6 +334,19 @@
       else row.textContent = r;
       d.appendChild(row);
     });
+    if (Array.isArray(c.actions) && c.actions.length) {
+      const row = document.createElement("div"); row.className = "mbtns";
+      c.actions.forEach((a) => {
+        const btn = document.createElement("button"); btn.type = "button"; btn.textContent = a.label || "Open";
+        btn.onclick = () => {
+          if (a.cmd && window.JarvisPhone && typeof window.JarvisPhone.run === "function") {
+            window.JarvisPhone.run(a.cmd, a.arg || "");
+          }
+        };
+        row.appendChild(btn);
+      });
+      d.appendChild(row);
+    }
   }
   function showTyping(on) {
     let t = $q("#miniTyping"); if (!on) { if (t) t.remove(); return; }
@@ -368,6 +381,25 @@
     if (isSelfDp(text) || (wantDp && imgs.length && !/\bbots?\b/.test(text.toLowerCase()))) {
       if (!imgs.length) { wantDp = true; busy = false; return herSay({ bubbles: ["Pehle 📎 se meri photo attach karo " + S.cfg.callMe + ", main apna DP laga lungi 📷"], cards: [] }); }
       wantDp = false; setOwnDp(imgs[imgs.length - 1]); busy = false; return herSay({ bubbles: ["Waah, naya DP laga liya 😍 kaisa lag raha hai " + S.cfg.callMe + "?"], cards: [] });
+    }
+    const diagKind = !imgs.length && window.JarvisPhone && typeof window.JarvisPhone.matchChatDiagnostic === "function"
+      ? window.JarvisPhone.matchChatDiagnostic(text) : null;
+    if (diagKind) {
+      try {
+        const st = await window.JarvisPhone.status();
+        const callMe = (S && S.cfg && S.cfg.callMe) || "Boss";
+        const diagRes = diagKind === "phone_help"
+          ? window.JarvisPhone.formatPhoneHelp(st, callMe)
+          : window.JarvisPhone.formatStatusReport(st, {
+              callMe,
+              hasMic: !!(window.SpeechRecognition || window.webkitSpeechRecognition),
+              secure: !!window.isSecureContext
+            });
+        await herSay(diagRes);
+      } catch (e) {
+        await herSay({ bubbles: ["Status check me dikkat aayi 😕 " + String((e && e.message) || e).slice(0, 60)], cards: [], actions: [] });
+      } finally { showTyping(false); busy = false; }
+      return;
     }
     let res;
     try { res = window.AssistantBrain.reply(text, S, env, { images: imgs.map((x) => x) }); }

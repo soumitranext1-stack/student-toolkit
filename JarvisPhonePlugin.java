@@ -25,6 +25,7 @@ import android.speech.RecognizerIntent;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.UtteranceProgressListener;
 import android.speech.tts.Voice;
+import android.util.Log;
 import android.view.KeyEvent;
 
 import androidx.activity.result.ActivityResult;
@@ -64,6 +65,8 @@ import java.util.concurrent.atomic.AtomicInteger;
  */
 @CapacitorPlugin(name = "JarvisPhone")
 public class JarvisPhonePlugin extends Plugin {
+    private static final String TAG = "MiniVoice";
+    public static final String BUILD_TAG = "mini-build-2026-12-11-f";
     public static final String PREFS_NAME = "jarvis_mini_prefs";
     public static final String KEY_NAME = "assistant_name";
     public static final String KEY_CALL_ME = "call_me";
@@ -433,8 +436,7 @@ public class JarvisPhonePlugin extends Plugin {
                     || cp == 0xFE0F || cp == 0x200D) {
                 continue;
             }
-            char ch = (char) cp;
-            if (ch == '*' || ch == '_' || ch == '`' || ch == '#' || ch == '~') continue;
+            if (cp == '*' || cp == '_' || cp == '`' || cp == '#' || cp == '~') continue;
             sb.appendCodePoint(cp);
         }
         return sb.toString().replaceAll("\\s+", " ").trim();
@@ -650,6 +652,17 @@ public class JarvisPhonePlugin extends Plugin {
         }
     }
 
+    private void openAppInfoSettings() {
+        try {
+            Intent i = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.parse("package:" + ctx().getPackageName()));
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            ctx().startActivity(i);
+        } catch (Exception ignored) {
+            openAccessibilitySettings();
+        }
+    }
+
     private boolean needService(PluginCall call, String what) {
         if (JarvisAccessibilityService.instance != null) return false;
         openAccessibilitySettings();
@@ -660,10 +673,41 @@ public class JarvisPhonePlugin extends Plugin {
     @PluginMethod
     public void status(PluginCall call) {
         JSObject r = new JSObject();
+        JarvisAccessibilityService acc = JarvisAccessibilityService.instance;
+        boolean accOn = acc != null;
+        String fgPkg = JarvisAccessibilityService.lastExternalPkg != null
+                ? JarvisAccessibilityService.lastExternalPkg : "";
+        boolean targetReadable = false;
+        int videoRows = 0;
+        String diag;
+        if (accOn) {
+            try {
+                if (!fgPkg.isEmpty()) {
+                    targetReadable = acc.rootForPackage(fgPkg) != null;
+                    if (targetReadable) {
+                        videoRows = acc.mediaRows(fgPkg).size();
+                    }
+                }
+                diag = BUILD_TAG + ". " + acc.diagnose(fgPkg);
+            } catch (Exception e) {
+                diag = BUILD_TAG + ". Accessibility ON (diagnose error: " + e.getMessage() + ")";
+            }
+        } else {
+            diag = BUILD_TAG + ". Accessibility OFF"
+                    + (Build.VERSION.SDK_INT >= 33
+                    ? " (Android 13+ Restricted setting: App info -> 3 dots -> Allow restricted settings -> Accessibility -> Jarvis ON)"
+                    : " (Settings -> Accessibility -> Jarvis ON karo)");
+        }
         r.put("native", true);
-        r.put("accessibility", JarvisAccessibilityService.instance != null);
+        r.put("buildTag", BUILD_TAG);
+        r.put("accessibility", accOn);
+        r.put("restrictedLikely", Build.VERSION.SDK_INT >= 33);
         r.put("ttsReady", ttsReady);
         r.put("assistantReady", JarvisInteractionService.activeInstance != null);
+        r.put("foregroundPkg", fgPkg);
+        r.put("targetReadable", targetReadable);
+        r.put("videoRows", videoRows);
+        r.put("diagnose", diag);
         boolean micGranted = false;
         try {
             micGranted = ContextCompat.checkSelfPermission(ctx(), Manifest.permission.RECORD_AUDIO)
@@ -672,6 +716,7 @@ public class JarvisPhonePlugin extends Plugin {
         }
         r.put("micGranted", micGranted);
         r.put("sdk", Build.VERSION.SDK_INT);
+        Log.d(TAG, "Plugin.status: " + diag);
         call.resolve(r);
     }
 
@@ -735,9 +780,24 @@ public class JarvisPhonePlugin extends Plugin {
                     return;
                 }
                 case "setup":
-                    openAccessibilitySettings();
+                    if ("appinfo".equalsIgnoreCase(arg)) {
+                        openAppInfoSettings();
+                    } else {
+                        openAccessibilitySettings();
+                    }
                     done(call, true, null);
                     return;
+                case "status":
+                case "debug": {
+                    JarvisAccessibilityService acc = JarvisAccessibilityService.instance;
+                    String msg = acc != null
+                            ? (BUILD_TAG + ". " + acc.diagnose(JarvisAccessibilityService.lastExternalPkg))
+                            : (BUILD_TAG + ". Accessibility OFF" + (Build.VERSION.SDK_INT >= 33
+                                ? " — App info me 3-dot -> Allow restricted settings karo, phir Accessibility me Jarvis ON karo"
+                                : " — Settings -> Accessibility me Jarvis ON karo"));
+                    done(call, true, msg);
+                    return;
+                }
                 default:
                     done(call, false, "Ye command mujhe samajh nahi aaya: " + cmd);
             }
@@ -958,9 +1018,11 @@ public class JarvisPhonePlugin extends Plugin {
             }
         }
 
-        // 9. Fuzzy label match during app selection
+        // 9. Fuzzy label match during app selection (substring + Levenshtein edit distance)
         if (appSelectionMode) {
             String compact = s.replace(" ", "");
+            MusicApp fuzzyBest = null;
+            int bestDist = 3;
             for (MusicApp a : installed) {
                 String lbl = a.label.toLowerCase(Locale.ROOT).trim();
                 String lblCompact = lbl.replace(" ", "");
@@ -968,7 +1030,24 @@ public class JarvisPhonePlugin extends Plugin {
                         || (compact.length() >= 4 && lblCompact.contains(compact)))) {
                     return a;
                 }
+                if (compact.length() >= 4 && lblCompact.length() >= 4) {
+                    int dist = JarvisAccessibilityService.levenshtein(compact, lblCompact);
+                    if (dist < bestDist) {
+                        bestDist = dist;
+                        fuzzyBest = a;
+                    }
+                    for (String word : lbl.split("\\s+")) {
+                        if (word.length() >= 4) {
+                            int wd = JarvisAccessibilityService.levenshtein(compact, word);
+                            if (wd < bestDist) {
+                                bestDist = wd;
+                                fuzzyBest = a;
+                            }
+                        }
+                    }
+                }
             }
+            if (fuzzyBest != null) return fuzzyBest;
         }
         return null;
     }
@@ -978,10 +1057,16 @@ public class JarvisPhonePlugin extends Plugin {
      * mein song/query play karta hai.
      */
     public static ActionResult playInMusicAppStatic(Context c, final Handler h, MusicApp app, String query) {
+        return playInMusicAppStatic(c, h, app, query, null);
+    }
+
+    public static ActionResult playInMusicAppStatic(Context c, final Handler h, MusicApp app, String query,
+                                                    final DmCallback onPlayResult) {
         if (app == null) {
-            return openYoutubeStatic(c, h, query);
+            return openYoutubeStatic(c, h, query, onPlayResult);
         }
         String q = query == null ? "" : query.trim();
+        Log.d(TAG, "playInMusicAppStatic: app=" + app.label + " (" + app.packageName + ", kind=" + app.kind + ") q='" + q + "'");
         PackageManager pm = c.getPackageManager();
         if (q.isEmpty()) {
             Intent launch = pm.getLaunchIntentForPackage(app.packageName);
@@ -989,6 +1074,14 @@ public class JarvisPhonePlugin extends Plugin {
                 launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                 try {
                     c.startActivity(launch);
+                    if (onPlayResult != null) {
+                        h.postDelayed(new Runnable() {
+                            @Override
+                            public void run() {
+                                onPlayResult.done(true, null);
+                            }
+                        }, 1800);
+                    }
                     return new ActionResult(true, null, app.label);
                 } catch (Exception ignored) {
                 }
@@ -1014,7 +1107,9 @@ public class JarvisPhonePlugin extends Plugin {
                 i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                 c.startActivity(i);
                 launched = true;
-            } catch (Exception ignored) {
+                Log.d(TAG, "YouTube search intent launched via ACTION_VIEW for " + app.packageName);
+            } catch (Exception e) {
+                Log.d(TAG, "YouTube ACTION_VIEW failed for " + app.packageName + ": " + e.getMessage());
             }
             // Attempt 2: MEDIA_PLAY_FROM_SEARCH targeted to this package
             if (!launched) {
@@ -1026,6 +1121,7 @@ public class JarvisPhonePlugin extends Plugin {
                     i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                     c.startActivity(i);
                     launched = true;
+                    Log.d(TAG, "YouTube launched via MEDIA_PLAY_FROM_SEARCH for " + app.packageName);
                 } catch (Exception ignored) {
                 }
             }
@@ -1038,14 +1134,17 @@ public class JarvisPhonePlugin extends Plugin {
                     i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                     c.startActivity(i);
                     launched = true;
+                    Log.d(TAG, "YouTube launched via ACTION_SEARCH for " + app.packageName);
                 } catch (Exception ignored) {
                 }
             }
             if (!launched) {
-                return openYoutubeStatic(c, h, q);
+                return openYoutubeStatic(c, h, q, onPlayResult);
             }
             if (JarvisAccessibilityService.instance != null) {
-                playFirstMediaLaterStatic(h, app.packageName, q.toLowerCase(Locale.ROOT), 0);
+                playFirstMediaLaterStatic(h, app.packageName, q.toLowerCase(Locale.ROOT), 0, onPlayResult);
+            } else if (onPlayResult != null) {
+                onPlayResult.done(false, "Accessibility chalu nahi hai");
             }
             return new ActionResult(true, null, app.label);
         }
@@ -1059,6 +1158,18 @@ public class JarvisPhonePlugin extends Plugin {
             i.putExtra(SearchManager.QUERY, q);
             i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             c.startActivity(i);
+            Log.d(TAG, "Music app launched via MEDIA_PLAY_FROM_SEARCH: " + app.packageName);
+            if ("yt_music".equals(app.kind) && JarvisAccessibilityService.instance != null) {
+                // YT Music kabhi-kabhi search screen par ruk jata hai -> verify & autoplay fallback
+                verifyOrClickYtMusicStatic(h, app.packageName, q.toLowerCase(Locale.ROOT), onPlayResult);
+            } else if (onPlayResult != null) {
+                h.postDelayed(new Runnable() {
+                    @Override
+                    public void run() {
+                        onPlayResult.done(true, null);
+                    }
+                }, 3200);
+            }
             return new ActionResult(true, null, app.label);
         } catch (Exception ignored) {
         }
@@ -1070,6 +1181,14 @@ public class JarvisPhonePlugin extends Plugin {
                 i.setPackage(app.packageName);
                 i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                 c.startActivity(i);
+                if (onPlayResult != null) {
+                    h.postDelayed(new Runnable() {
+                        @Override
+                        public void run() {
+                            onPlayResult.done(true, null);
+                        }
+                    }, 3000);
+                }
                 return new ActionResult(true, null, app.label);
             } catch (Exception ignored) {
             }
@@ -1080,7 +1199,9 @@ public class JarvisPhonePlugin extends Plugin {
                 i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                 c.startActivity(i);
                 if (JarvisAccessibilityService.instance != null) {
-                    playFirstMediaLaterStatic(h, app.packageName, q.toLowerCase(Locale.ROOT), 0);
+                    playFirstMediaLaterStatic(h, app.packageName, q.toLowerCase(Locale.ROOT), 0, onPlayResult);
+                } else if (onPlayResult != null) {
+                    onPlayResult.done(false, "Accessibility chalu nahi hai");
                 }
                 return new ActionResult(true, null, app.label);
             } catch (Exception ignored) {
@@ -1094,6 +1215,14 @@ public class JarvisPhonePlugin extends Plugin {
             i.putExtra(SearchManager.QUERY, q);
             i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             c.startActivity(i);
+            if (onPlayResult != null) {
+                h.postDelayed(new Runnable() {
+                    @Override
+                    public void run() {
+                        onPlayResult.done(true, null);
+                    }
+                }, 2800);
+            }
             return new ActionResult(true, null, app.label);
         } catch (Exception ignored) {
         }
@@ -1104,6 +1233,14 @@ public class JarvisPhonePlugin extends Plugin {
             if (launch != null) {
                 launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                 c.startActivity(launch);
+                if (onPlayResult != null) {
+                    h.postDelayed(new Runnable() {
+                        @Override
+                        public void run() {
+                            onPlayResult.done(true, null);
+                        }
+                    }, 2200);
+                }
                 return new ActionResult(true, null, app.label);
             }
         } catch (Exception ignored) {
@@ -1111,9 +1248,34 @@ public class JarvisPhonePlugin extends Plugin {
         return new ActionResult(false, app.label + " mein gaana nahi chal paya", app.label);
     }
 
+    private static void verifyOrClickYtMusicStatic(final Handler h, final String targetPkg,
+                                                   final String query, final DmCallback onPlayResult) {
+        h.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                JarvisAccessibilityService s = JarvisAccessibilityService.instance;
+                if (s == null) {
+                    if (onPlayResult != null) onPlayResult.done(false, "Accessibility chalu nahi hai");
+                    return;
+                }
+                if (s.isMediaPlayingOrPlayerOpen(targetPkg)) {
+                    Log.d(TAG, "YT Music already playing after MEDIA_PLAY_FROM_SEARCH");
+                    if (onPlayResult != null) onPlayResult.done(true, null);
+                    return;
+                }
+                Log.d(TAG, "YT Music did not auto-start, triggering playFirstMediaLaterStatic");
+                playFirstMediaLaterStatic(h, targetPkg, query, 1, onPlayResult);
+            }
+        }, 2800);
+    }
+
     /* ---------------- Shared Static Phone Actions (Plugin + Floating Popup) ---------------- */
 
     public static ActionResult openYoutubeStatic(Context c, final Handler h, String query) {
+        return openYoutubeStatic(c, h, query, null);
+    }
+
+    public static ActionResult openYoutubeStatic(Context c, final Handler h, String query, final DmCallback onPlayResult) {
         String q = query == null ? "" : query.trim();
         Intent i;
         if (q.isEmpty()) {
@@ -1146,32 +1308,98 @@ public class JarvisPhonePlugin extends Plugin {
         if (JarvisAccessibilityService.instance == null) {
             return new ActionResult(true, "YouTube khol diya. Video khud chalane ke liye accessibility chalu karo", "YouTube");
         }
-        playFirstMediaLaterStatic(h, "com.google.android.youtube", q.toLowerCase(Locale.ROOT), 0);
+        playFirstMediaLaterStatic(h, "com.google.android.youtube", q.toLowerCase(Locale.ROOT), 0, onPlayResult);
         return new ActionResult(true, null, "YouTube");
     }
 
-    private static void playFirstMediaLaterStatic(final Handler h, final String targetPkg, final String query, final int attempt) {
+    private static void playFirstMediaLaterStatic(final Handler h, final String targetPkg,
+                                                  final String query, final int attempt,
+                                                  final DmCallback onPlayResult) {
+        long delayMs = attempt == 0 ? 2200L : 950L;
         h.postDelayed(new Runnable() {
             @Override
             public void run() {
                 JarvisAccessibilityService s = JarvisAccessibilityService.instance;
-                if (s == null) return;
+                if (s == null) {
+                    Log.d(TAG, "playFirstMediaLaterStatic[att=" + attempt + "]: accessibility null");
+                    if (onPlayResult != null) onPlayResult.done(false, "Accessibility band hai");
+                    return;
+                }
+                // Agar player pehle se khul gaya ya audio chal pada hai to seedha done
+                if (attempt >= 1 && s.isMediaPlayingOrPlayerOpen(targetPkg)) {
+                    Log.d(TAG, "playFirstMediaLaterStatic[att=" + attempt + "]: media already playing");
+                    if (onPlayResult != null) onPlayResult.done(true, null);
+                    return;
+                }
+
                 boolean clicked = false;
                 try {
-                    clicked = s.clickFirstMediaItem(targetPkg, query);
-                } catch (Exception ignored) {
+                    clicked = s.clickFirstMediaItem(targetPkg, query, attempt);
+                } catch (Exception e) {
+                    Log.d(TAG, "playFirstMediaLaterStatic[att=" + attempt + "] click error: " + e.getMessage());
                 }
-                if (clicked) return;
-                if (attempt < 9) {
-                    playFirstMediaLaterStatic(h, targetPkg, query, attempt + 1);
+
+                if (clicked) {
+                    // Delayed verify step: 1.5s baad check karo ki video sach me chala ya nahi
+                    Log.d(TAG, "playFirstMediaLaterStatic[att=" + attempt + "]: clicked, scheduling verify");
+                    h.postDelayed(new Runnable() {
+                        @Override
+                        public void run() {
+                            JarvisAccessibilityService sv = JarvisAccessibilityService.instance;
+                            if (sv == null) {
+                                if (onPlayResult != null) onPlayResult.done(true, null);
+                                return;
+                            }
+                            boolean playing = sv.isMediaPlayingOrPlayerOpen(targetPkg);
+                            Log.d(TAG, "playFirstMediaLaterStatic verify[att=" + attempt + "]: playing=" + playing);
+                            if (playing || attempt >= 6) {
+                                if (onPlayResult != null) onPlayResult.done(true, null);
+                            } else {
+                                // Click ne ad/chip dabaya hoga — dubara try karo
+                                playFirstMediaLaterStatic(h, targetPkg, query, attempt + 1, onPlayResult);
+                            }
+                        }
+                    }, 1500L);
+                    return;
+                }
+
+                if (attempt < 7) {
+                    playFirstMediaLaterStatic(h, targetPkg, query, attempt + 1, onPlayResult);
                 } else {
+                    // Final layered fallback: coordinate tap on first result card (overlay is hidden!)
+                    Log.d(TAG, "playFirstMediaLaterStatic: row detection exhausted, trying coordinate tap fallback");
+                    boolean tapped = false;
                     try {
-                        s.tapRelativeIfPackage(targetPkg, 0.5f, 0.36f);
+                        tapped = s.tapRelativeIfPackage(targetPkg, 0.50f, 0.34f);
                     } catch (Exception ignored) {
                     }
+                    h.postDelayed(new Runnable() {
+                        @Override
+                        public void run() {
+                            JarvisAccessibilityService sv = JarvisAccessibilityService.instance;
+                            boolean playing = sv != null && sv.isMediaPlayingOrPlayerOpen(targetPkg);
+                            if (!playing && sv != null) {
+                                Log.d(TAG, "playFirstMediaLaterStatic: 1st coord tap did not start player, trying 2nd coord (0.50, 0.44)");
+                                sv.tapRelativeIfPackage(targetPkg, 0.50f, 0.44f);
+                                h.postDelayed(new Runnable() {
+                                    @Override
+                                    public void run() {
+                                        JarvisAccessibilityService sv2 = JarvisAccessibilityService.instance;
+                                        boolean p2 = sv2 != null && sv2.isMediaPlayingOrPlayerOpen(targetPkg);
+                                        Log.d(TAG, "playFirstMediaLaterStatic: final verify playing=" + p2);
+                                        if (onPlayResult != null) {
+                                            onPlayResult.done(p2, p2 ? null : "Video search khul gaya, par pehla result auto-tap nahi ho paya");
+                                        }
+                                    }
+                                }, 1300L);
+                            } else if (onPlayResult != null) {
+                                onPlayResult.done(true, null);
+                            }
+                        }
+                    }, tapped ? 1400L : 500L);
                 }
             }
-        }, attempt == 0 ? 2500 : 1000);
+        }, delayMs);
     }
 
 
@@ -1184,23 +1412,25 @@ public class JarvisPhonePlugin extends Plugin {
     private static final String IG_PKG = "com.instagram.android";
 
     /**
-     * Instagram kholta hai, inbox -> search -> naam -> chat -> text likh kar Send dabata hai.
-     * Har step screen dekh kar chalta hai, isliye dheere/fail hone par retry karta hai.
-     * Instagram ka UI badalta rehta hai, isliye labels ki list me kuch aur jod sakte ho.
+     * Instagram kholta hai, inbox (bottom tab ya top icon) -> search -> contact row -> chat -> text + Send.
+     * Har step MiniVoice log karta hai aur fail hone par exact step ka Hinglish reason deta hai.
      */
     public static void sendInstagramDmStatic(final Context c, final Handler h, final String name,
                                              final String text, final DmCallback cb) {
+        Log.d(TAG, "sendInstagramDmStatic START: name='" + name + "' textLen=" + (text == null ? 0 : text.length()));
         if (JarvisAccessibilityService.instance == null) {
             cb.done(false, "Accessibility chalu nahi hai");
             return;
         }
         ActionResult open = openAppStatic(c, "instagram");
         if (!open.ok) {
+            Log.d(TAG, "sendInstagramDmStatic: Instagram launch failed");
             cb.done(false, open.message != null ? open.message : "Instagram nahi khul paya");
             return;
         }
-        final int[] phase = {0};   // 0 inbox kholo, 1 search me naam, 2 result dabao, 3 text + send
+        final int[] phase = {0};   // 0=inbox kholo, 1=search bar open+type, 2=contact row dabao, 3=composer text+send
         final int[] tries = {0};
+        final int[] searchTapTries = {0};
         final long[] phaseSince = {System.currentTimeMillis()};
         final boolean[] finished = {false};
 
@@ -1211,63 +1441,115 @@ public class JarvisPhonePlugin extends Plugin {
                 if (finished[0]) return;
                 JarvisAccessibilityService s = JarvisAccessibilityService.instance;
                 tries[0]++;
-                if (s == null || tries[0] > 45) {
+                if (s == null) {
                     finished[0] = true;
-                    cb.done(false, "Instagram me message bhejna ho nahi paya");
+                    cb.done(false, "Accessibility service disconnect ho gayi");
                     return;
                 }
+                if (tries[0] > 42) {
+                    finished[0] = true;
+                    boolean readable = s.rootForPackage(IG_PKG) != null;
+                    String reason;
+                    if (!readable) {
+                        reason = "Instagram ki screen Accessibility se padh nahi pa rahi (saamne app: "
+                                + (JarvisAccessibilityService.lastExternalPkg.isEmpty() ? "pata nahi" : JarvisAccessibilityService.lastExternalPkg) + ")";
+                    } else if (phase[0] == 0) {
+                        reason = "Instagram me Messages/Inbox tab nahi mila";
+                    } else if (phase[0] == 1) {
+                        reason = "Instagram inbox me Search box nahi mila ya naam likh nahi paya";
+                    } else if (phase[0] == 2) {
+                        reason = "Instagram search me '" + name + "' naam ka contact nahi mila";
+                    } else {
+                        reason = "Chat khul gayi par message likhne ka box nahi mila";
+                    }
+                    Log.d(TAG, "sendInstagramDmStatic TIMEOUT at phase=" + phase[0] + " readable=" + readable + " reason=" + reason);
+                    cb.done(false, reason);
+                    return;
+                }
+
                 boolean advanced = false;
                 try {
                     if (phase[0] == 0) {
-                        // Agar search box pehle se dikh raha hai to inbox khula hua hai
-                        if (s.hasEdit(IG_PKG, "search")) {
+                        // Already inside DM inbox?
+                        if (s.hasEdit(IG_PKG, "search")
+                                || (s.hasLabel(IG_PKG, "ask meta ai or search"))
+                                || (s.hasLabel(IG_PKG, "messages") && s.hasLabel(IG_PKG, "search"))) {
+                            Log.d(TAG, "DM phase 0: already in Inbox");
                             advanced = true;
-                        } else if (s.clickByLabel(IG_PKG, new String[]{
-                                "message", "messages", "messenger", "direct", "inbox",
-                                "मैसेज", "संदेश"})) {
+                        } else if (s.clickInstagramInbox(IG_PKG)) {
+                            Log.d(TAG, "DM phase 0: clicked Instagram Inbox/Messages");
                             advanced = true;
+                        } else {
+                            Log.d(TAG, "DM phase 0[try=" + tries[0] + "]: inbox button not found yet (root="
+                                    + (s.rootForPackage(IG_PKG) != null) + ")");
                         }
                     } else if (phase[0] == 1) {
-                        if (s.typeInto(IG_PKG, "search", name)) advanced = true;
+                        boolean hasSearchEdit = s.hasEdit(IG_PKG, "search");
+                        boolean hasAnyEdit = hasSearchEdit || s.hasEdit(IG_PKG, "");
+                        if (hasAnyEdit) {
+                            String hint = hasSearchEdit ? "search" : "";
+                            if (s.typeInto(IG_PKG, hint, name)) {
+                                Log.d(TAG, "DM phase 1: typed '" + name + "' into search box");
+                                advanced = true;
+                            }
+                        } else {
+                            // Instagram inbox ka search bar pehle non-editable hota hai -> tap karo
+                            searchTapTries[0]++;
+                            boolean tappedBar = s.clickSearchBar(IG_PKG);
+                            Log.d(TAG, "DM phase 1[try=" + tries[0] + "]: activating search bar tapped=" + tappedBar
+                                    + " (searchTapTries=" + searchTapTries[0] + ")");
+                            if (!tappedBar && searchTapTries[0] == 3) {
+                                // Agar shayad inbox click miss hua tha to ek baar phir inbox try karo
+                                s.clickInstagramInbox(IG_PKG);
+                            }
+                        }
                     } else if (phase[0] == 2) {
-                        // Search results aane ke liye thoda ruko
-                        if (System.currentTimeMillis() - phaseSince[0] > 1800
-                                && s.clickResultNamed(IG_PKG, name)) {
-                            advanced = true;
+                        // Search results load hone ke liye 1.6s ruko
+                        if (System.currentTimeMillis() - phaseSince[0] > 1600) {
+                            if (s.clickResultNamed(IG_PKG, name)) {
+                                Log.d(TAG, "DM phase 2: clicked contact row for '" + name + "'");
+                                advanced = true;
+                            } else {
+                                Log.d(TAG, "DM phase 2[try=" + tries[0] + "]: contact row '" + name + "' not found yet");
+                            }
                         }
                     } else if (phase[0] == 3) {
-                        if (System.currentTimeMillis() - phaseSince[0] > 1500
-                                && s.hasEdit(IG_PKG, "message")) {
-                            if (s.typeInto(IG_PKG, "message", text)) {
-                                // Text likhte hi mic/like icon "Send" ban jata hai
+                        if (System.currentTimeMillis() - phaseSince[0] > 1300
+                                && s.hasMessageComposer(IG_PKG)) {
+                            if (s.typeIntoMessageBox(IG_PKG, text)) {
+                                Log.d(TAG, "DM phase 3: typed message text, waiting for Send button");
                                 h.postDelayed(new Runnable() {
                                     @Override
                                     public void run() {
                                         JarvisAccessibilityService s2 = JarvisAccessibilityService.instance;
                                         boolean sent = false;
                                         if (s2 != null) {
-                                            sent = s2.clickByLabel(IG_PKG, new String[]{"send", "भेजें"});
+                                            sent = s2.clickInstagramSend(IG_PKG);
                                         }
+                                        Log.d(TAG, "DM phase 3: send clicked=" + sent);
                                         finished[0] = true;
-                                        cb.done(sent, sent ? null : "Text likh diya par Send nahi daba paya");
+                                        cb.done(sent, sent ? null : "Text likh diya par Send button nahi mila");
                                     }
-                                }, 700);
+                                }, 800L);
                                 return;
+                            } else {
+                                Log.d(TAG, "DM phase 3[try=" + tries[0] + "]: typeIntoMessageBox returned false");
                             }
                         }
                     }
-                } catch (Exception ignored) {
+                } catch (Exception e) {
+                    Log.d(TAG, "DM phase " + phase[0] + " exception: " + e.getMessage());
                 }
                 if (advanced) {
                     phase[0]++;
                     phaseSince[0] = System.currentTimeMillis();
-                    h.postDelayed(tick[0], 1100);
+                    h.postDelayed(tick[0], 1100L);
                 } else {
-                    h.postDelayed(tick[0], 900);
+                    h.postDelayed(tick[0], 850L);
                 }
             }
         };
-        h.postDelayed(tick[0], 3000); // Instagram ko khulne do
+        h.postDelayed(tick[0], 2400L); // Instagram ko khulne do
     }
 
 
@@ -1276,6 +1558,7 @@ public class JarvisPhonePlugin extends Plugin {
     /** Saamne wali app me search icon dabata hai, text likhta hai, Enter dabata hai. */
     public static void searchInAppStatic(final Context c, final Handler h, final String pkg,
                                          final String text, final DmCallback cb) {
+        Log.d(TAG, "searchInAppStatic START: pkg=" + pkg + " q='" + text + "'");
         if (JarvisAccessibilityService.instance == null) {
             cb.done(false, "Accessibility chalu nahi hai");
             return;
@@ -1291,6 +1574,7 @@ public class JarvisPhonePlugin extends Plugin {
                 tries[0]++;
                 if (s == null || tries[0] > 12) {
                     finished[0] = true;
+                    Log.d(TAG, "searchInAppStatic TIMEOUT for pkg=" + pkg);
                     cb.done(false, "Search box nahi mila");
                     return;
                 }
@@ -1299,6 +1583,7 @@ public class JarvisPhonePlugin extends Plugin {
                     if (hasBox) {
                         String hint = s.hasEdit(pkg, "search") ? "search" : "";
                         if (s.typeInto(pkg, hint, text)) {
+                            Log.d(TAG, "searchInAppStatic typed query, pressing enter");
                             h.postDelayed(new Runnable() {
                                 @Override
                                 public void run() {
@@ -1310,21 +1595,25 @@ public class JarvisPhonePlugin extends Plugin {
                                             ok = s2.clickByLabel(pkg, new String[]{"search", "खोजें"});
                                         }
                                     }
+                                    Log.d(TAG, "searchInAppStatic submit ok=" + ok);
                                     finished[0] = true;
                                     cb.done(ok, ok ? null : "Text likh diya, Enter nahi dab paya");
                                 }
-                            }, 900);
+                            }, 850L);
                             return;
                         }
                     } else {
-                        s.clickByLabel(pkg, new String[]{"search", "search and explore", "search youtube", "खोजें"});
+                        if (!s.clickSearchBar(pkg)) {
+                            s.clickByLabel(pkg, new String[]{"search", "search and explore", "search youtube", "खोजें"});
+                        }
                     }
-                } catch (Exception ignored) {
+                } catch (Exception e) {
+                    Log.d(TAG, "searchInAppStatic error: " + e.getMessage());
                 }
-                h.postDelayed(tick[0], 1000);
+                h.postDelayed(tick[0], 950L);
             }
         };
-        h.postDelayed(tick[0], 400);
+        h.postDelayed(tick[0], 450L);
     }
 
     public static String normalizeAppAlias(String raw) {
@@ -1487,10 +1776,24 @@ public class JarvisPhonePlugin extends Plugin {
             String label = String.valueOf(ri.loadLabel(pm)).toLowerCase(Locale.ROOT).trim();
             String labelCompact = label.replace(" ", "");
             int score = 0;
-            if (label.equals(n) || labelCompact.equals(nCompact)) score = 4;
-            else if (label.startsWith(n) || labelCompact.startsWith(nCompact)) score = 3;
-            else if (label.contains(n) || labelCompact.contains(nCompact)) score = 2;
-            else if (n.length() >= 4 && ri.activityInfo.packageName.toLowerCase(Locale.ROOT).contains(nCompact)) score = 1;
+            if (label.equals(n) || labelCompact.equals(nCompact)) score = 6;
+            else if (label.startsWith(n) || labelCompact.startsWith(nCompact)) score = 5;
+            else if (label.contains(n) || labelCompact.contains(nCompact)) score = 4;
+            else if (n.length() >= 4 && ri.activityInfo.packageName.toLowerCase(Locale.ROOT).contains(nCompact)) score = 3;
+            else if (nCompact.length() >= 4 && labelCompact.length() >= 4) {
+                int maxDist = nCompact.length() <= 5 ? 1 : 2;
+                int dist = JarvisAccessibilityService.levenshtein(nCompact, labelCompact);
+                if (dist <= maxDist) {
+                    score = 3 - dist;
+                } else {
+                    for (String word : label.split("\\s+")) {
+                        if (word.length() >= 4 && JarvisAccessibilityService.levenshtein(nCompact, word) <= maxDist) {
+                            score = 2;
+                            break;
+                        }
+                    }
+                }
+            }
             if (score > bestScore) {
                 bestScore = score;
                 best = ri;
@@ -1587,6 +1890,7 @@ public class JarvisPhonePlugin extends Plugin {
 
     public static ActionResult adjustVolumeStatic(Context c, String how) {
         AudioManager am = (AudioManager) c.getSystemService(Context.AUDIO_SERVICE);
+        if (am == null) return new ActionResult(false, "Volume control nahi mila", "Volume");
         int max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
         switch (how) {
             case "mute":
@@ -1608,6 +1912,7 @@ public class JarvisPhonePlugin extends Plugin {
 
     public static ActionResult dispatchMediaStatic(Context c, String what) {
         AudioManager am = (AudioManager) c.getSystemService(Context.AUDIO_SERVICE);
+        if (am == null) return new ActionResult(false, "Media control nahi mila", "Media");
         int code = "next".equals(what) ? KeyEvent.KEYCODE_MEDIA_NEXT
                 : "prev".equals(what) ? KeyEvent.KEYCODE_MEDIA_PREVIOUS
                 : "pause".equals(what) ? KeyEvent.KEYCODE_MEDIA_PAUSE
@@ -1628,6 +1933,10 @@ public class JarvisPhonePlugin extends Plugin {
             return;
         }
         final Activity act = getActivity();
+        if (act == null) {
+            call.reject("Activity nahi mili");
+            return;
+        }
         act.runOnUiThread(new Runnable() {
             @Override
             public void run() {

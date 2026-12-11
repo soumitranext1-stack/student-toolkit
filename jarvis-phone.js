@@ -10,6 +10,7 @@
    ===================================================================== */
 "use strict";
 (function (w) {
+  var BUILD_TAG = "mini-build-2026-12-11-f";
   var plugin = null;
   var nativeSpeaking = false;
 
@@ -233,10 +234,126 @@
 
   function status() {
     var p = P();
-    return p ? Promise.resolve(p.status()) : Promise.resolve({ native: false });
+    if (!p || typeof p.status !== "function") {
+      return Promise.resolve({ native: false, buildTag: BUILD_TAG });
+    }
+    return Promise.resolve(p.status())
+      .then(function (r) {
+        var out = Object.assign({ native: true, buildTag: BUILD_TAG }, r || {});
+        if (!out.buildTag) out.buildTag = BUILD_TAG;
+        return out;
+      })
+      .catch(function (e) {
+        return {
+          native: isNative(),
+          buildTag: BUILD_TAG,
+          error: String((e && e.message) || e)
+        };
+      });
   }
 
-  w.JarvisPhone = {
+  /* ---- Web chat diagnostic & phone-help routing (Bug F) ---- */
+  function matchChatDiagnostic(rawText) {
+    var s = String(rawText || "").trim().toLowerCase();
+    if (!s) return null;
+    // Do not hijack existing AssistantBrain intents ("app ka status", "bots status", "relationship status", "mic test")
+    if (/\b(app\s+ka\s+status|bots?\s+status|relationship\s+status|mic\s*(test|check|kaam|diagnos))\b/.test(s)) {
+      return null;
+    }
+    var clean = s.replace(/[?!.,।]+/g, " ").replace(/\s+/g, " ").trim();
+    if (/^(?:(?:mini|jarvis|phone|voice|accessibility|system)\s+)?(debug|dibag|debag|status|stetas|stetus|diagnose|dayagnos|diagnostic|diagnostics|build|build\s*tag|version|check\s*karo|status\s+batao|debug\s+batao|status\s+dikhao|debug\s+dikhao|accessibility\s+check)$/.test(clean)) {
+      return "status";
+    }
+    if (/^(?:jarvis|mini|phone|voice|system)\s+(?:ka\s+)?(status|debug|diagnose|build|version)(?:\s+(?:batao|dikhao|check|kya\s+hai))?$/.test(clean)) {
+      return "status";
+    }
+    if (/^(?:phone|voice|jarvis|mini\s+voice)\s+(help|commands|madad)$/.test(clean)) {
+      return "phone_help";
+    }
+    return null;
+  }
+
+  function formatStatusReport(st, opts) {
+    var info = st || {};
+    var o = opts || {};
+    var callMe = o.callMe || "Boss";
+    var tag = info.buildTag || BUILD_TAG;
+    var rows = ["🏷️ Build: " + tag];
+    var actions = [];
+
+    if (info.native) {
+      var accOn = !!info.accessibility;
+      var sdk = typeof info.sdk === "number" ? info.sdk : 0;
+      var restrictedLikely = !!info.restrictedLikely || (!accOn && sdk >= 33);
+      rows.push("♿ Accessibility: " + (accOn ? "ON ✅" : "OFF ❌"));
+      rows.push("🎤 Mic permission: " + (info.micGranted ? "Granted ✅" : "Denied ❌"));
+      rows.push("🗣️ Native TTS: " + (info.ttsReady ? "Ready ✅" : "Loading ⏳"));
+      rows.push("🎙️ Default Assistant: " + (info.assistantReady ? "Ready ✅" : "Set nahi ⚠️"));
+      if (sdk) rows.push("📱 Android SDK: " + sdk);
+      if (info.foregroundPkg) rows.push("🪟 Foreground app: " + info.foregroundPkg);
+      if (accOn) {
+        rows.push("👁️ Screen readable: " + (info.targetReadable ? "YES ✅" : "NO ⚠️") +
+          (typeof info.videoRows === "number" ? " • Video rows: " + info.videoRows : ""));
+      }
+      if (info.diagnose) rows.push("🔍 " + info.diagnose);
+      if (info.error) rows.push("⚠️ Error: " + info.error);
+
+      var bubbleText;
+      if (accOn) {
+        bubbleText = "Sab diagnostics ready hain " + callMe + " ✅ (Build: " + tag + "). Accessibility ON hai!";
+      } else if (restrictedLikely) {
+        rows.push("🔧 Android 13+ Fix: App Info -> top-right 3-dot (⋮) -> Allow restricted settings -> phir Accessibility -> Jarvis ON karo.");
+        actions.push({ label: "1️⃣ App Info (Restricted)", cmd: "setup", arg: "appinfo" });
+        actions.push({ label: "2️⃣ Accessibility (Jarvis ON)", cmd: "setup", arg: "accessibility" });
+        bubbleText = "Build " + tag + " chal raha hai " + callMe + ", par Accessibility OFF hai ❌ (Android 13+ Restricted Settings unlock karna padega). Neeche buttons se 2 step me ON kar lo:";
+      } else {
+        rows.push("🔧 Fix: Settings -> Accessibility -> Jarvis ON karo.");
+        actions.push({ label: "♿ Accessibility ON karo", cmd: "setup", arg: "accessibility" });
+        bubbleText = "Build " + tag + " chal raha hai " + callMe + ", par Accessibility OFF hai ❌. Neeche button se Jarvis ON kar lo:";
+      }
+
+      return {
+        bubbles: [bubbleText],
+        cards: [{ type: "list", title: "🩺 Jarvis Status & Debug", rows: rows, actions: actions }],
+        actions: []
+      };
+    }
+
+    // Browser / web preview fallback
+    rows.push("🌐 Mode: Web Browser (Jarvis Android APK nahi)");
+    rows.push("🎤 Browser Speech API: " + (o.hasMic ? "Available ✅" : "Unavailable ❌"));
+    rows.push("🔒 Secure Context: " + (o.secure ? "HTTPS / localhost ✅" : "HTTP ❌"));
+    rows.push("ℹ️ Phone control (YouTube autoplay, Instagram DM, Accessibility) sirf Jarvis Android APK me kaam karta hai.");
+    return {
+      bubbles: ["Diagnostic report taiyaar hai " + callMe + " 🩺 (Build: " + tag + "). Abhi web browser mode chal raha hai."],
+      cards: [{ type: "list", title: "🩺 Mini Status & Debug", rows: rows }],
+      actions: []
+    };
+  }
+
+  function formatPhoneHelp(st, callMe) {
+    var tag = (st && st.buildTag) || BUILD_TAG;
+    var who = callMe || "Boss";
+    return {
+      bubbles: ["Ye rahe mere phone voice commands " + who + " 🎙️ (Build: " + tag + "):"],
+      cards: [{
+        type: "list",
+        title: "🎙️ Jarvis Voice Commands (" + tag + ")",
+        rows: [
+          "🎵 Music/YouTube: 'Arijit Singh ka gaana chala do', 'dusra wala chalao', 'options batao'",
+          "💬 Instagram DM: 'Riya ko message karo' -> message bolo -> 'haan'",
+          "🔎 In-app Search: 'yahan search karo ...'",
+          "⏰ Timer/Alarm/Calc: '5 minute ka timer', 'subah 7 baje ka alarm', '25 ka 10 percent'",
+          "📝 Notes & Tools: 'yaad rakho ...', 'notes batao', 'torch on', 'volume badhao', 'screenshot lo'",
+          "🩺 Diagnostics: 'status', 'debug', 'diagnose', 'mic test'"
+        ]
+      }],
+      actions: []
+    };
+  }
+
+  var api = {
+    BUILD_TAG: BUILD_TAG,
     isNative: isNative,
     run: run,
     listen: listen,
@@ -248,6 +365,14 @@
     requestMicPermission: requestMicPermission,
     status: status,
     googleIdToken: googleIdToken,
-    webLogin: webLogin
+    webLogin: webLogin,
+    matchChatDiagnostic: matchChatDiagnostic,
+    formatStatusReport: formatStatusReport,
+    formatPhoneHelp: formatPhoneHelp
   };
-})(window);
+
+  w.JarvisPhone = api;
+  if (typeof module !== "undefined" && module.exports) {
+    module.exports = api;
+  }
+})(typeof window !== "undefined" ? window : globalThis);

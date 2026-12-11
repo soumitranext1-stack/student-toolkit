@@ -1,0 +1,104 @@
+# Jarvis / Mini — Voice Command & Conversation State Inventory
+
+> Generated before code fixes (Phase 1 baseline) from `JarvisSessionService.java` (`BUILD_TAG = "mini-build-2026-12-11-e"`).
+> Purpose: guarantee zero feature/command regression across all bugfix phases.
+
+## Baseline Java File Line Counts (Pre-Fix)
+
+| File | Lines |
+| --- | ---: |
+| `JarvisSessionService.java` | 3022 |
+| `JarvisPhonePlugin.java` | 1708 |
+| `JarvisAccessibilityService.java` | 495 |
+| `MainActivity.java` | 65 |
+| `JarvisInteractionService.java` | 53 |
+| `JarvisRecognitionService.java` | 29 |
+| **Total** | **5372** |
+
+---
+
+## Conversation States (`CONV_*`)
+
+| Constant | Value | Meaning / Prompt | Entry Point |
+| --- | :---: | --- | --- |
+| `CONV_NONE` | `0` | Idle / fresh command | `resetConversation()` |
+| `CONV_ASK_MUSIC_APP` | `1` | Waiting for user to choose an installed music app ("Kaunse app par chalau?") | Step 8 Case C (multiple music apps installed) |
+| `CONV_ASK_MUSIC_SONG` | `2` | Waiting for song/singer/mood name ("Kaunsa gaana chalau?") | `askWhichSongForApp()` |
+| `CONV_ASK_DM_TARGET` | `3` | Waiting for Instagram recipient name ("Kisko message karna hai?") | `askDmTarget()` (after opening Instagram) |
+| `CONV_ASK_DM_TEXT` | `4` | Waiting for Instagram DM message body ("... ko kya likhna hai?") | `startDmFlow()` when text is null/empty |
+| `CONV_ASK_NEXT` | `5` | Follow-up loop ("Aur kuch karna hai?") | `askNext()` (after music/DM/in-app search/pickMedia) |
+| `CONV_CONFIRM_DM` | `6` | Confirm sending DM ("... ko ... bhej doon? Haan ya nahi") | `confirmDm()` |
+| `CONV_CONFIRM_SEARCH` | `7` | Fallback confirmation ("Google par search karun? Haan ya nahi") | Step 14 (unknown multi-word command) |
+| `CONV_PICK_RESULT` | `8` | Waiting for ordinal after listing options ("Kaunsa chalau?") | Step 4C (`options batao`) |
+
+---
+
+## `handleVoiceCommand` Complete Step Inventory
+
+| Step | Line | Condition / Regex | Action |
+| --- | ---: | --- | --- |
+| **Pre** | 1145-1159 | `devaToRoman(spokenRaw)` + `normalizeSpeech(roman)` + `normMatches` from `allMatches` | Transliterates Devanagari to Roman Hinglish, strips wake-word prefixes (`hey/ok/hi/hello/oye/suno mini/jarvis`), builds normalized candidate list. |
+| **1** | 1164 | `^(bye\|band karo\|band kar\|close\|cancel\|chhodo\|chodo\|rehne do\|rahne do\|kuch nahi\|nothing\|exit\|hato\|niklo).*` | Exits any multi-turn state (`resetConversation()`), replies "Theek hai ..., phir milte hain", dismisses overlay. |
+| **1B** | 1171 | `convState == CONV_ASK_MUSIC_APP` | `handleMusicAppSelectionReply(low, normMatches)`: matches music app name or ordinal (`pehla/doosra/teesra/chautha/kuch bhi`), else re-prompts with chips. |
+| **1C** | 1177 | `convState == CONV_ASK_MUSIC_SONG` | `handleMusicSongSelectionReply(low, spokenRaw)`: extracts song/singer query or curated auto-pick song and calls `executeMusicPlay()`. |
+| **1D** | 1183 | `convState == CONV_ASK_NEXT` | Resets conversation, resumes paused music. If `low.isEmpty()` or `^(nahi\|nahin\|nhi\|no\|nope\|bas\|bas\s*itna\|thanks?\|thank\s*you\|shukriya\|dhanyawad\|ho\s*gaya\|theek\s*hai\|ok\|okay)\b.*` -> dismisses; otherwise falls through to execute the new command. |
+| **1E** | 1193 | `convState == CONV_ASK_DM_TARGET` | If `^(nahi\|nahin\|nhi\|no\|koi\s*nahi\|kisi\s*ko\s*nahi)\b.*` -> dismiss; else `tryDirectDm(low)` or `cleanDmName(low)` -> `startDmFlow(nm, null)`. |
+| **1F** | 1211 | `convState == CONV_ASK_DM_TEXT` | `cleanDmText(spokenRaw)` -> if non-empty, `confirmDm(pendingDmName, txt)`; else re-asks "Kya likhna hai?". |
+| **1F2** | 1222 | `convState == CONV_CONFIRM_DM` | Yes regex `^(haan\|han\|haa\|ha\|yes\|yep\|ok\|okay\|theek\|thik\|sahi\|bhej\|bhejo\|bhej\s*do\|kar\s*do\|karo\|send)\b.*` -> `executeInstagramDm()`; No regex `^(nahi\|nahin\|nhi\|no\|nope\|ruko\|cancel\|mat)\b.*` -> cancel & dismiss; else re-prompts. |
+| **1F3** | 1237 | `convState == CONV_CONFIRM_SEARCH` | Yes regex `^(haan\|han\|haa\|ha\|yes\|yep\|ok\|okay\|kar\s*do\|karo\|theek\|thik\|search)\b.*` -> opens Google search for `pendingSearch`; No regex `^(nahi\|nahin\|nhi\|no\|nope\|rehne\|rahne\|cancel)\b.*` -> dismiss; else falls through as new command. |
+| **1F4** | 1264 | `convState == CONV_PICK_RESULT` | If `ordinalIndex(low) != -1` -> `pickMedia(pi)`; if No regex `^(nahi\|nahin\|nhi\|no\|cancel\|rehne\|rahne)\b.*` -> dismiss; else falls through as new command. |
+| **1G** | 1279 | `tryDirectDm(low)`: `.*\bko\b.*\b(message\|massage\|msage\|msg\|sms\|dm\|text\|bhej\w*\|vaj\|likh\w*)\b.*` | Rejects WhatsApp/Telegram/SMS with polite note; parses `<name> ko [<text>] <verb>` -> `startDmFlow(name, textOrNull)`. |
+| **2** | 1282 | `.*\b(study\s*game\|mini\s*chat\|full\s*app\|poora\s*app\|pura\s*app\|jarvis\s*app)\b.*` | Opens full Study Game / Mini Chat (`openFullMiniChat()`). |
+| **3** | 1293 | `.*\b(torch\|tourch\|torcha\|flashlight\|flash\s*light\|flash)\b.*` (off: `.*\b(off\|band\|bnd\|bujha\|stop\|close)\b.*`) | Toggles camera flashlight via `JarvisPhonePlugin.setTorchStatic()`. |
+| **4** | 1305 | `.*\b(volume\|volyum\|awaaz\|awaz\|aawaz\|sound)\b.*` (mute/max/down/up sub-regexes) | Adjusts `STREAM_MUSIC` volume via `JarvisPhonePlugin.adjustVolumeStatic()`. |
+| **4B** | 1325 | `lowN = numWords(low)`: `.*\d+\s*(minute\|min\|mint\|ghanta\|ghante\|hour)\s*(baad\|bad\|ke\s*baad)\b.*\b(band\|pause\|stop\|bandh)\b.*` | Schedules delayed `dispatchMediaStatic(appCtx, "pause")` sleep timer. |
+| **4C** | 1342 | When `lastMusicApp != null \|\| !lastExternalPkg.isEmpty()`: (a) `.*\b(options\|option\|vikalp\|results\|result)\s*(batao\|bolo\|dikhao\|suna\|sunao)\b.*` or `^(kya\s*kya\s*mila\|list\s*batao\|konse\s*gaane\s*hain)$`; (b) `ordinalIndex(low)` (`pehla/dusra/teesra/chautha/paanchva/upar wala/neeche wala/agla result`); (c) `^(play\|chalao\|chalu\|chala\s*do\|chala)(\s*(karo\|kar\|kar\s*do\|do\|krdo))?$` | Reads top 4 media titles (`CONV_PICK_RESULT`) or clicks the requested media row (`pickMedia(oi)`). |
+| **4D** | 1376, 1393 | `^(aage\s*jao\|aage\s*badho\|aage)$` and `^(peeche\s*jao\|piche\s*jao\|peeche)$` | If music is active & `lastMusicApp != null`: next/prev track; else for `aage jao`: scrolls down via Accessibility. |
+| **4E** | 1401 | `^(debug\|diagnose\|status\|check\s*karo\|kya\s*problem\|kya\s*dikh\s*raha)$` | Speaks & shows `BUILD_TAG` + Accessibility diagnosis (`diagnose()`). |
+| **4F** | 1415-1416 | `^(?:yahan\|yaha\|isme\|ismein\|andar)\s+search\s+(?:karo\s+)?(.+)$` or `^(?:yahan\|yaha\|isme\|ismein\|andar)\s+(.+?)\s+(?:search\|dhundo\|khojo)(?:\s+(?:karo\|kar))?$` | Runs in-app search in `currentMediaPkg()` via `JarvisPhonePlugin.searchInAppStatic()`. |
+| **5** | 1445-1461 | Next (`next\|agla\|aage\|skip` + media word, or `^(next\|agla\s+gaana\|agla\s+song)$`), Prev (`previous\|prev\|pichla\|peeche` + media word), Pause/Resume (`pause\|roko\|ruko\|resume\|play\s*pause`) | Dispatches media key events (`next`, `prev`, `toggle`) via `JarvisPhonePlugin.dispatchMediaStatic()`. |
+| **6** | 1464-1544 | Lock (`screen\s*(band\|off\|lock)\|phone\s*lock\|lock\s*(kar\|karo\|screen)`), Back (`^(back\|back\s+jao\|back\s+karo\|peeche\s+jao\|piche\s+jao\|wapas\s+jao)$`), Home (`home\s*(screen\|jao\|button\|par\|pe)\|ghar\s*screen`), Recents (`recent\|recents`), Scroll (`scroll\|swipe`, up: `up\|upar\|oopar\|ooper`) | Global Accessibility actions (`lockScreen`, `goBack`, `goHome`, `showRecents`, `scroll`). |
+| **5F** | 1547 | `.*\b(mausam\|weather\|barish)\b.*` | Opens Google weather search (with optional `<city> ka mausam`). |
+| **5G** | 1571-1573 | `^(.+?)\s+(?:ka\|ki\|ke)\s+(?:rasta\|route)...`, `^(?:navigate\|navigation)\s+(?:to\s+)?(.+)$`, `^(.+?)\s+(?:navigate\|navigation)...` | Launches Google Maps navigation (`google.navigation:q=...` with web Maps fallback). |
+| **5H** | 1604, 1615, 1619 | Joke (`joke\|chutkula\|chutkule\|hasao`), Coin (`sikka\s*uchalo\|coin\s*flip\|toss\|heads\s*or\s*tails\|sikka`), Dice (`dice\|pasa\|pase\|ludo\s*roll`) | Tells Hinglish joke, flips coin (Heads/Tails), or rolls 1-6 die. |
+| **5I** | 1627, 1643, 1656 | Save note (`^(yaad\s*rakho\|yaad\s*rakhna\|note\s*karo\|note\s*kar\s*lo)\b.*`), Read notes (`kya\s*yaad\s*rakha\|notes\s*sunao\|mere\s*notes\|yaad\s*dilao\|notes\s*batao`), Clear notes (`notes\s*(delete\|clear\|hatao\|mita)\|sab\s*notes\s*(hatao\|mita\|delete)`) | Stores/reads/clears local `SharedPreferences("mini_notes")` notes (max 20 kept, last 3 read). |
+| **5J** | 1665 | `(\d{1,3})\s*(?:ka\|ki\|ke)\s*(?:table\|pahada)\|table\s*(?:of\s*)?(\d{1,3})` on `numWords(low)` | Recites multiplication table 1..10 in Hindi ("N guna i barabar ..."). |
+| **5K** | 1679 | `(\d+(?:\.\d+)?)\s*(?:percent\|pratishat\|prtishat)\s*(?:of\|ka\|ki)\s*(\d+(?:\.\d+)?)` | Computes percentage calculation and speaks result. |
+| **5L** | 1689 | `.*\b(pomodoro\|padhai\s*(timer\|shuru)\|study\s*(timer\|mode))\b.*` | Sets 25-minute `AlarmClock.ACTION_SET_TIMER` ("Padhai ka time khatam, 5 minute break lo"). |
+| **5M** | 1706 | `^(.+?)\s+(?:ko\s+)?(english\|hindi\|angrezi)\s+(?:me\|mein)\s+(?:bolo\|batao\|translate\s*karo\|kya\s*hota\s*hai)$` | Opens Google Translate (`sl=auto&tl=hi/en`). |
+| **5B** | 1728 | `.*\b(dobara\s*bol\|phir\s*se\s*bol\|repeat\|kya\s*bola\|ek\s*baar\s*aur\s*bol)\w*\b.*` && `!lastSpoken.isEmpty()` | Repeats `lastSpoken`. |
+| **5C** | 1734 | `.*\b(kya\s*kya\s*kar\|kya\s*kar\s*sak\|help\|madad\|features\|kya\s*aata\|kaam\s*kya)\b.*` | Lists Mini's voice features in Hinglish. |
+| **5D** | 1743 | `(\d+(?:\.\d+)?)\s*(plus\|jod\|add\|\+\|minus\|ghata\|ghatao\|guna\|into\|multiply\|times\|bhag\|divide\|divided\s*by)\s*(\d+(?:\.\d+)?)` on `numWords(low)` | Performs arithmetic (+, -, *, /) with divide-by-zero protection. |
+| **5E** | 1767-1769 | Settings keywords (`wifi\|bluetooth\|location\|gps\|hotspot\|display\|brightness\|sound\|accessibility`) + action verbs, excluding media words | Opens matching Android Settings screen (`ACTION_WIFI_SETTINGS`, etc.). |
+| **6B** | 1795 | `.*\b(screenshot\|screen\s*shot\|skrinshot)\b.*` | Takes screenshot via `JarvisAccessibilityService.takeScreenshot()` (Android 9+). |
+| **6C** | 1812 | `.*\b(timer\|alarm)\b.*` -> `handleTimerOrAlarm(low)` | Sets Android Clock timer (sec/min/hr with Hindi numbers) or alarm (`HH[:MM]` with AM/PM/subah/shaam/raat). |
+| **7** | 1815 | `\b(?:call\|dial\|phone)\b.*?(\+?\d[\d\s]{5,14})\|(\+?\d[\d\s]{5,14}).*?\b(?:call\|dial)\b` | Opens dialer (`ACTION_DIAL`, `tel:...`). |
+| **8** | 1835-1919 | `hasSongWord` (`gaana\|gana\|gane\|gaane\|song\|songs\|music\|bhajan\|geet\|sangeet\|track`) or `hasYoutubeWord` (`youtube\|you\s*tube\|yt\|utube\|yutyub\|vanced\|vanished\|revanced\|rvx`) | Smart music flow: detects installed music apps, resolves singer/song/curated auto-pick, plays immediately (Case A), asks song or opens app (Case B), or shows app selection chips (Case C). |
+| **9** | 1922-1923 | `.*\b(google\s*(par\|pe\|me\|mein)?\s*search\|search\s*(karo\|kar\|on\s*google))\b.*` or `startsWith("search ")` | Opens Google search in browser. |
+| **10** | 1947, 1953, 1958 | Time (`time\|samay\|baje\|baj\s*rahe\|waqt\|vakt`), Date (`date\|tarikh\|tareekh\|kaun\s*sa\s*din\|today`), Battery (`battery\|baitri\|charge\|charging`) | Speaks current time, date, or battery percentage offline. |
+| **11** | 1969 | `extractAppName(low)` (explicit open verb or known app name list) | Launches app via `JarvisPhonePlugin.openAppStatic()`; if Instagram, transitions to `askDmTarget()`. |
+| **12** | 1997-2021 | Small talk: Hello/Hi/Mini, Kaise ho, Good morning, Good night (also pauses media), Thanks, Kaun ho | Friendly Hinglish voice reply. |
+| **13** | 2024 | `low.split("\\s+").length <= 3` -> `openAppStatic(ctx, low)` | Direct fallback app launch (if Instagram -> `askDmTarget()`). |
+| **14** | 2193-2199 | Fallback for unrecognized speech (`>= 2` words -> `CONV_CONFIRM_SEARCH`; `< 2` words -> "Samajh nahi aaya...") | Offers Google search confirmation or prompts user to repeat (now includes `BUILD_TAG` in both cases). |
+
+---
+
+## Post-Fix Verification (`BUILD_TAG = "mini-build-2026-12-11-f"`)
+
+### Java File Line Count Comparison (Pre-Fix vs Post-Fix)
+
+| File | Pre-Fix Lines | Post-Fix Lines | Delta |
+| --- | ---: | ---: | ---: |
+| `JarvisSessionService.java` | 3022 | 3343 | +321 |
+| `JarvisPhonePlugin.java` | 1708 | 2017 | +309 |
+| `JarvisAccessibilityService.java` | 495 | 1149 | +654 |
+| `MainActivity.java` | 65 | 64 | -1 (trailing blank) |
+| `JarvisInteractionService.java` | 53 | 88 | +35 |
+| `JarvisRecognitionService.java` | 29 | 28 | -1 (trailing blank) |
+| **Total** | **5372** | **6689** | **+1317** |
+
+### Additions (Zero Features Removed)
+- **New Conversation State**: `CONV_CONFIRM_HEARD = 9` (Step **1A** + Step **13B**) — when STT top confidence is low (`0 < conf < 0.45`) and the utterance did not match any command, asks `"Thoda kam sunai diya ..., kya aapne ... kaha? Haan ya nahi"` before falling back.
+- **Confirmed Preserved**: All 9 original `CONV_*` states (`CONV_NONE`..`CONV_PICK_RESULT`) and every single command step (`1`, `1B`..`1G`, `2`, `3`, `4`, `4B`..`4F`, `5`, `6`, `5F`..`5M`, `5B`..`5E`, `6B`, `6C`, `7`, `8`, `9`, `10`, `11`, `12`, `13`, `14`) are intact.
+- **Web Chat Routing Added (`jarvis-phone.js` + `assistant-ui.js`)**: Intercepts `status`, `debug`, `diagnose`, `build`, `build tag`, `check karo`, and `phone help`/`voice help` cleanly while keeping `mic test`, `help`, `app ka status`, `bots status`, and all 173 `AssistantBrain` intents untouched (`173/173` passing).
+
