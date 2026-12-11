@@ -55,6 +55,9 @@ public class JarvisAccessibilityService extends AccessibilityService {
         try {
             AccessibilityServiceInfo info = getServiceInfo();
             if (info != null) {
+                info.eventTypes |= AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
+                        | AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
+                        | AccessibilityEvent.TYPE_WINDOWS_CHANGED;
                 info.flags |= AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
                         | AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS
                         | AccessibilityServiceInfo.FLAG_INCLUDE_NOT_IMPORTANT_VIEWS;
@@ -1496,6 +1499,22 @@ public class JarvisAccessibilityService extends AccessibilityService {
         Rect r = new Rect();
         target.getBoundsInScreen(r);
         return r.width() > 4 && r.height() > 4 && tap(r.centerX(), r.centerY());
+    }
+
+    /** Helper: tries exact match first, then substring match across multiple labels on a root node. */
+    private AccessibilityNodeInfo findByLabel(AccessibilityNodeInfo root, String[] labels, int depth) {
+        if (root == null || labels == null) return null;
+        for (String lbl : labels) {
+            if (lbl == null || lbl.isEmpty()) continue;
+            AccessibilityNodeInfo hit = findByLabel(root, lbl, true, depth);
+            if (hit != null) return hit;
+        }
+        for (String lbl : labels) {
+            if (lbl == null || lbl.isEmpty()) continue;
+            AccessibilityNodeInfo hit = findByLabel(root, lbl, false, depth);
+            if (hit != null) return hit;
+        }
+        return null;
     }
 
     /** Quick Settings panel me Wi-Fi / Bluetooth / Data / Hotspot / Airplane / Rotate / Dark Mode tile click karta hai. */
