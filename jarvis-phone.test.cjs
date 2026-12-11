@@ -23,6 +23,7 @@ test("matchChatDiagnostic matches bare and prefixed status/debug/diagnose comman
     "phone status batao",
     "jarvis ka status kya hai",
     "dibag",
+    "debag",
     "stetas",
     "dayagnos"
   ];
@@ -61,15 +62,15 @@ test("matchChatDiagnostic does not hijack existing AssistantBrain intents", () =
   }
 });
 
-test("BUILD_TAG is bumped to mini-build-2026-12-11-h", () => {
-  assert.equal(JarvisPhone.BUILD_TAG, "mini-build-2026-12-11-h");
+test("BUILD_TAG is bumped to mini-build-2026-12-11-l", () => {
+  assert.equal(JarvisPhone.BUILD_TAG, "mini-build-2026-12-11-l");
 });
 
 test("formatStatusReport formats DISABLED_OR_RESTRICTED with 3-step Restricted Settings guide, repeat warning, and 2 buttons", () => {
   const res = JarvisPhone.formatStatusReport(
     {
       native: true,
-      buildTag: "mini-build-2026-12-11-h",
+      buildTag: "mini-build-2026-12-11-l",
       accessibility: false,
       accessState: "DISABLED_OR_RESTRICTED",
       restrictedLikely: true,
@@ -81,24 +82,26 @@ test("formatStatusReport formats DISABLED_OR_RESTRICTED with 3-step Restricted S
     { callMe: "Sudip sir" }
   );
   assert.equal(res.bubbles.length, 1);
-  assert.match(res.bubbles[0], /mini-build-2026-12-11-h/);
+  assert.match(res.bubbles[0], /mini-build-2026-12-11-l/);
   assert.match(res.bubbles[0], /DISABLED_OR_RESTRICTED/);
   assert.match(res.bubbles[0], /Allow restricted settings/i);
+  assert.match(res.bubbles[0], /Har naya APK install karne ke baad ye dobara karna padta hai/i);
   assert.equal(res.cards.length, 1);
   const card = res.cards[0];
   assert.ok(card.rows.some((r) => /DISABLED_OR_RESTRICTED/.test(r)));
+  assert.ok(card.rows.some((r) => /Foreground app: none/.test(r)));
   assert.ok(card.rows.some((r) => /Allow restricted settings/i.test(r)));
-  assert.ok(card.rows.some((r) => /Har naye APK install/i.test(r)));
+  assert.ok(card.rows.some((r) => /Har naya APK install karne ke baad ye dobara karna padta hai/i.test(r)));
   assert.equal(card.actions.length, 2);
   assert.equal(card.actions[0].arg, "appinfo");
   assert.equal(card.actions[1].arg, "accessibility");
 });
 
-test("formatStatusReport formats CONNECTED with targetReadable and videoRows", () => {
+test("formatStatusReport formats CONNECTED with foregroundPkg, windowReadable, and videoRows", () => {
   const res = JarvisPhone.formatStatusReport(
     {
       native: true,
-      buildTag: "mini-build-2026-12-11-h",
+      buildTag: "mini-build-2026-12-11-l",
       accessibility: true,
       accessState: "CONNECTED",
       sdk: 34,
@@ -106,15 +109,20 @@ test("formatStatusReport formats CONNECTED with targetReadable and videoRows", (
       ttsReady: true,
       assistantReady: true,
       foregroundPkg: "com.google.android.youtube",
+      windowReadable: true,
       targetReadable: true,
       videoRows: 6,
-      diagnose: "AccessState: CONNECTED, foreground: com.google.android.youtube, targetReadable: YES, videoRows: 6"
+      diagnose: "AccessState: CONNECTED, foreground: com.google.android.youtube, windowReadable: YES, videoRows: 6"
     },
     { callMe: "Boss" }
   );
   assert.match(res.bubbles[0], /CONNECTED/);
+  assert.match(res.bubbles[0], /com\.google\.android\.youtube/);
+  assert.match(res.bubbles[0], /Window readable: YES/);
+  assert.match(res.bubbles[0], /videoRows: 6/);
   const rows = res.cards[0].rows;
   assert.ok(rows.some((r) => /com\.google\.android\.youtube/.test(r)));
+  assert.ok(rows.some((r) => /Window readable: YES/.test(r)));
   assert.ok(rows.some((r) => /videoRows: 6/.test(r)));
   assert.equal(res.cards[0].actions.length, 0);
 });
@@ -132,7 +140,7 @@ test("formatStatusReport formats ENABLED_BUT_NOT_CONNECTED with OFF->ON guidance
   const res = JarvisPhone.formatStatusReport(
     {
       native: true,
-      buildTag: "mini-build-2026-12-11-h",
+      buildTag: "mini-build-2026-12-11-l",
       accessibility: false,
       accessState: "ENABLED_BUT_NOT_CONNECTED",
       accessibilityEnabledInSettings: true,
@@ -141,13 +149,15 @@ test("formatStatusReport formats ENABLED_BUT_NOT_CONNECTED with OFF->ON guidance
       sdk: 35,
       micGranted: true,
       ttsReady: true,
-      assistantReady: true
+      assistantReady: true,
+      foregroundPkg: "com.studygame.jarvis"
     },
     { callMe: "Sudip sir" }
   );
   assert.match(res.bubbles[0], /ENABLED_BUT_NOT_CONNECTED/);
-  assert.match(res.bubbles[0], /off karke phir on karo/i);
+  assert.match(res.bubbles[0], /Accessibility on dikh rahi hai par connect nahi hui\. Jarvis ko ek baar off karke phir on karo/i);
   assert.ok(res.cards[0].rows.some((r) => /ENABLED_BUT_NOT_CONNECTED/.test(r)));
+  assert.ok(res.cards[0].rows.some((r) => /com\.studygame\.jarvis/.test(r)));
   assert.ok(res.cards[0].rows.some((r) => /Restricted/.test(r)));
   assert.equal(res.cards[0].actions.length, 3);
   assert.equal(res.cards[0].actions[0].arg, "accessibility");

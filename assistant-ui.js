@@ -593,13 +593,13 @@
   async function renderSetupWizard() {
     if (!el.wiz) return;
     const box = el.wiz;
-    let st = { native: false, buildTag: (window.JarvisPhone && window.JarvisPhone.BUILD_TAG) || "mini-build-2026-12-11-h" };
+    let st = { native: false, buildTag: (window.JarvisPhone && window.JarvisPhone.BUILD_TAG) || "mini-build-2026-12-11-l" };
     try {
       if (window.JarvisPhone && typeof window.JarvisPhone.status === "function") {
         st = await window.JarvisPhone.status();
       }
     } catch (e) {}
-    const tag = st.buildTag || "mini-build-2026-12-11-h";
+    const tag = st.buildTag || "mini-build-2026-12-11-l";
     const state = !st.native
       ? "WEB_BROWSER"
       : (st.accessState || (st.accessibility ? "CONNECTED" : (st.accessibilityEnabledInSettings ? "ENABLED_BUT_NOT_CONNECTED" : "DISABLED_OR_RESTRICTED")));
@@ -631,7 +631,7 @@
         '<div class="mw-step"><b>Step 1:</b> Neeche <b>1️⃣ App Info (Restricted)</b> dabao → upar right me <b>three dots (⋮)</b> → <b>Allow restricted settings</b> dabao.</div>' +
         '<div class="mw-step"><b>Step 2:</b> Wapas aakar <b>2️⃣ Accessibility (Jarvis ON)</b> dabao → Downloaded apps → <b>Jarvis</b> → <b>ON</b> karo.</div>' +
         '<div class="mw-step"><b>Step 3:</b> Wapas aao aur <b>🔄 Status Re-check</b> dabao — badge <b>🟢 CONNECTED</b> ho jayega!</div>' +
-        '<div class="mw-note">⚠️ <b>Important:</b> Sideloaded APK install/update karne par Android har baar Restricted Settings wapas lock kar deta hai — har naye APK install ke baad ye 2 step dobara karne padte hain.</div>' +
+        '<div class="mw-note">⚠️ <b>Important:</b> Har naya APK install karne ke baad ye dobara karna padta hai (Android sideloaded APK update par Restricted Settings reset kar deta hai).</div>' +
         '</div>';
     }
 

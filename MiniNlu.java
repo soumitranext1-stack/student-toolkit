@@ -1,8 +1,10 @@
 package __APP_ID__;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -11,10 +13,11 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * MiniNlu — Lightweight offline Hinglish (Roman Hindi + English) intent & slot parser.
- * Handles STT phonetic spelling variants, filler-word stripping, and token-level fuzzy matching
- * with NO fixed word-count limit, while preventing false-positive YouTube song searches or
- * bogus "naam ka app nahi mila" responses on conversational/garbled speech.
+ * MiniNlu — Pure-Java (zero Android dependencies) offline Hinglish NLU:
+ * - normalize(String): Devanagari->Roman, lowercase, compound & spelling canonicalization, filler removal
+ * - fuzzy token match: Levenshtein <= 1 for length 4-6, <= 2 for length >= 7, no word-count limit
+ * - classify(String) -> Intent { type, slots, confidence (0..1), normalized }
+ * - Safety guards: never turns random chatter into a YouTube/music search or bogus app error.
  */
 public final class MiniNlu {
 
@@ -26,79 +29,81 @@ public final class MiniNlu {
         SEARCH_IN_APP,
         SCROLL,
         MEDIA_CONTROL,
+        TIMER_ALARM,
+        CALL,
+        SETTINGS,
+        CALC,
+        NOTE,
+        SMALL_TALK,
         STATUS,
-        NONE
+        RESET_CONTEXT,
+        REPEAT_ACTION,
+        UNKNOWN
     }
 
-    public static final class IntentResult {
-        public final IntentType intent;
-        public final String position;   // FIRST, SECOND, THIRD, FOURTH, FIFTH, LAST, ABOVE, BELOW, ON_SCREEN
-        public final String query;      // song query or in-app search query
-        public final String appHint;    // youtube, vanced, yt_music, spotify, etc.
-        public final String appName;    // for OPEN_APP
-        public final String platform;   // instagram, whatsapp
-        public final String contact;    // DM recipient
-        public final String text;       // DM body text
-        public final String direction;  // UP, DOWN, LEFT, RIGHT, TOP
-        public final String action;     // NEXT, PREV, PAUSE, RESUME, TOGGLE
-        public final String normalized; // normalized Hinglish text for logging
+    public static final class Intent {
+        public final IntentType type;
+        public final Map<String, String> slots;
+        public final float confidence;
+        public final String normalized;
 
-        public IntentResult(
-                IntentType intent,
-                String position,
-                String query,
-                String appHint,
-                String appName,
-                String platform,
-                String contact,
-                String text,
-                String direction,
-                String action,
-                String normalized) {
-            this.intent = intent != null ? intent : IntentType.NONE;
-            this.position = position != null ? position : "";
-            this.query = query != null ? query : "";
-            this.appHint = appHint != null ? appHint : "";
-            this.appName = appName != null ? appName : "";
-            this.platform = platform != null ? platform : "";
-            this.contact = contact != null ? contact : "";
-            this.text = text != null ? text : "";
-            this.direction = direction != null ? direction : "";
-            this.action = action != null ? action : "";
+        public Intent(IntentType type, Map<String, String> slots, float confidence, String normalized) {
+            this.type = type != null ? type : IntentType.UNKNOWN;
+            Map<String, String> copy = new LinkedHashMap<String, String>();
+            if (slots != null) {
+                for (Map.Entry<String, String> e : slots.entrySet()) {
+                    if (e.getKey() != null && e.getValue() != null && !e.getValue().isEmpty()) {
+                        copy.put(e.getKey(), e.getValue());
+                    }
+                }
+            }
+            this.slots = Collections.unmodifiableMap(copy);
+            float c = confidence;
+            if (c < 0f) c = 0f;
+            if (c > 1f) c = 1f;
+            this.confidence = c;
             this.normalized = normalized != null ? normalized : "";
         }
 
-        public static IntentResult none(String normalized) {
-            return new IntentResult(IntentType.NONE, "", "", "", "", "", "", "", "", "", normalized);
+        public String slot(String key) {
+            if (key == null) return "";
+            String v = slots.get(key);
+            return v != null ? v : "";
+        }
+
+        public static Intent unknown(String normalized) {
+            return new Intent(IntentType.UNKNOWN, null, 0f, normalized);
         }
 
         @Override
         public String toString() {
             StringBuilder sb = new StringBuilder();
-            sb.append("IntentResult{intent=").append(intent.name());
-            if (!position.isEmpty()) sb.append(", position=").append(position);
-            if (!query.isEmpty()) sb.append(", query='").append(query).append('\'');
-            if (!appHint.isEmpty()) sb.append(", appHint=").append(appHint);
-            if (!appName.isEmpty()) sb.append(", appName='").append(appName).append('\'');
-            if (!platform.isEmpty()) sb.append(", platform=").append(platform);
-            if (!contact.isEmpty()) sb.append(", contact='").append(contact).append('\'');
-            if (!text.isEmpty()) sb.append(", text='").append(text).append('\'');
-            if (!direction.isEmpty()) sb.append(", direction=").append(direction);
-            if (!action.isEmpty()) sb.append(", action=").append(action);
+            sb.append("Intent{type=").append(type.name());
+            sb.append(", confidence=").append(String.format(Locale.ENGLISH, "%.2f", confidence));
+            if (!slots.isEmpty()) {
+                sb.append(", slots=").append(slots.toString());
+            }
             sb.append('}');
             return sb.toString();
         }
     }
 
+    private static final Map<Character, String> DEVA_CONS = new HashMap<Character, String>();
+    private static final Map<Character, String> DEVA_VOW = new HashMap<Character, String>();
+    private static final Map<Character, String> DEVA_MATRA = new HashMap<Character, String>();
+
     private static final Map<String, String> SPELLING_MAP = new HashMap<String, String>();
     private static final Set<String> FILLER_WORDS = new HashSet<String>();
     private static final Set<String> SENTENCE_VERBS_AND_NOISE = new HashSet<String>();
+
     private static final String[] FUZZY_KEYWORDS = new String[]{
             "neeche", "upar", "wala", "video", "screen", "chalao", "pehla", "dusra",
             "teesra", "chautha", "paanchva", "aakhri", "dikh", "gaana", "music",
             "youtube", "vanced", "revanced", "spotify", "instagram", "whatsapp",
             "message", "search", "scroll", "swipe", "status", "debug", "diagnose",
-            "pause", "resume", "previous", "agla", "pichla", "kholo", "bhejo"
+            "pause", "resume", "previous", "agla", "pichla", "kholo", "bhejo",
+            "timer", "alarm", "bluetooth", "brightness", "hotspot", "flashlight",
+            "volume", "battery", "weather", "mausam", "calculator", "accessibility"
     };
 
     private static final String[] KNOWN_APPS = new String[]{
@@ -111,6 +116,25 @@ public final class MiniNlu {
     };
 
     static {
+        // Devanagari transliteration maps (reused by JarvisPhonePlugin.devaToRoman)
+        DEVA_CONS.put('\u0915', "k"); DEVA_CONS.put('\u0916', "kh"); DEVA_CONS.put('\u0917', "g"); DEVA_CONS.put('\u0918', "gh"); DEVA_CONS.put('\u0919', "ng");
+        DEVA_CONS.put('\u091A', "ch"); DEVA_CONS.put('\u091B', "chh"); DEVA_CONS.put('\u091C', "j"); DEVA_CONS.put('\u091D', "jh"); DEVA_CONS.put('\u091E', "n");
+        DEVA_CONS.put('\u091F', "t"); DEVA_CONS.put('\u0920', "th"); DEVA_CONS.put('\u0921', "d"); DEVA_CONS.put('\u0922', "dh"); DEVA_CONS.put('\u0923', "n");
+        DEVA_CONS.put('\u0924', "t"); DEVA_CONS.put('\u0925', "th"); DEVA_CONS.put('\u0926', "d"); DEVA_CONS.put('\u0927', "dh"); DEVA_CONS.put('\u0928', "n");
+        DEVA_CONS.put('\u092A', "p"); DEVA_CONS.put('\u092B', "ph"); DEVA_CONS.put('\u092C', "b"); DEVA_CONS.put('\u092D', "bh"); DEVA_CONS.put('\u092E', "m");
+        DEVA_CONS.put('\u092F', "y"); DEVA_CONS.put('\u0930', "r"); DEVA_CONS.put('\u0932', "l"); DEVA_CONS.put('\u0935', "v"); DEVA_CONS.put('\u0936', "sh");
+        DEVA_CONS.put('\u0937', "sh"); DEVA_CONS.put('\u0938', "s"); DEVA_CONS.put('\u0939', "h");
+        DEVA_CONS.put('\u0958', "q"); DEVA_CONS.put('\u0959', "kh"); DEVA_CONS.put('\u095A', "g"); DEVA_CONS.put('\u095B', "z");
+        DEVA_CONS.put('\u095C', "r"); DEVA_CONS.put('\u095D', "rh"); DEVA_CONS.put('\u095E', "f"); DEVA_CONS.put('\u0933', "l");
+
+        DEVA_VOW.put('\u0905', "a"); DEVA_VOW.put('\u0906', "a"); DEVA_VOW.put('\u0907', "i"); DEVA_VOW.put('\u0908', "i");
+        DEVA_VOW.put('\u0909', "u"); DEVA_VOW.put('\u090A', "u"); DEVA_VOW.put('\u090B', "ri"); DEVA_VOW.put('\u090F', "e");
+        DEVA_VOW.put('\u0910', "ai"); DEVA_VOW.put('\u0913', "o"); DEVA_VOW.put('\u0914', "au"); DEVA_VOW.put('\u0911', "o"); DEVA_VOW.put('\u090D', "e");
+
+        DEVA_MATRA.put('\u093E', "a"); DEVA_MATRA.put('\u093F', "i"); DEVA_MATRA.put('\u0940', "i"); DEVA_MATRA.put('\u0941', "u");
+        DEVA_MATRA.put('\u0942', "u"); DEVA_MATRA.put('\u0943', "ri"); DEVA_MATRA.put('\u0947', "e"); DEVA_MATRA.put('\u0948', "ai");
+        DEVA_MATRA.put('\u094B', "o"); DEVA_MATRA.put('\u094C', "au"); DEVA_MATRA.put('\u0949', "o"); DEVA_MATRA.put('\u0945', "e");
+
         // Directional / positional variants
         putAll(SPELLING_MAP, "neeche", "niche", "neeche", "nichay", "neche", "nichhe", "neechay", "nichey", "below");
         putAll(SPELLING_MAP, "upar", "upar", "ooper", "oopar", "upper", "uppar", "uper");
@@ -127,7 +151,7 @@ public final class MiniNlu {
         putAll(SPELLING_MAP, "teesra", "teesra", "tisra", "teesre", "tisre", "third", "3rd");
         putAll(SPELLING_MAP, "chautha", "chautha", "chotha", "chauthe", "fourth", "4th");
         putAll(SPELLING_MAP, "paanchva", "paanchva", "panchva", "paanchwa", "panchwa", "fifth", "5th");
-        putAll(SPELLING_MAP, "last", "last", "aakhri", "akhri", "aakhiri", "akhiri", "end");
+        putAll(SPELLING_MAP, "last", "last", "aakhri", "akhri", "aakhiri", "akhiri");
 
         // Action verbs
         putAll(SPELLING_MAP, "chalao", "chalao", "chalau", "chalu", "chaloo", "chala", "chla", "play", "lagao", "laga", "bajao", "baja", "sunao", "suna");
@@ -138,7 +162,7 @@ public final class MiniNlu {
         putAll(SPELLING_MAP, "scroll", "scroll", "skrol", "scrol", "skroll");
         putAll(SPELLING_MAP, "swipe", "swipe", "swaip", "svaip");
 
-        // Media / music words
+        // Media / apps
         putAll(SPELLING_MAP, "gaana", "gaana", "gana", "gane", "gaane", "song", "songs", "geet", "sangeet", "bhajan", "track", "music", "myuzik");
         putAll(SPELLING_MAP, "youtube", "youtube", "utube", "yutyub", "yt");
         putAll(SPELLING_MAP, "vanced", "vanced", "vanished", "vanish", "vance", "banced", "bance", "vansh");
@@ -147,30 +171,38 @@ public final class MiniNlu {
         putAll(SPELLING_MAP, "instagram", "instagram", "insta", "instgram", "instagrm");
         putAll(SPELLING_MAP, "whatsapp", "whatsapp", "watsapp", "whatsap", "vhatsapp", "vhatsaep", "watsp");
 
-        // Diagnostics
+        // Utility & diagnostics
         putAll(SPELLING_MAP, "debug", "debug", "dibag", "debag", "deebag", "diagnose", "dayagnos", "diagnos");
         putAll(SPELLING_MAP, "status", "status", "stetas", "statas", "stetus");
+        putAll(SPELLING_MAP, "torch", "torch", "tourch", "torcha", "flashlight");
+        putAll(SPELLING_MAP, "volume", "volume", "volyum", "awaaz", "awaz", "aawaz");
+        putAll(SPELLING_MAP, "bluetooth", "bluetooth", "blutooth", "blututh");
+        putAll(SPELLING_MAP, "battery", "battery", "baitri", "batry");
+        putAll(SPELLING_MAP, "timer", "timer", "taimar");
+        putAll(SPELLING_MAP, "alarm", "alarm", "alaram");
+        putAll(SPELLING_MAP, "wahi", "wahi", "wohi", "vahi", "vohi", "same");
+        putAll(SPELLING_MAP, "dobara", "dobara", "dubara", "phirse", "again");
+        putAll(SPELLING_MAP, "bhool", "bhool", "bhul", "forget");
 
-        // Filler words
+        // Filler words removed by normalize()
         String[] fillers = new String[]{
-                "bhai", "bhaiya", "yaar", "yar", "sir", "boss", "please", "pls", "plz",
-                "zara", "jara", "jo", "ka", "ki", "ke", "ko", "abhi", "usako", "usko",
-                "isko", "isako", "use", "ise", "wo", "woh", "ye", "yeh", "yah", "par",
-                "pe", "me", "mein", "hai", "hain", "ho", "na", "to", "toh", "bhi", "ek",
-                "kar", "karo", "do", "de", "dijiye", "dena", "raha", "rahi", "rahe", "se", "tha", "thi"
+                "bhai", "bhaiya", "yaar", "yar", "sir", "boss", "mini", "jarvis",
+                "please", "pls", "plz", "zara", "jara", "jo", "abhi", "na", "to", "toh"
         };
         for (String f : fillers) FILLER_WORDS.add(f);
 
-        // Words that signal a full sentence/chatter rather than a short app name
-        String[] verbs = new String[]{
-                "hai", "hain", "nahi", "nahin", "nhi", "mat", "raha", "rahi", "rahe",
-                "dikh", "chalao", "chala", "play", "bhejo", "bhej", "likho", "likh",
-                "video", "screen", "wala", "usko", "usako", "isko", "jo", "abhi",
-                "bhai", "yaar", "kya", "kyun", "kaise", "kab", "kahan", "kaun",
-                "gaana", "song", "music", "result", "scroll", "swipe", "pause", "next",
-                "neeche", "upar", "pehla", "dusra", "teesra", "last", "aakhri", "hit"
+        // Words that signal a sentence/verb/noise rather than a short app name
+        String[] verbsAndNoise = new String[]{
+                "hai", "hain", "ho", "tha", "thi", "the", "nahi", "nahin", "nhi", "mat", "not", "no", "yes", "haan",
+                "raha", "rahi", "rahe", "dikh", "chalao", "chala", "chalu", "play", "lagao", "laga", "bajao", "sunao",
+                "kholo", "khol", "open", "launch", "start", "bhejo", "bhej", "send", "likho", "likh", "karo", "kar", "karna",
+                "jao", "aao", "dekho", "batao", "bolo", "suno", "ruko", "roko", "band", "hatao", "mitao", "padho", "dabao",
+                "search", "dhundo", "khojo", "video", "screen", "wala", "usko", "usako", "isko", "jo", "abhi", "bhai", "yaar",
+                "kya", "kyun", "kaise", "kab", "kahan", "kaun", "gaana", "song", "music", "result", "scroll", "swipe", "pause",
+                "resume", "next", "neeche", "upar", "pehla", "dusra", "teesra", "chautha", "last", "aakhri", "hit", "this", "that",
+                "dobara", "wahi", "bhool", "context", "reset"
         };
-        for (String v : verbs) SENTENCE_VERBS_AND_NOISE.add(v);
+        for (String v : verbsAndNoise) SENTENCE_VERBS_AND_NOISE.add(v);
     }
 
     private static void putAll(Map<String, String> map, String canonical, String... variants) {
@@ -182,13 +214,89 @@ public final class MiniNlu {
     private MiniNlu() {
     }
 
-    /** Basic cleanup + wake-word stripping (keeps original words for slot extraction). */
+    /** Pure-Java Devanagari -> Roman Hinglish transliteration (reused across the app). */
+    public static String devaToRoman(String text) {
+        if (text == null || text.isEmpty()) return "";
+        boolean hasDeva = false;
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (c >= '\u0900' && c <= '\u097F') {
+                hasDeva = true;
+                break;
+            }
+        }
+        if (!hasDeva) return text.trim();
+        StringBuilder out = new StringBuilder(text.length());
+        int len = text.length();
+        for (int i = 0; i < len; i++) {
+            char ch = text.charAt(i);
+            if (ch >= '\u0966' && ch <= '\u096F') {
+                out.append((char) ('0' + (ch - '\u0966')));
+                continue;
+            }
+            if (DEVA_VOW.containsKey(ch)) {
+                out.append(DEVA_VOW.get(ch));
+                continue;
+            }
+            if (ch == '\u0902' || ch == '\u0901') {
+                out.append('n');
+                continue;
+            }
+            if (ch == '\u0903') {
+                out.append('h');
+                continue;
+            }
+            if (ch == '\u0964' || ch == '\u0965') {
+                out.append(' ');
+                continue;
+            }
+            if (ch == '\u200c' || ch == '\u200d' || ch == '\u093C') continue;
+            if (DEVA_CONS.containsKey(ch)) {
+                String r = DEVA_CONS.get(ch);
+                int j = i + 1;
+                if (j < len && text.charAt(j) == '\u093C') {
+                    if (ch == '\u091C') r = "z";
+                    else if (ch == '\u092B') r = "f";
+                    else if (ch == '\u0915') r = "q";
+                    j++;
+                }
+                char next = j < len ? text.charAt(j) : 0;
+                if (next == '\u094D') {
+                    out.append(r);
+                    i = j;
+                    continue;
+                }
+                if (next != 0 && DEVA_MATRA.containsKey(next)) {
+                    out.append(r).append(DEVA_MATRA.get(next));
+                    i = j;
+                    continue;
+                }
+                boolean atEnd = (j >= len || !(text.charAt(j) >= '\u0900' && text.charAt(j) <= '\u097F')
+                        || text.charAt(j) == '\u0902' || text.charAt(j) == '\u0901' || text.charAt(j) == '\u0964');
+                out.append(r);
+                if (!atEnd) out.append('a');
+                i = j - 1;
+                continue;
+            }
+            if (DEVA_MATRA.containsKey(ch)) {
+                out.append(DEVA_MATRA.get(ch));
+                continue;
+            }
+            out.append(ch);
+        }
+        return out.toString().replaceAll("\\s+", " ").trim();
+    }
+
+    /** Basic cleanup: Devanagari->Roman, lowercase, punctuation cleanup, wake-word & compound normalization. */
     public static String cleanRaw(String raw) {
         if (raw == null) return "";
-        String s = raw.toLowerCase(Locale.ROOT)
+        String roman = devaToRoman(raw);
+        String s = roman.toLowerCase(Locale.ROOT)
                 .replaceAll("(\\d)\\.(\\d)", "$1dotnumx$2")
+                .replaceAll("(\\d):(\\d{2})", "$1colonx$2")
                 .replaceAll("[^a-z0-9\\s+]", " ")
                 .replace("dotnumx", ".")
+                .replace("colonx", ":")
                 .replaceAll("\\s+", " ")
                 .trim();
         s = s.replaceFirst("^(?:hey|ok|okay|hi|hello|oye|suno)\\s+(?:mini|jarvis)\\s+", "");
@@ -198,6 +306,8 @@ public final class MiniNlu {
         s = s.replaceAll("\\bwhats\\s+app\\b", "whatsapp");
         s = s.replaceAll("\\bre\\s+vanced\\b", "revanced");
         s = s.replaceAll("\\bre\\s+vanished\\b", "revanced");
+        s = s.replaceAll("\\bwi\\s+fi\\b", "wifi");
+        s = s.replaceAll("\\bwai\\s+fai\\b", "wifi");
         s = s.replaceAll("\\bd\\s+bug\\b", "debug");
         s = s.replaceAll("\\bde\\s+bug\\b", "debug");
         s = s.replaceAll("\\bupar\\s*wala\\b", "upar wala");
@@ -207,14 +317,17 @@ public final class MiniNlu {
         return s.replaceAll("\\s+", " ").trim();
     }
 
-    /** Canonicalizes a single token using exact map first, then bounded Levenshtein fuzzy match. */
+    /**
+     * Canonicalizes a single token: exact spelling map first, then fuzzy token match:
+     * Levenshtein <= 1 for tokens of length 4..6, <= 2 for longer (>= 7).
+     */
     public static String canonicalToken(String tok) {
         if (tok == null || tok.isEmpty()) return "";
         String direct = SPELLING_MAP.get(tok);
         if (direct != null) return direct;
         int len = tok.length();
         if (len < 4) return tok;
-        int maxDist = len <= 5 ? 1 : 2;
+        int maxDist = len <= 6 ? 1 : 2;
         String best = null;
         int bestDist = maxDist + 1;
         for (String kw : FUZZY_KEYWORDS) {
@@ -228,32 +341,32 @@ public final class MiniNlu {
         return best != null ? best : tok;
     }
 
-    /** Produces space-joined canonicalized string for intent matching. */
-    public static String normalizeHinglish(String raw) {
-        String clean = cleanRaw(raw);
-        if (clean.isEmpty()) return "";
-        String[] parts = clean.split("\\s+");
+    /**
+     * Full normalizer: Devanagari->Roman, lowercase, multi-word play/open canonicalization,
+     * spelling variant + fuzzy canonicalization, and filler word removal.
+     */
+    public static String normalize(String raw) {
+        String s = cleanRaw(raw);
+        if (s.isEmpty()) return "";
+        // Multi-word action canonicalization
+        s = s.replaceAll("\\b(?:chala\\s+do|chala\\s+de|chala\\s+dena|laga\\s+do|laga\\s+de|play\\s+karo|play\\s+kar\\s+do|baja\\s+do|suna\\s+do)\\b", "chalao");
+        s = s.replaceAll("\\b(?:khol\\s+do|khol\\s+de|open\\s+karo|open\\s+kar\\s+do)\\b", "kholo");
+        s = s.replaceAll("\\b(?:bhej\\s+do|bhej\\s+de|send\\s+karo|send\\s+kar\\s+do)\\b", "bhejo");
+        String[] parts = s.split("\\s+");
         StringBuilder sb = new StringBuilder();
         for (int i = 0; i < parts.length; i++) {
-            if (i > 0) sb.append(' ');
-            sb.append(canonicalToken(parts[i]));
+            String tok = parts[i];
+            if (tok.isEmpty() || FILLER_WORDS.contains(tok)) continue;
+            String canon = canonicalToken(tok);
+            if (canon.isEmpty() || FILLER_WORDS.contains(canon)) continue;
+            if (sb.length() > 0) sb.append(' ');
+            sb.append(canon);
         }
         return sb.toString();
     }
 
-    /** Strips Hinglish filler words from canonicalized tokens. */
-    public static List<String> stripFillers(String[] canonicalTokens) {
-        List<String> out = new ArrayList<String>();
-        for (String t : canonicalTokens) {
-            if (!t.isEmpty() && !FILLER_WORDS.contains(t)) {
-                out.add(t);
-            }
-        }
-        return out;
-    }
-
     /**
-     * Guardrail: returns true ONLY when a phrase looks like a plausible short app name
+     * Safety guardrail: returns true ONLY when a phrase looks like a plausible short app name
      * (<= 3 words, no sentence verbs/chatter/negations). Prevents "<sentence> naam ka app nahi mila".
      */
     public static boolean isSafeAppCandidate(String rawPhrase) {
@@ -273,104 +386,352 @@ public final class MiniNlu {
         return true;
     }
 
-    /** Main entry point: parses Hinglish voice command into structured IntentResult. */
-    public static IntentResult parse(String rawInput) {
+    /** Main classifier: returns Intent { type, slots, confidence (0..1), normalized }. */
+    public static Intent classify(String rawInput) {
         String clean = cleanRaw(rawInput);
-        if (clean.isEmpty()) return IntentResult.none("");
+        String norm = normalize(rawInput);
+        if (clean.isEmpty()) return Intent.unknown("");
 
         String[] rawTokens = clean.split("\\s+");
-        String[] canonTokens = new String[rawTokens.length];
+        String[] normTokens = norm.isEmpty() ? new String[0] : norm.split("\\s+");
         Set<String> canonSet = new HashSet<String>();
-        StringBuilder canonSb = new StringBuilder();
-        for (int i = 0; i < rawTokens.length; i++) {
-            canonTokens[i] = canonicalToken(rawTokens[i]);
-            canonSet.add(canonTokens[i]);
-            if (i > 0) canonSb.append(' ');
-            canonSb.append(canonTokens[i]);
+        for (String t : normTokens) {
+            canonSet.add(t);
         }
-        String norm = canonSb.toString();
-        List<String> core = stripFillers(canonTokens);
-
-        // Quick bail-out for non-NLU special domains handled by dedicated regex steps in JarvisSessionService
-        // (timers, alarms, calculator, tables, percent, weather, navigation, notes, torch, volume, battery, time, date, screenshot, translate, settings)
-        if (isSpecializedUtilityCommand(clean, norm)) {
-            return IntentResult.none(norm);
+        List<String> core = new ArrayList<String>();
+        for (String t : normTokens) {
+            if (!isExtraStopword(t)) core.add(t);
         }
 
         // 1. STATUS / DEBUG
-        if (isStatusIntent(clean, norm, canonTokens)) {
-            return new IntentResult(IntentType.STATUS, "", "", "", "", "", "", "", "", "", norm);
+        if (isStatusIntent(clean, norm, normTokens)) {
+            return new Intent(IntentType.STATUS, null, 0.98f, norm);
         }
 
-        // 2. SEND_MESSAGE (Instagram / WhatsApp DM)
-        IntentResult dm = parseSendMessage(clean, norm, canonSet);
+        // 1B. RESET_CONTEXT ("reset context", "sab bhool jao")
+        Intent resetCtx = parseResetContext(clean, norm);
+        if (resetCtx != null) return resetCtx;
+
+        // 1C. CONTEXT REPEAT SONG ("wahi gaana dobara chalao", "wahi gaana phir se")
+        Intent repeatSong = parseRepeatSong(clean, norm, canonSet);
+        if (repeatSong != null) return repeatSong;
+
+        // 1D. CONTEXT REPEAT ACTION ("dobara", "dobara karo", "phir se karo") — does NOT hijack "dobara bolo"
+        Intent repeatAct = parseRepeatAction(clean, norm);
+        if (repeatAct != null) return repeatAct;
+
+        // 2. TIMER_ALARM (before PLAY_SONG so "5 minute ka timer lagao" is never PLAY_SONG)
+        Intent timerAlarm = parseTimerAlarm(clean, norm, canonSet);
+        if (timerAlarm != null) return timerAlarm;
+
+        // 3. CALC (arithmetic, percentage, multiplication table)
+        Intent calc = parseCalc(clean, norm);
+        if (calc != null) return calc;
+
+        // 4. NOTE (yaad rakho / notes sunao / notes delete)
+        Intent note = parseNote(clean, norm);
+        if (note != null) return note;
+
+        // 5. CALL (phone number or contact name)
+        Intent call = parseCall(clean, norm);
+        if (call != null) return call;
+
+        // 6. SETTINGS (wifi, bluetooth, torch, volume, silent/vibrate, brightness, hotspot, etc.)
+        Intent settings = parseSettings(clean, norm, canonSet);
+        if (settings != null) return settings;
+
+        // 7. SEND_MESSAGE (Instagram / WhatsApp DM)
+        Intent dm = parseSendMessage(clean, norm, canonSet);
         if (dm != null) return dm;
 
-        // 3. SEARCH_IN_APP ("yahan search karo X", "isme X dhundo")
-        IntentResult inApp = parseSearchInApp(clean, norm);
+        // 8. SEARCH_IN_APP ("yahan search karo X", "isme X dhundo")
+        Intent inApp = parseSearchInApp(clean, norm);
         if (inApp != null) return inApp;
 
-        // 4. PLAY_VISIBLE_ITEM (search results + home feed; NO word-count limit!)
-        IntentResult vis = parsePlayVisibleItem(clean, norm, canonTokens, canonSet, core);
+        // 9. PLAY_VISIBLE_ITEM (search results + home feed; NO word-count limit!)
+        Intent vis = parsePlayVisibleItem(clean, norm, canonSet, core);
         if (vis != null) return vis;
 
-        // 5. SCROLL / SWIPE
-        IntentResult scr = parseScroll(clean, norm, canonSet);
+        // 10. SCROLL / SWIPE
+        Intent scr = parseScroll(clean, norm, canonSet);
         if (scr != null) return scr;
 
-        // 6. MEDIA_CONTROL (next / prev / pause / resume)
-        IntentResult mc = parseMediaControl(clean, norm, canonSet);
+        // 11. MEDIA_CONTROL (next / prev / pause / resume)
+        Intent mc = parseMediaControl(clean, norm, canonSet);
         if (mc != null) return mc;
 
-        // 7. PLAY_SONG (STRICT music intent — NEVER turns random chatter into a song search!)
-        IntentResult song = parsePlaySong(clean, norm, rawTokens, canonTokens, canonSet);
+        // 12. PLAY_SONG (STRICT music intent — NEVER turns random chatter into a song search!)
+        Intent song = parsePlaySong(clean, norm, rawTokens, canonSet);
         if (song != null) return song;
 
-        // 8. OPEN_APP (STRICT app intent — NEVER emits OPEN_APP on multi-word chatter/verbs!)
-        IntentResult app = parseOpenApp(clean, norm, rawTokens, canonTokens, canonSet);
+        // 13. OPEN_APP (STRICT app intent — NEVER emits OPEN_APP on multi-word chatter/verbs!)
+        Intent app = parseOpenApp(clean, norm, rawTokens, canonSet);
         if (app != null) return app;
 
-        return IntentResult.none(norm);
+        // 14. SMALL_TALK (greetings, time, date, battery, joke, thanks, help, bye)
+        Intent st = parseSmallTalk(clean, norm, canonSet);
+        if (st != null) return st;
+
+        return Intent.unknown(norm);
     }
 
-    private static boolean isSpecializedUtilityCommand(String clean, String norm) {
-        if (clean.matches(".*\\b(timer|alarm|pomodoro|padhai\\s*timer|study\\s*timer|screenshot|screen\\s*shot|skrinshot|torch|tourch|flashlight|volume|volyum|awaaz|awaz|battery|baitri|mausam|weather|barish|rasta|route|navigate|navigation|table|pahada|percent|pratishat|translate|yaad\\s*rakho|note\\s*karo|notes|joke|chutkula|sikka|coin|dice|pasa|silent\\s*mode|vibrate\\s*mode|ring\\s*mode|selfie|photo\\s*lo|photo\\s*khicho|screen\\s*padho|buttons\\s*batao|skip\\s*ad|full\\s*screen|fullscreen|10\\s*second|das\\s*second|notification|quick\\s*settings|power\\s*menu|split\\s*screen|pichla\\s*app|last\\s*app|back\\s*jao|home\\s*screen|recent|recents|lock\\s*screen|phone\\s*lock|screen\\s*lock|dobara\\s*bol|repeat|help|madad|options\\s*batao|results\\s*batao|list\\s*batao|kya\\s*kya\\s*mila)\\b.*")) {
-            return true;
-        }
-        // Math / call / Google search / settings toggles handled directly by JarvisSessionService
-        if (clean.matches(".*\\b(plus|minus|guna|multiply|divide|bhag|google\\s*par\\s*search|google\\s*search|wifi|wi\\s*fi|bluetooth|hotspot|airplane|flight\\s*mode|dark\\s*mode|auto\\s*rotate|location|gps|brightness|accessibility|call|dial)\\b.*")) {
-            return true;
-        }
-        if (clean.matches("^(back|home|time|date|today|bye|cancel|exit|close|band\\s*karo|stop|likho\\s+.+|type\\s+.+|.+\\s+dabao|.+\\s+click\\s*karo|like\\s*karo|subscribe\\s*karo)$")) {
-            return true;
-        }
-        return false;
+    private static boolean isExtraStopword(String t) {
+        return t.equals("ka") || t.equals("ki") || t.equals("ke") || t.equals("ko")
+                || t.equals("par") || t.equals("pe") || t.equals("me") || t.equals("mein")
+                || t.equals("hai") || t.equals("hain") || t.equals("ho") || t.equals("se")
+                || t.equals("ek") || t.equals("bhi") || t.equals("kar") || t.equals("karo")
+                || t.equals("do") || t.equals("de") || t.equals("raha") || t.equals("rahi")
+                || t.equals("rahe") || t.equals("ye") || t.equals("yeh") || t.equals("yah")
+                || t.equals("wo") || t.equals("woh") || t.equals("usko") || t.equals("usako")
+                || t.equals("isko") || t.equals("isako") || t.equals("use") || t.equals("ise");
     }
 
     private static boolean hasNegationOrConfusion(String clean) {
         return clean.matches(".*\\b(nahi\\s*hai|nahin\\s*hai|nhi\\s*hai|open\\s*hai\\s*nahi|open\\s*hai\\s*nahin|khula\\s*nahi|khula\\s*nahin|kaam\\s*nahi|samajh\\s*nahi|nahi\\s*chal|nahin\\s*chal|mat\\s*chala|mat\\s*khol)\\b.*");
     }
 
-    private static boolean isStatusIntent(String clean, String norm, String[] canonTokens) {
+    private static boolean looksLikeStateStatement(String clean) {
+        return clean.matches(".*\\b(open\\s+hai|khula\\s+hai|band\\s+hai|chal\\s+raha\\s+hai|chal\\s+rahi\\s+hai|video\\s+hai|kya\\s+hai|kyun\\s+nahi|kaisa\\s+hai|kya\\s+hua)\\b.*");
+    }
+
+    private static boolean isStatusIntent(String clean, String norm, String[] normTokens) {
         if (norm.matches("^(status|debug|check\\s*karo|kya\\s*problem|kya\\s*dikh\\s*raha|build\\s*tag|mini\\s*status|mini\\s*debug|jarvis\\s*status|jarvis\\s*debug|phone\\s*status|accessibility\\s*status)$")) {
             return true;
         }
-        if (canonTokens.length == 1 && ("status".equals(canonTokens[0]) || "debug".equals(canonTokens[0]))) {
+        if (normTokens.length == 1 && ("status".equals(normTokens[0]) || "debug".equals(normTokens[0]))) {
             return true;
         }
-        if (canonTokens.length <= 4 && (norm.contains("status") || norm.contains("debug"))
+        if (normTokens.length <= 4 && (norm.contains("status") || norm.contains("debug"))
                 && !clean.contains("whatsapp") && !clean.contains("relationship") && !clean.contains("bots")) {
             return true;
         }
         return false;
     }
 
-    private static IntentResult parseSendMessage(String clean, String norm, Set<String> canonSet) {
+    private static Intent parseResetContext(String clean, String norm) {
+        if (clean.matches(".*\\b(reset\\s*context|context\\s*reset|context\\s*clear|clear\\s*context|sab\\s*(kuch\\s*)?(bhool|bhul)\\s*jao|yaadasht\\s*(mitao|clear|saaf|reset)|memory\\s*(clear|reset)|forget\\s*(everything|all|context))\\b.*")) {
+            return new Intent(IntentType.RESET_CONTEXT, null, 0.98f, norm);
+        }
+        return null;
+    }
+
+    private static Intent parseRepeatSong(String clean, String norm, Set<String> canonSet) {
+        if (hasNegationOrConfusion(clean)) return null;
+        boolean hasSong = canonSet.contains("gaana");
+        if (!hasSong) return null;
+        boolean hasRepeatWord = clean.matches(".*\\b(dobara|dubara|phir\\s*se|fir\\s*se|phirse|again|ek\\s*baar\\s*aur)\\b.*");
+        boolean hasSameWord = clean.matches(".*\\b(wahi|wohi|vahi|vohi|same)\\b.*");
+        boolean hasPlay = canonSet.contains("chalao");
+        if ((hasSameWord && (hasRepeatWord || hasPlay || clean.matches(".*\\b(wahi|wohi|vahi|vohi|same)\\s+(gaana|gana|song|music|track)\\b.*")))
+                || (hasRepeatWord && (hasPlay || clean.matches(".*\\b(gaana|gana|song|music|track)\\s+(dobara|dubara|phir\\s*se|fir\\s*se|again)\\b.*")))) {
+            Map<String, String> slots = new LinkedHashMap<String, String>();
+            slots.put("repeat", "last");
+            String appHint = detectMusicAppHint(clean, canonSet);
+            if (!appHint.isEmpty()) slots.put("app", appHint);
+            return new Intent(IntentType.PLAY_SONG, slots, 0.96f, norm);
+        }
+        return null;
+    }
+
+    private static Intent parseRepeatAction(String clean, String norm) {
+        if (hasNegationOrConfusion(clean)) return null;
+        // Keep "dobara bolo" / "phir se bol" / "kya bola" for TTS speech repeat!
+        if (clean.matches(".*\\b(bol|bolo|bola|kaha|suna)\\b.*")) return null;
+        if (clean.matches("^(dobara|dubara|phir\\s*se|fir\\s*se|phirse|again|ek\\s*baar\\s*aur)(\\s+(karo|kar\\s*do|kar\\s*de|chalao|chala\\s*do))?$")
+                || clean.matches("^(wahi|wohi|vahi|vohi|same)(\\s+(kaam|action|cheez|chiz))?\\s+(dobara|dubara|phir\\s*se|fir\\s*se|phirse|again)(\\s+(karo|kar\\s*do|kar\\s*de|chalao|chala\\s*do))?$")
+                || clean.matches("^(repeat\\s*(last\\s*)?(action|command)|last\\s*(action|command)\\s*(dobara|repeat|phir\\s*se)(\\s*karo)?)$")) {
+            Map<String, String> slots = new LinkedHashMap<String, String>();
+            slots.put("target", "last");
+            return new Intent(IntentType.REPEAT_ACTION, slots, 0.95f, norm);
+        }
+        return null;
+    }
+
+    private static Intent parseTimerAlarm(String clean, String norm, Set<String> canonSet) {
+        if (clean.matches(".*\\b(pomodoro|padhai\\s*timer|study\\s*timer|study\\s*mode)\\b.*")) {
+            Map<String, String> slots = new LinkedHashMap<String, String>();
+            slots.put("action", "timer");
+            slots.put("number", "25 min");
+            return new Intent(IntentType.TIMER_ALARM, slots, 0.95f, norm);
+        }
+        // Sleep timer ("10 minute baad gaana band karo")
+        if (clean.matches(".*\\b(minute|min|mint|ghanta|ghante|hour)\\s*(baad|bad|ke\\s*baad)\\b.*\\b(band|pause|stop|bandh)\\b.*")) {
+            Map<String, String> slots = new LinkedHashMap<String, String>();
+            slots.put("action", "timer");
+            Matcher dm = Pattern.compile("(\\d+|ek|do|teen|char|chaar|paanch|panch|das|pandrah|bees|tees)\\s*(minute|min|mint|ghanta|ghante|hour)").matcher(clean);
+            if (dm.find()) slots.put("number", dm.group(1) + " " + dm.group(2));
+            return new Intent(IntentType.TIMER_ALARM, slots, 0.92f, norm);
+        }
+        if (canonSet.contains("timer") && !hasNegationOrConfusion(clean)) {
+            Map<String, String> slots = new LinkedHashMap<String, String>();
+            slots.put("action", "timer");
+            Matcher m = Pattern.compile("(\\d+|ek|do|teen|char|chaar|paanch|panch|das|pandrah|bees|tees|pachas|saath)\\s*(second|sec|minute|min|mint|ghanta|ghante|hour|hr)").matcher(clean);
+            if (m.find()) {
+                slots.put("number", m.group(1) + " " + m.group(2));
+            }
+            return new Intent(IntentType.TIMER_ALARM, slots, 0.94f, norm);
+        }
+        if (canonSet.contains("alarm") && !hasNegationOrConfusion(clean)) {
+            Map<String, String> slots = new LinkedHashMap<String, String>();
+            slots.put("action", "alarm");
+            Matcher m = Pattern.compile("(\\d{1,2}(?::\\d{2})?|ek|do|teen|char|chaar|paanch|panch|chhe|saat|aath|nau|das|gyarah|barah)\\s*(?:baje|am|pm)?").matcher(clean);
+            if (m.find()) {
+                slots.put("number", m.group(1));
+            }
+            return new Intent(IntentType.TIMER_ALARM, slots, 0.94f, norm);
+        }
+        return null;
+    }
+
+    private static Intent parseCalc(String clean, String norm) {
+        Matcher arith = Pattern.compile("(\\d+(?:\\.\\d+)?|ek|do|teen|char|chaar|paanch|panch|chhe|saat|aath|nau|das|bees|pachas|sau)\\s*(plus|jod|add|\\+|minus|ghata|ghatao|guna|into|multiply|times|bhag|divide|divided\\s*by)\\s*(\\d+(?:\\.\\d+)?|ek|do|teen|char|chaar|paanch|panch|chhe|saat|aath|nau|das|bees|pachas|sau)").matcher(clean);
+        if (arith.find()) {
+            Map<String, String> slots = new LinkedHashMap<String, String>();
+            slots.put("query", arith.group(0).trim());
+            slots.put("number", arith.group(1));
+            return new Intent(IntentType.CALC, slots, 0.96f, norm);
+        }
+        Matcher pct = Pattern.compile("(\\d+(?:\\.\\d+)?)\\s*(?:percent|pratishat|prtishat)\\s*(?:of|ka|ki)\\s*(\\d+(?:\\.\\d+)?)").matcher(clean);
+        if (pct.find()) {
+            Map<String, String> slots = new LinkedHashMap<String, String>();
+            slots.put("query", pct.group(0).trim());
+            slots.put("number", pct.group(1));
+            return new Intent(IntentType.CALC, slots, 0.95f, norm);
+        }
+        Matcher tbl = Pattern.compile("(\\d{1,3}|ek|do|teen|char|chaar|paanch|panch|chhe|saat|aath|nau|das|barah|pandrah|bees)\\s*(?:ka|ki|ke)\\s*(?:table|pahada)|table\\s*(?:of\\s*)?(\\d{1,3})").matcher(clean);
+        if (tbl.find()) {
+            String num = tbl.group(1) != null ? tbl.group(1) : tbl.group(2);
+            Map<String, String> slots = new LinkedHashMap<String, String>();
+            slots.put("query", num + " ka table");
+            slots.put("number", num);
+            return new Intent(IntentType.CALC, slots, 0.94f, norm);
+        }
+        return null;
+    }
+
+    private static Intent parseNote(String clean, String norm) {
+        Matcher save = Pattern.compile("^(?:yaad\\s*rakho|yaad\\s*rakhna|note\\s*karo|note\\s*kar\\s*lo|note\\s*likho)\\s+(?:ki\\s+)?(.+)$").matcher(clean);
+        if (save.find()) {
+            Map<String, String> slots = new LinkedHashMap<String, String>();
+            slots.put("action", "save");
+            slots.put("text", save.group(1).trim());
+            return new Intent(IntentType.NOTE, slots, 0.95f, norm);
+        }
+        if (clean.matches(".*\\b(kya\\s*yaad\\s*rakha|notes\\s*sunao|mere\\s*notes|yaad\\s*dilao|notes\\s*batao|note\\s*batao|note\\s*sunao)\\b.*")) {
+            Map<String, String> slots = new LinkedHashMap<String, String>();
+            slots.put("action", "read");
+            return new Intent(IntentType.NOTE, slots, 0.94f, norm);
+        }
+        if (clean.matches(".*\\b(notes\\s*(delete|clear|hatao|mita)|sab\\s*notes\\s*(hatao|mita|delete)|note\\s*delete)\\b.*")) {
+            Map<String, String> slots = new LinkedHashMap<String, String>();
+            slots.put("action", "clear");
+            return new Intent(IntentType.NOTE, slots, 0.94f, norm);
+        }
+        return null;
+    }
+
+    private static Intent parseCall(String clean, String norm) {
+        if (hasNegationOrConfusion(clean)) return null;
+        Matcher numCall = Pattern.compile("\\b(?:call|dial|phone)\\b.*?(\\+?\\d[\\d\\s]{5,14})|(\\+?\\d[\\d\\s]{5,14}).*?\\b(?:call|dial)\\b").matcher(clean);
+        if (numCall.find()) {
+            String digits = (numCall.group(1) != null ? numCall.group(1) : numCall.group(2)).replaceAll("\\s+", "");
+            Map<String, String> slots = new LinkedHashMap<String, String>();
+            slots.put("number", digits);
+            return new Intent(IntentType.CALL, slots, 0.96f, norm);
+        }
+        Matcher cn1 = Pattern.compile("^(.+?)\\s+ko\\s+(?:call|phone)\\s*(?:karo|kar\\s*do|lagao|laga\\s*do|milao)?$").matcher(clean);
+        Matcher cn2 = Pattern.compile("^(?:call|phone\\s*lagao|dial)\\s+([a-z][a-z\\s]{1,24})$").matcher(clean);
+        String cName = cn1.find() ? cn1.group(1).trim() : (cn2.find() ? cn2.group(1).trim() : null);
+        if (cName != null && !cName.isEmpty()
+                && !cName.matches(".*\\b(volume|silent|lock|off|band|settings|slow|me|mein|par|pe|ka|ki|ke|hai)\\b.*")) {
+            cName = cName.replaceAll("\\b(bhai|yaar|sir|please|zara|ek)\\b", " ").replaceAll("\\s+", " ").trim();
+            if (!cName.isEmpty() && cName.split("\\s+").length <= 3) {
+                Map<String, String> slots = new LinkedHashMap<String, String>();
+                slots.put("contact", cName);
+                return new Intent(IntentType.CALL, slots, 0.93f, norm);
+            }
+        }
+        return null;
+    }
+
+    private static Intent parseSettings(String clean, String norm, Set<String> canonSet) {
+        if (hasNegationOrConfusion(clean)) return null;
+
+        // Torch / Flashlight
+        if (canonSet.contains("torch") || clean.matches(".*\\b(flash\\s*light|flash)\\b.*")) {
+            Map<String, String> slots = new LinkedHashMap<String, String>();
+            slots.put("setting", "torch");
+            boolean off = clean.matches(".*\\b(off|band|bnd|bujha|stop|close)\\b.*");
+            slots.put("action", off ? "off" : "on");
+            return new Intent(IntentType.SETTINGS, slots, 0.95f, norm);
+        }
+
+        // Volume
+        if (canonSet.contains("volume") || clean.matches(".*\\b(sound)\\b.*\\b(badhao|kam|up|down|full|max|mute|zero|percent|\\d+)\\b.*")) {
+            Map<String, String> slots = new LinkedHashMap<String, String>();
+            slots.put("setting", "volume");
+            Matcher pct = Pattern.compile("(\\d{1,3})\\s*(?:percent|%)?").matcher(clean);
+            if (pct.find()) {
+                slots.put("number", pct.group(1));
+                slots.put("action", "set");
+            } else if (clean.matches(".*\\b(mute|silent|zero|band|chup)\\b.*")) {
+                slots.put("action", "mute");
+            } else if (clean.matches(".*\\b(full|max|sabse\\s*tez|poora|pura)\\b.*")) {
+                slots.put("action", "max");
+            } else if (clean.matches(".*\\b(kam|low|down|ghatao|ghata|neeche|dheema|dhima)\\b.*")) {
+                slots.put("action", "down");
+            } else {
+                slots.put("action", "up");
+            }
+            return new Intent(IntentType.SETTINGS, slots, 0.94f, norm);
+        }
+
+        // Ringer mode: silent / vibrate / normal
+        if (clean.matches(".*\\b(silent\\s*mode|phone\\s*silent|vibrate\\s*mode|phone\\s*vibrate|ring\\s*mode|normal\\s*mode|general\\s*mode|unmute\\s*phone)\\b.*")) {
+            Map<String, String> slots = new LinkedHashMap<String, String>();
+            if (clean.contains("vibrate")) slots.put("setting", "vibrate");
+            else if (clean.contains("ring") || clean.contains("normal") || clean.contains("general") || clean.contains("unmute")) slots.put("setting", "normal");
+            else slots.put("setting", "silent");
+            slots.put("action", "on");
+            return new Intent(IntentType.SETTINGS, slots, 0.94f, norm);
+        }
+
+        // System settings toggles & shortcuts
+        if (clean.matches(".*\\b(wifi|bluetooth|blutooth|mobile\\s*data|hotspot|airplane|flight\\s*mode|auto\\s*rotate|dark\\s*mode|location|gps|display|brightness|accessibility|assessibility|accesibility)\\b.*")
+                && clean.matches(".*\\b(kholo|khol|open|settings|setting|on|off|chalu|band|karo|kar|toggle|badhao|kam)\\b.*")
+                && !canonSet.contains("gaana")) {
+            String setting = "network";
+            if (clean.contains("wifi")) setting = "wifi";
+            else if (canonSet.contains("bluetooth") || clean.contains("bluetooth")) setting = "bluetooth";
+            else if (clean.contains("mobile data")) setting = "mobile_data";
+            else if (clean.contains("hotspot")) setting = "hotspot";
+            else if (clean.contains("airplane") || clean.contains("flight")) setting = "airplane";
+            else if (clean.contains("rotate")) setting = "auto_rotate";
+            else if (clean.contains("dark")) setting = "dark_mode";
+            else if (clean.contains("location") || clean.contains("gps")) setting = "location";
+            else if (clean.contains("display") || clean.contains("brightness")) setting = "display";
+            else if (clean.contains("access")) setting = "accessibility";
+
+            String action = "open";
+            if (clean.matches(".*\\b(off|band)\\b.*")) action = "off";
+            else if (clean.matches(".*\\b(on|chalu)\\b.*")) action = "on";
+            else if (clean.matches(".*\\b(toggle)\\b.*")) action = "toggle";
+
+            Map<String, String> slots = new LinkedHashMap<String, String>();
+            slots.put("setting", setting);
+            slots.put("action", action);
+            return new Intent(IntentType.SETTINGS, slots, 0.93f, norm);
+        }
+
+        return null;
+    }
+
+    private static Intent parseSendMessage(String clean, String norm, Set<String> canonSet) {
+        if (hasNegationOrConfusion(clean)) return null;
         boolean hasKo = clean.contains(" ko ");
         boolean hasMsgVerb = canonSet.contains("message") || canonSet.contains("bhejo")
                 || clean.matches(".*\\b(likho|likh\\s*do|likhna)\\b.*");
         boolean isWa = canonSet.contains("whatsapp");
-        boolean isInsta = canonSet.contains("instagram");
 
         if (hasKo && (hasMsgVerb || isWa)) {
             if (!isWa && clean.matches(".*\\b(telegram|sms)\\b.*")) {
@@ -382,20 +743,37 @@ public final class MiniNlu {
                         .replaceAll("\\b(whatsapp|watsapp|whats\\s*app|insta|instagram|par|pe|me|mein|bhai|yaar|sir|please|zara|ek)\\b", " ")
                         .replaceAll("\\b(ko|ka|ke|ki|message|massage|msg|dm|text|karo|kar|do|bhejo|bhej|send)\\b", " ")
                         .replaceAll("\\s+", " ").trim();
-                // Reject if namePart looks like a video/screen reference ("is video ko chalao")
-                if (namePart.isEmpty() || namePart.matches(".*\\b(video|vidiyo|screen|skrin|gaana|gana|song|app|phone|wala|vala)\\b.*")) {
+                if (namePart.isEmpty() || namePart.matches(".*\\b(video|vidiyo|screen|skrin|gaana|gana|song|app|phone|wala|vala|kitab|book|english|hindi)\\b.*")) {
                     return null;
                 }
                 String rest = clean.substring(idx + 4)
                         .replaceAll("\\b(message|massage|msage|msg|dm|text|insta|instagram|whatsapp|watsapp|whats\\s*app|par|pe|me|mein)\\b", " ")
                         .replaceAll("\\s+", " ").trim();
+                boolean hasBhiOrSame = rest.matches(".*\\b(bhi|wahi|wohi|vahi|vohi|same)\\b.*")
+                        || clean.substring(0, idx).matches(".*\\b(wahi|wohi|same)\\b.*");
                 String body = rest
                         .replaceAll("\\s*\\b(?:bh?e+j|vaj|vej|bhaj)\\s*(?:do|de|dena|o|na)?\\s*$", "")
                         .replaceAll("\\s*\\b(?:likh\\s*do|likho|bol\\s*do|bolo|send\\s*(?:it|karo|kar\\s*do)?|kar\\s*do|karo)\\s*$", "")
-                        .replaceAll("\\b(karo|kar|do|bhejo|bhej|send)\\b", " ")
+                        .replaceAll("^(?:karo|kar|do|bhejo|bhej|send)\\s*$", "")
                         .replaceAll("\\s+", " ").trim();
-                String platform = isWa ? "whatsapp" : "instagram";
-                return new IntentResult(IntentType.SEND_MESSAGE, "", "", "", "", platform, namePart, body, "", "", norm);
+                String bodyNoReuse = body
+                        .replaceAll("\\b(bhi|wahi|wohi|vahi|vohi|same)\\b", " ")
+                        .replaceAll("\\s+", " ").trim();
+                boolean reuseLastText = hasBhiOrSame && bodyNoReuse.isEmpty();
+                if (hasBhiOrSame && !bodyNoReuse.isEmpty()) {
+                    body = bodyNoReuse;
+                }
+                boolean isInstaExplicit = clean.matches(".*\\b(insta|instagram)\\b.*");
+                String plat = isWa ? "whatsapp" : (isInstaExplicit ? "instagram" : (reuseLastText ? "last" : "instagram"));
+                Map<String, String> slots = new LinkedHashMap<String, String>();
+                slots.put("platform", plat);
+                slots.put("contact", namePart);
+                if (reuseLastText) {
+                    slots.put("reuse_last_text", "true");
+                } else if (!body.isEmpty()) {
+                    slots.put("text", body);
+                }
+                return new Intent(IntentType.SEND_MESSAGE, slots, 0.94f, norm);
             }
         }
 
@@ -406,123 +784,165 @@ public final class MiniNlu {
             String contact = m1.group(2).trim();
             if (!contact.matches("^(me|my|open|kholo|karo|app|box)$")) {
                 String body = m1.group(3) != null ? m1.group(3).replaceAll("\\b(on|in|whatsapp|instagram|insta)\\b", " ").replaceAll("\\s+", " ").trim() : "";
-                return new IntentResult(IntentType.SEND_MESSAGE, "", "", "", "", plat, contact, body, "", "", norm);
+                Map<String, String> slots = new LinkedHashMap<String, String>();
+                slots.put("platform", plat);
+                slots.put("contact", contact);
+                if (!body.isEmpty()) slots.put("text", body);
+                return new Intent(IntentType.SEND_MESSAGE, slots, 0.92f, norm);
             }
         }
         return null;
     }
 
-    private static IntentResult parseSearchInApp(String clean, String norm) {
-        Matcher im1 = Pattern.compile("^(?:yahan|yaha|isme|ismein|andar|is\\s+app\\s+me|is\\s+app\\s+mein|in\\s+app)\\s+(?:search|sarch|dhundo|khojo)\\s+(?:karo\\s+|kar\\s+do\\s+)?(.+)$").matcher(clean);
+    private static Intent parseSearchInApp(String clean, String norm) {
+        if (hasNegationOrConfusion(clean)) return null;
+        Matcher im1 = Pattern.compile("^(?:yahan|yaha|isme|ismein|andar|is\\s+app\\s+me|is\\s+app\\s+mein|in\\s+app)\\s+(?:search|sarch|serch|dhundo|khojo)\\s+(?:karo\\s+|kar\\s+do\\s+)?(.+)$").matcher(clean);
         if (im1.find()) {
             String q = im1.group(1).replaceAll("\\b(karo|kar\\s*do|kar)\\s*$", "").trim();
             if (!q.isEmpty()) {
-                return new IntentResult(IntentType.SEARCH_IN_APP, "", q, "", "", "", "", "", "", "", norm);
+                Map<String, String> slots = new LinkedHashMap<String, String>();
+                slots.put("query", q);
+                return new Intent(IntentType.SEARCH_IN_APP, slots, 0.94f, norm);
             }
         }
-        Matcher im2 = Pattern.compile("^(?:yahan|yaha|isme|ismein|andar|is\\s+app\\s+me|is\\s+app\\s+mein)\\s+(.+?)\\s+(?:search|sarch|dhundo|khojo)(?:\\s+(?:karo|kar\\s*do|kar))?$").matcher(clean);
+        Matcher im2 = Pattern.compile("^(?:yahan|yaha|isme|ismein|andar|is\\s+app\\s+me|is\\s+app\\s+mein)\\s+(.+?)\\s+(?:search|sarch|serch|dhundo|khojo)(?:\\s+(?:karo|kar\\s*do|kar))?$").matcher(clean);
         if (im2.find()) {
             String q = im2.group(1).trim();
             if (!q.isEmpty()) {
-                return new IntentResult(IntentType.SEARCH_IN_APP, "", q, "", "", "", "", "", "", "", norm);
+                Map<String, String> slots = new LinkedHashMap<String, String>();
+                slots.put("query", q);
+                return new Intent(IntentType.SEARCH_IN_APP, slots, 0.94f, norm);
             }
         }
         return null;
     }
 
-    private static IntentResult parsePlayVisibleItem(
-            String clean, String norm, String[] canonTokens, Set<String> canonSet, List<String> core) {
-        // Never match negated/confused statements ("bhai yah video hai abhi open hai nahin hai hit song")
+    private static Intent parsePlayVisibleItem(
+            String clean, String norm, Set<String> canonSet, List<String> core) {
+        // Guard against negated/confused or purely descriptive statements ("bhai yah video hai abhi open hai...")
         if (hasNegationOrConfusion(clean)) return null;
-        // Never hijack "pehla nasha" (song title) or "dusra app pe jao"
-        if (clean.contains("pehla nasha") || clean.contains("dusra app") || clean.contains("doosra app")) return null;
-        // Never hijack explicit scroll commands ("neeche scroll karo", "upar swipe karo")
+        if (looksLikeStateStatement(clean) && !canonSet.contains("chalao")) return null;
+        // Never hijack "pehla nasha" (song title), "dusra app pe jao", or "last app" / "screen padho" / "full screen"
+        if (clean.contains("pehla nasha") || clean.contains("dusra app") || clean.contains("doosra app")
+                || clean.contains("last app") || clean.contains("screen padho") || clean.contains("full screen")
+                || clean.contains("fullscreen") || clean.contains("screenshot") || clean.contains("screen shot")
+                || clean.contains("lock screen") || clean.contains("screen lock") || clean.contains("split screen")
+                || clean.contains("home screen")) {
+            return null;
+        }
         if (canonSet.contains("scroll") || canonSet.contains("swipe")) return null;
 
         boolean hasVideoOrItemRef = canonSet.contains("video") || canonSet.contains("wala")
                 || canonSet.contains("screen") || canonSet.contains("dikh")
                 || canonSet.contains("saamne") || clean.matches(".*\\b(result|item|gaana|gana|song|clip|thumbnail)\\b.*");
-        boolean hasPlayAction = canonSet.contains("chalao") || canonSet.contains("kholo")
-                || clean.matches(".*\\b(tap|click|dabao|select|chalu|play|watch|dekho|dekhao|usako|usko|isko)\\b.*");
+        boolean hasExplicitPlayCmd = canonSet.contains("chalao")
+                || clean.matches(".*\\b(tap|click|dabao|select|watch|dekho|dekhao)\\b.*");
+        boolean hasDeicticPlay = hasExplicitPlayCmd
+                || (canonSet.contains("kholo") && !looksLikeStateStatement(clean))
+                || clean.matches(".*\\b(usako|usko|isko)\\b.*");
 
-        // 1. Check LAST ("sabse neeche wala", "aakhri wala", "last video", "end wala")
-        if ((canonSet.contains("last") && (hasVideoOrItemRef || hasPlayAction || core.size() <= 2))
+        // 1. LAST ("sabse neeche wala", "aakhri wala", "last video")
+        if ((canonSet.contains("last") && (hasVideoOrItemRef || hasDeicticPlay || core.size() <= 2))
                 || norm.matches(".*\\bsabse\\s+neeche\\s+wala\\b.*")
                 || norm.matches(".*\\bsabse\\s+neeche\\b.*\\b(video|gaana|chalao|wala)\\b.*")) {
-            return new IntentResult(IntentType.PLAY_VISIBLE_ITEM, "LAST", "", "", "", "", "", "", "", "", norm);
+            return visibleIntent("last", hasExplicitPlayCmd ? 0.96f : 0.88f, norm);
         }
 
         // 2. Explicit ordinals (pehla..paanchva) — works regardless of sentence length!
         String ordinalPos = null;
-        if (canonSet.contains("pehla")) ordinalPos = "FIRST";
-        else if (canonSet.contains("dusra")) ordinalPos = "SECOND";
-        else if (canonSet.contains("teesra")) ordinalPos = "THIRD";
-        else if (canonSet.contains("chautha")) ordinalPos = "FOURTH";
-        else if (canonSet.contains("paanchva")) ordinalPos = "FIFTH";
+        if (canonSet.contains("pehla")) ordinalPos = "pehla";
+        else if (canonSet.contains("dusra")) ordinalPos = "dusra";
+        else if (canonSet.contains("teesra")) ordinalPos = "teesra";
+        else if (canonSet.contains("chautha")) ordinalPos = "chautha";
+        else if (canonSet.contains("paanchva")) ordinalPos = "paanchva";
 
         if (ordinalPos != null) {
-            // Avoid catching "pehla" inside unrelated song titles unless video/wala/chalao/result/short
-            if (hasVideoOrItemRef || hasPlayAction || core.size() <= 2) {
-                return new IntentResult(IntentType.PLAY_VISIBLE_ITEM, ordinalPos, "", "", "", "", "", "", "", "", norm);
+            if (hasVideoOrItemRef || hasDeicticPlay || core.size() <= 2) {
+                return visibleIntent(ordinalPos, hasExplicitPlayCmd ? 0.96f : 0.88f, norm);
             }
         }
 
-        // 3. Relative ABOVE ("upar wala", "upar wala video", "upar jo video dikh raha hai", "pichla result")
+        // 3. Relative ABOVE ("upar wala", "ooper vala vidiyo chalao", "pichla result")
         if ((canonSet.contains("upar") && (canonSet.contains("wala") || canonSet.contains("video")
                 || canonSet.contains("dikh") || canonSet.contains("screen") || canonSet.contains("chalao")))
                 || norm.matches(".*\\bpichla\\s+(result|video|wala)\\b.*")) {
-            return new IntentResult(IntentType.PLAY_VISIBLE_ITEM, "ABOVE", "", "", "", "", "", "", "", "", norm);
+            return visibleIntent("upar", hasExplicitPlayCmd ? 0.95f : 0.87f, norm);
         }
 
         // 4. Relative BELOW ("neeche wala", "niche vala vidiyo jo dikh raha hai skrin usako", "agla result")
         if ((canonSet.contains("neeche") && (canonSet.contains("wala") || canonSet.contains("video")
                 || canonSet.contains("dikh") || canonSet.contains("screen") || canonSet.contains("chalao")))
                 || norm.matches(".*\\b(agla|next)\\s+(result|wala)\\b.*")) {
-            return new IntentResult(IntentType.PLAY_VISIBLE_ITEM, "BELOW", "", "", "", "", "", "", "", "", norm);
+            return visibleIntent("neeche", hasExplicitPlayCmd ? 0.95f : 0.87f, norm);
         }
 
-        // 5. Generic ON_SCREEN visible item ("jo dikh raha hai", "screen par jo hai", "ye wala video chalao", "saamne wala video")
-        boolean refersVisible = (canonSet.contains("dikh") && (canonSet.contains("screen") || canonSet.contains("video") || canonSet.contains("wala") || hasPlayAction || clean.contains("jo dikh")))
-                || (canonSet.contains("screen") && (canonSet.contains("video") || canonSet.contains("wala") || hasPlayAction))
-                || (canonSet.contains("saamne") && (canonSet.contains("video") || canonSet.contains("wala") || hasPlayAction))
-                || (canonSet.contains("video") && hasPlayAction && (clean.matches(".*\\b(ye|yeh|yah|wo|woh|is|us|usko|usako|isko|wala|vala)\\b.*") || core.size() <= 2));
+        // 5. Generic ON_SCREEN ("jo dikh raha hai usko chalao", "screen par jo video hai chalao", "saamne wala video")
+        boolean refersVisible = (canonSet.contains("dikh") && (canonSet.contains("screen") || canonSet.contains("video") || canonSet.contains("wala") || hasExplicitPlayCmd))
+                || (canonSet.contains("screen") && (canonSet.contains("video") || canonSet.contains("wala")) && hasDeicticPlay)
+                || (canonSet.contains("saamne") && (canonSet.contains("video") || canonSet.contains("wala") || hasExplicitPlayCmd))
+                || (canonSet.contains("video") && hasExplicitPlayCmd && (clean.matches(".*\\b(ye|yeh|yah|wo|woh|is|us|usko|usako|isko|wala|vala)\\b.*") || core.size() <= 2));
         if (refersVisible) {
-            return new IntentResult(IntentType.PLAY_VISIBLE_ITEM, "ON_SCREEN", "", "", "", "", "", "", "", "", norm);
+            return visibleIntent("screen", hasExplicitPlayCmd ? 0.92f : 0.84f, norm);
+        }
+
+        // 6. Referential context item ("usko chalao", "isko chalao", "wahi chalao", "wohi chala do")
+        if (clean.matches("^(usko|usako|isko|isako|use|ise|wahi|wohi|vahi|vohi|ye|yeh|wo|woh)\\s+(chalao|chala\\s*do|chala\\s*de|play|play\\s*karo|laga\\s*do|lagao|open\\s*karo|kholo|khol\\s*do)$")
+                || norm.matches("^(usko|usako|isko|isako|wahi)\\s+(chalao|kholo)$")) {
+            return visibleIntent("last_ref", 0.93f, norm);
         }
 
         return null;
     }
 
-    private static IntentResult parseScroll(String clean, String norm, Set<String> canonSet) {
+    private static Intent visibleIntent(String pos, float conf, String norm) {
+        Map<String, String> slots = new LinkedHashMap<String, String>();
+        slots.put("position", pos);
+        return new Intent(IntentType.PLAY_VISIBLE_ITEM, slots, conf, norm);
+    }
+
+    private static Intent parseScroll(String clean, String norm, Set<String> canonSet) {
+        if (hasNegationOrConfusion(clean)) return null;
         boolean isScroll = canonSet.contains("scroll") || canonSet.contains("swipe")
                 || clean.matches(".*\\b(agla|next|nayi|naya|pichla|pichli|previous)\\s+(reel|reels|short|shorts|page)\\b.*")
                 || norm.matches("^(sabse\\s+upar\\s+jao|upar\\s+jao|neeche\\s+jao|thoda\\s+neeche|thoda\\s+upar)$");
         if (!isScroll) return null;
 
-        String dir = "DOWN";
-        if (clean.contains("sabse upar")) dir = "TOP";
-        else if (clean.matches(".*\\b(left|baayein|bayein|baye|agla\\s+page|next\\s+page)\\b.*")) dir = "LEFT";
-        else if (clean.matches(".*\\b(right|daayein|dayein|daye|pichla\\s+page|previous\\s+page)\\b.*")) dir = "RIGHT";
+        String dir = "down";
+        if (clean.contains("sabse upar")) dir = "top";
+        else if (clean.matches(".*\\b(left|baayein|bayein|baye|agla\\s+page|next\\s+page)\\b.*")) dir = "left";
+        else if (clean.matches(".*\\b(right|daayein|dayein|daye|pichla\\s+page|previous\\s+page)\\b.*")) dir = "right";
         else if (canonSet.contains("upar") || clean.matches(".*\\b(up|pichla\\s+reel|pichli\\s+reel|previous\\s+reel|pichla\\s+short|previous\\s+short)\\b.*")) {
-            dir = "UP";
+            dir = "up";
         }
-        return new IntentResult(IntentType.SCROLL, "", "", "", "", "", "", "", dir, "", norm);
+        Map<String, String> slots = new LinkedHashMap<String, String>();
+        slots.put("direction", dir);
+        return new Intent(IntentType.SCROLL, slots, 0.94f, norm);
     }
 
-    private static IntentResult parseMediaControl(String clean, String norm, Set<String> canonSet) {
+    private static Intent parseMediaControl(String clean, String norm, Set<String> canonSet) {
+        if (hasNegationOrConfusion(clean)) return null;
+        if (clean.matches(".*\\bskip\\s*ad\\b.*")) return null; // handled by Skip Ad step
         if (clean.matches(".*\\b(next|agla|skip)\\b.*\\b(gaana|gana|song|music|video|track)\\b.*")
                 || clean.matches("^(next|agla\\s+gaana|agla\\s+song|next\\s+track)$")) {
-            return new IntentResult(IntentType.MEDIA_CONTROL, "", "", "", "", "", "", "", "", "NEXT", norm);
+            Map<String, String> slots = new LinkedHashMap<String, String>();
+            slots.put("action", "next");
+            return new Intent(IntentType.MEDIA_CONTROL, slots, 0.95f, norm);
         }
         if (clean.matches(".*\\b(previous|prev|pichla)\\b.*\\b(gaana|gana|song|music|video|track)\\b.*")
                 || clean.matches("^(previous|prev|pichla\\s+gaana|pichla\\s+song)$")) {
-            return new IntentResult(IntentType.MEDIA_CONTROL, "", "", "", "", "", "", "", "", "PREV", norm);
+            Map<String, String> slots = new LinkedHashMap<String, String>();
+            slots.put("action", "prev");
+            return new Intent(IntentType.MEDIA_CONTROL, slots, 0.95f, norm);
         }
-        if (clean.matches("^(pause|gaana\\s+roko|gaana\\s+pause(\\s+karo)?|song\\s+pause(\\s+karo)?|music\\s+pause(\\s+karo)?|video\\s+pause(\\s+karo)?|pause\\s+(song|gaana|music|video|karo))$")) {
-            return new IntentResult(IntentType.MEDIA_CONTROL, "", "", "", "", "", "", "", "", "PAUSE", norm);
+        if (clean.matches("^(pause|gaana\\s+roko|gaana\\s+pause(\\s+karo)?|song\\s+pause(\\s+karo)?|music\\s+pause(\\s+karo)?|video\\s+pause(\\s+karo)?|pause\\s+(song|gaana|music|video|karo)|gaana\\s+band\\s+karo|music\\s+band\\s+karo)$")) {
+            Map<String, String> slots = new LinkedHashMap<String, String>();
+            slots.put("action", "pause");
+            return new Intent(IntentType.MEDIA_CONTROL, slots, 0.95f, norm);
         }
         if (clean.matches("^(resume|gaana\\s+resume(\\s+karo)?|song\\s+resume(\\s+karo)?|music\\s+resume(\\s+karo)?|video\\s+resume(\\s+karo)?|resume\\s+(song|gaana|music|video|karo))$")) {
-            return new IntentResult(IntentType.MEDIA_CONTROL, "", "", "", "", "", "", "", "", "RESUME", norm);
+            Map<String, String> slots = new LinkedHashMap<String, String>();
+            slots.put("action", "resume");
+            return new Intent(IntentType.MEDIA_CONTROL, slots, 0.95f, norm);
         }
         return null;
     }
@@ -538,13 +958,11 @@ public final class MiniNlu {
         return "";
     }
 
-    private static IntentResult parsePlaySong(
-            String clean, String norm, String[] rawTokens, String[] canonTokens, Set<String> canonSet) {
-        // STRICT anti-false-positive guard: negated/confused/diagnostic chatter must NEVER trigger a YouTube song search!
+    private static Intent parsePlaySong(
+            String clean, String norm, String[] rawTokens, Set<String> canonSet) {
+        // STRICT anti-false-positive guard: negated/confused/state-statement chatter must NEVER trigger a YouTube song search!
         if (hasNegationOrConfusion(clean)) return null;
-        if (clean.matches(".*\\b(open\\s+hai|khula\\s+hai|band\\s+hai|chal\\s+raha\\s+hai|kya\\s+hai|kyun\\s+nahi)\\b.*")) {
-            return null;
-        }
+        if (looksLikeStateStatement(clean)) return null;
 
         String appHint = detectMusicAppHint(clean, canonSet);
         boolean hasMusicWord = canonSet.contains("gaana");
@@ -556,27 +974,20 @@ public final class MiniNlu {
             return null;
         }
 
-        // Extract potential song/artist query by removing app names, action verbs, and music filler words
+        // Extract song/artist query by stripping app names, action verbs, and music filler words
         String query = clean
                 .replaceAll("\\b(youtube|yt|utube|yutyub|vanced|vanished|vanish|vance|banced|vansh|revanced|rvx|spotify|spotifi|spotfy|jiosaavn|saavn|savan|wynk|wink|amazon|apple|soundcloud|resso|hungama)\\b", " ")
-                .replaceAll("\\b(par|pe|me|mein|app|open|kholo|khol|karo|kar|do|de|dijiye|chalu|chalao|chala|play|lagao|laga|bajao|baja|sunao|suna|dekhao|search|dhundo|on|start|please|pls|plz|zara|jara|bhai|yaar|sir|boss|ek|koi|koie|wala|wali|wale|gaana|gana|gane|gaane|song|songs|video|videos|music|track|geet|sangeet|ke|ka|ki|se|to|bhi|v|abhi|hai|hain|yah|yeh|ye|wo|woh)\\b", " ")
+                .replaceAll("\\b(par|pe|me|mein|app|open|kholo|khol|karo|kar|do|de|dijiye|chalu|chalao|chala|play|lagao|laga|bajao|baja|sunao|suna|dekhao|search|dhundo|on|start|please|pls|plz|zara|jara|bhai|yaar|sir|boss|ek|koi|koie|wala|wali|wale|gaana|gana|gane|gaane|song|songs|video|videos|music|track|geet|sangeet|ke|ka|ki|se|to|toh|bhi|v|abhi|hai|hain|yah|yeh|ye|wo|woh)\\b", " ")
                 .replaceAll("\\s+", " ")
                 .trim();
 
-        // Reject garbage queries that only have non-music chatter words
         boolean queryIsGarbage = query.matches("^(nahi|nahin|nhi|hit|best|new|open|video|hai|kya|bhai|yaar)(\\s+(nahi|nahin|nhi|hit|best|new|open|video|hai|kya|bhai|yaar))*$");
-
-        // Clear music intent conditions:
-        // (a) Explicit play verb + music word ("Arijit Singh ka gaana chala do", "gaana chala do", "hindi song play karo")
-        // (b) Explicit play verb + music app + real song query ("YouTube par Kesariya lagao", "Spotify me Tum Hi Ho play karo")
-        // (c) Explicit possessive + music word + non-empty real artist/song ("Arijit Singh ka gaana", "Atif Aslam ke songs")
-        // (d) Explicit play verb + known mood/auto-pick ("romantic kuch bhi chala do", "bhajan lagao")
         boolean isExplicitAutoPick = clean.matches(".*\\b(kuch\\s*bhi|koi\\s*bhi|apne\\s*hisab|hindi|punjabi|bengali|bangla|romantic|sad|party|lofi|bhajan|90s|retro|old)\\b.*");
 
         boolean validMusicIntent = false;
         if (hasPlayVerb && hasMusicWord) {
             validMusicIntent = true;
-        } else if (hasPlayVerb && !appHint.isEmpty() && (!query.isEmpty() && !queryIsGarbage || isExplicitAutoPick)) {
+        } else if (hasPlayVerb && !appHint.isEmpty() && ((!query.isEmpty() && !queryIsGarbage) || isExplicitAutoPick)) {
             validMusicIntent = true;
         } else if (hasPossessive && hasMusicWord && !query.isEmpty() && !queryIsGarbage && rawTokens.length <= 7) {
             validMusicIntent = true;
@@ -590,20 +1001,24 @@ public final class MiniNlu {
 
         if (!validMusicIntent) return null;
         if (queryIsGarbage) query = "";
-        // Guard against overly long non-song rambles masquerading as queries
         if (!query.isEmpty() && query.split("\\s+").length > 7) return null;
 
-        return new IntentResult(IntentType.PLAY_SONG, "", query, appHint, "", "", "", "", "", "", norm);
+        Map<String, String> slots = new LinkedHashMap<String, String>();
+        if (!query.isEmpty()) slots.put("query", query);
+        if (!appHint.isEmpty()) slots.put("app", appHint);
+        float conf = (!query.isEmpty() && hasPlayVerb) ? 0.96f : 0.89f;
+        return new Intent(IntentType.PLAY_SONG, slots, conf, norm);
     }
 
-    private static IntentResult parseOpenApp(
-            String clean, String norm, String[] rawTokens, String[] canonTokens, Set<String> canonSet) {
+    private static Intent parseOpenApp(
+            String clean, String norm, String[] rawTokens, Set<String> canonSet) {
         if (hasNegationOrConfusion(clean)) return null;
+        if (looksLikeStateStatement(clean)) return null;
 
         boolean hasOpenVerb = canonSet.contains("kholo")
                 || clean.matches(".*\\b(start|on\\s*karo)\\b.*");
 
-        // 1. Check multi-word and single-word known apps first
+        // 1. Known apps first
         String matchedKnown = null;
         for (String app : KNOWN_APPS) {
             if (clean.matches(".*\\b" + Pattern.quote(app) + "\\b.*")
@@ -613,27 +1028,82 @@ public final class MiniNlu {
             }
         }
         if (matchedKnown != null) {
-            // Only treat as OPEN_APP if short utterance (<= 4 words) or explicit open verb without extra non-app clutter
+            // Avoid catching "photo lo" / "selfie lo" as OPEN_APP camera
+            if ("camera".equals(matchedKnown) && clean.matches(".*\\b(photo|selfie|video)\\b.*") && !hasOpenVerb) {
+                return null;
+            }
             if (hasOpenVerb && rawTokens.length <= 6) {
-                return new IntentResult(IntentType.OPEN_APP, "", "", "", matchedKnown, "", "", "", "", "", norm);
+                Map<String, String> slots = new LinkedHashMap<String, String>();
+                slots.put("app", matchedKnown);
+                return new Intent(IntentType.OPEN_APP, slots, 0.96f, norm);
             }
             if (rawTokens.length <= 3 && !clean.contains(" ko ") && !canonSet.contains("dikh")) {
-                return new IntentResult(IntentType.OPEN_APP, "", "", "", matchedKnown, "", "", "", "", "", norm);
+                Map<String, String> slots = new LinkedHashMap<String, String>();
+                slots.put("app", matchedKnown);
+                return new Intent(IntentType.OPEN_APP, slots, 0.88f, norm);
             }
         }
 
-        // 2. Explicit "<short app name> kholo / open <short app name>" — ONLY when remaining app name is safe (<= 3 words, no verbs!)
+        // 2. Explicit "<short app name> kholo / open <short app name>" — ONLY if safe (<= 3 words, no verbs!)
         if (hasOpenVerb) {
             String candidate = clean
                     .replaceAll("\\b(please|pls|plz|zara|jara|bhai|yaar|sir|boss|mera|meri|mere|app|aap|application|ko|me|mein|par|pe|open|kholo|khol|kholna|kholde|kholdo|launch|start|karo|kar|do|de|dijiye|kijiye|on)\\b", " ")
                     .replaceAll("\\s+", " ")
                     .trim();
             if (!candidate.isEmpty() && isSafeAppCandidate(candidate)) {
-                return new IntentResult(IntentType.OPEN_APP, "", "", "", candidate, "", "", "", "", "", norm);
+                Map<String, String> slots = new LinkedHashMap<String, String>();
+                slots.put("app", candidate);
+                return new Intent(IntentType.OPEN_APP, slots, 0.85f, norm);
             }
         }
 
         return null;
+    }
+
+    private static Intent parseSmallTalk(String clean, String norm, Set<String> canonSet) {
+        if (clean.matches("^(bye|band\\s*karo|close|cancel|chhodo|chodo|rehne\\s*do|rahne\\s*do|kuch\\s*nahi|nothing|exit|hato|niklo)$")) {
+            return smallTalkIntent("bye", 0.95f, norm);
+        }
+        if (clean.matches(".*\\b(hello|hi|hey|namaste|hlo|oye)\\b.*") && clean.length() < 26 && !hasNegationOrConfusion(clean)) {
+            return smallTalkIntent("greeting", 0.92f, norm);
+        }
+        if (clean.matches(".*\\b(kaise\\s*ho|kaisi\\s*ho|kya\\s*haal|how\\s*are\\s*you|haal\\s*chal)\\b.*")) {
+            return smallTalkIntent("how_are_you", 0.95f, norm);
+        }
+        if (clean.matches(".*\\b(good\\s*morning|suprabhat)\\b.*")) {
+            return smallTalkIntent("good_morning", 0.95f, norm);
+        }
+        if (clean.matches(".*\\b(good\\s*night|shubh\\s*ratri)\\b.*")) {
+            return smallTalkIntent("good_night", 0.95f, norm);
+        }
+        if (clean.matches(".*\\b(thank|thanks|shukriya|dhanyawad)\\b.*")) {
+            return smallTalkIntent("thanks", 0.95f, norm);
+        }
+        if (clean.matches(".*\\b(kaun\\s*ho|who\\s*are\\s*you|apna\\s*naam|tumhara\\s*naam)\\b.*")) {
+            return smallTalkIntent("identity", 0.94f, norm);
+        }
+        if (clean.matches(".*\\b(joke|chutkula|chutkule|hasao)\\b.*")) {
+            return smallTalkIntent("joke", 0.94f, norm);
+        }
+        if (clean.matches(".*\\b(time\\s*(kya|batao|kitna)|kitne\\s*baje|kya\\s*samay|samay\\s*batao)\\b.*") || clean.equals("time")) {
+            return smallTalkIntent("time", 0.93f, norm);
+        }
+        if (clean.matches(".*\\b(aaj\\s*(ki\\s*)?(date|tarikh|tareekh)|kaun\\s*sa\\s*din|today\\s*date)\\b.*") || clean.equals("date")) {
+            return smallTalkIntent("date", 0.93f, norm);
+        }
+        if (canonSet.contains("battery") && !hasNegationOrConfusion(clean)) {
+            return smallTalkIntent("battery", 0.92f, norm);
+        }
+        if (clean.matches(".*\\b(kya\\s*kya\\s*kar|kya\\s*kar\\s*sak|help|madad|features|kya\\s*aata)\\b.*")) {
+            return smallTalkIntent("help", 0.92f, norm);
+        }
+        return null;
+    }
+
+    private static Intent smallTalkIntent(String action, float conf, String norm) {
+        Map<String, String> slots = new LinkedHashMap<String, String>();
+        slots.put("action", action);
+        return new Intent(IntentType.SMALL_TALK, slots, conf, norm);
     }
 
     /** Standard Levenshtein edit distance (pure Java, zero Android dependencies). */

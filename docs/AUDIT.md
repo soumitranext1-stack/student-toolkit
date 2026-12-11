@@ -182,3 +182,30 @@ All 6 Java files were audited for syntax, delimiter balance, Java string escapes
   3. Current foreground package (`lastExternalPkg` / `currentMediaPkg`)
   4. Whether target window is readable (`screen padh raha hai` vs `screen padh nahi pa raha` + window count)
   5. Number of detected video rows (`video rows: N`)
+
+---
+
+## Step 4: Overlay Strategy Decision & 6-Layer Video Playback Pipeline (`mini-build-2026-12-11-l`)
+
+### 1. Chosen Overlay Strategy: **Hide-Before-Automate + Re-Open via `VoiceInteractionService.showSession()`**
+
+We evaluated two possible strategies for interacting with YouTube / Vanced / ReVanced / YouTube Music while Mini's `VoiceInteractionSession` is active:
+
+| Option | Pros | Cons / Risks on Android 12–15 |
+| --- | --- | --- |
+| **Option A (Chosen)**: Call `hide()` before automation (`keepSpeakingOnHide = true`), execute detection/click/1.5s verify on the unobstructed target window, then re-open Mini via `VoiceInteractionService.showSession(bundle, SHOW_WITH_ASSIST)` (`"Chala diya. Aur kuch karna hai?"` or `CONV_PICK_RESULT`) | 100% unobstructed target window; `isVisibleToUser()` is accurate for every feed/search row; `dispatchGesture()` taps NEVER collide with Mini's scrim/bottom-sheet; YouTube does not pause/dim or block touches (`FLAG_WINDOW_IS_OBSCURED`); works identically on MIUI/HyperOS, OneUI, ColorOS, and Pixel Android 12–15 | Brief ~260ms visual dismissal while clicking, then Mini cleanly slides back up with follow-up prompt |
+| **Option B (Rejected)**: Make the `VoiceInteractionSession` window `FLAG_NOT_FOCUSABLE \| FLAG_NOT_TOUCH_MODAL` | Sheet stays on screen | On Android 12+ (`HIDE_NON_SYSTEM_OVERLAY_WINDOWS` / untrusted-touch protection), any visible overlay covering the bottom 30–40% still marks lower video cards as `isVisibleToUser() == false` or partially obscures row bounds; `dispatchGesture()` over the bottom sheet still hits Mini's own views; and removing focus breaks soft-back handling and scrim tap-to-dismiss |
+
+**Decision**: **Option A (Hide-Before-Automate + `VoiceInteractionService.showSession()`)** is the single authoritative overlay strategy for `pickMedia()`, `executeMusicPlay()`, DM automation, in-app search, and `"options batao"` (when the immediate `getWindows()` read returns empty due to occlusion).
+
+### 2. Six-Layer Visible-Video Detection, Clicking & Verification Pipeline
+- **Layer (a) Window Root (`rootForPackage`)**: Scans `getWindows()`, skips Jarvis's own package, scores `TYPE_APPLICATION` + child count + screen area, and supports YouTube family packages (`com.google.android.youtube`, Vanced, ReVanced, RVX, YouTube Music `com.google.android.apps.youtube.music`) plus home-feed detection via live `detectForegroundPackage()`.
+- **Layer (b) Semantic Content Descriptions (`collectRows`)**: Matches cards whose `contentDescription` / child snippet contains `video`, `views`, `ago`, `lakh`, `crore`, `minutes`, `play`, Hindi equivalents, or `MM:SS` duration. Short UI chrome (`search`, `create`, `account`, etc.) is filtered only when lacking rich video metadata (`< 40` chars), so real video titles containing `"create"` or `"search"` are never wrongly dropped.
+- **Layer (c) Geometry + Thumbnail Heuristic (`collectStructuralRows` + `hasThumbnailSizedChild`)**: Runs whenever Layer (b) finds fewer than 6 rows (crucial for YouTube Home Feed, Vanced/ReVanced RecyclerView cards, and YouTube Music rows). Finds large clickable/container cards (`width > 55%`, `height 7%–62%`) containing a thumbnail-sized child (`ImageView` / wide `16:9` preview or square YT Music cover art), deduplicated by vertical overlap.
+- **Ad / Sponsored Skip (`isAdOrSponsoredText` + `isNodeAdCard`)**: Inspects the row, its descendants, its parent description, and sibling badges to strictly skip any row containing `Sponsored`, `Ad`/`Ads`, `Visit advertiser`, `Shop`, `Learn more`, `Install`, `Sign up`, `Promoted`, `Advertisement`, `प्रायोजित`, or `विज्ञापन`.
+- **Layer (d) & (e) Click + Gesture Tap (`clickNthMediaWithStrategy`)**:
+  - Primary attempt: **Layer (d)** `ACTION_CLICK` on the row or its nearest clickable ancestor, falling back immediately to **Layer (e)** `dispatchGesture` tap at the row centre if no clickable node exists.
+  - Retry attempt (when Layer (f) detects player did not open): flips strategy (`preferGesture = true` -> taps thumbnail/row centre via `dispatchGesture` / `tapRowBounds`, or `ACTION_CLICK` if attempt 1 used gesture).
+- **Layer (f) 1.5 s Verification & Single Retry (`verifyPlayerOpened`)**: Captures `mediaScreenSignature(pkg)` before clicking, waits `1500 ms`, checks `AudioManager.isMusicActive()`, player controls (`SeekBar`, `time_bar`, `seek_bar`, `scrubber`, `minimize`, `collapse`, `player_view`, `player_page`), and screen signature change. Retries ONCE with the alternate strategy on failure, logs every step under `Log.d("MiniVoice", ...)`, updates `MiniContext` on success, and re-opens Mini via `JarvisInteractionService.triggerFollowUp(...)`.
+- **Positions & `"options batao"`**: Supports `pehla`, `dusra`, `teesra`, `chautha`, `paanchva`, `last`, `upar wala`, `neeche wala`, and `"jo screen par dikh raha hai"` (`resolveScreenVisibleIndex` -> first fully visible non-ad row strictly below the previous pick). `"options batao"` reads up to 4 non-ad titles (hiding overlay to read unobstructed if needed) and enters `CONV_PICK_RESULT` listening for `pehla`/`dusra`/`teesra`/`chautha`.
+

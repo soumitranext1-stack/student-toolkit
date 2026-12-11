@@ -10,7 +10,7 @@
    ===================================================================== */
 "use strict";
 (function (w) {
-  var BUILD_TAG = "mini-build-2026-12-11-h";
+  var BUILD_TAG = "mini-build-2026-12-11-l";
   var plugin = null;
   var nativeSpeaking = false;
 
@@ -315,10 +315,12 @@
       rows.push("🗣️ Native TTS: " + (info.ttsReady ? "Ready ✅" : "Loading ⏳"));
       rows.push("🎙️ Default Assistant: " + (info.assistantReady ? "Ready ✅" : "Set nahi ⚠️"));
       if (sdk) rows.push("📱 Android SDK: " + sdk);
-      if (info.foregroundPkg) rows.push("🪟 Foreground app: " + info.foregroundPkg);
+      var fgPkg = info.foregroundPkg ? String(info.foregroundPkg) : "none";
+      var winReadable = typeof info.windowReadable === "boolean" ? info.windowReadable : !!info.targetReadable;
+      var vRows = typeof info.videoRows === "number" ? info.videoRows : 0;
+      rows.push("🪟 Foreground app: " + fgPkg);
       if (accOn) {
-        rows.push("👁️ targetReadable: " + (info.targetReadable ? "YES ✅" : "NO ⚠️") +
-          (typeof info.videoRows === "number" ? " • videoRows: " + info.videoRows : ""));
+        rows.push("👁️ Window readable: " + (winReadable ? "YES ✅" : "NO ⚠️") + " • videoRows: " + vRows);
       }
       if (info.diagnose) rows.push("🔍 " + info.diagnose);
       if (info.error) rows.push("⚠️ Error: " + info.error);
@@ -328,24 +330,24 @@
         if (info.batteryUnrestricted === false) {
           actions.push({ label: "🔋 Battery Unrestricted karo", cmd: "setup", arg: "battery" });
         }
-        bubbleText = "Sab diagnostics ready hain " + callMe + " ✅ (Build: " + tag + "). AccessState: CONNECTED!";
+        bubbleText = "Build: " + tag + " • AccessState: CONNECTED ✅ • Foreground: " + fgPkg + " • Window readable: " + (winReadable ? "YES" : "NO") + " • videoRows: " + vRows + " (" + callMe + ", sab ready hai!)";
       } else if (isEnabledNotConn) {
-        rows.push("🔧 Fix: Accessibility on dikh rahi hai par connect nahi hui. Jarvis ko ek baar off karke phir on karo, aur Battery Unrestricted karo.");
+        rows.push("🔧 Fix: Accessibility on dikh rahi hai par connect nahi hui. Jarvis ko ek baar off karke phir on karo.");
         actions.push({ label: "♿ Accessibility (OFF → ON karo)", cmd: "setup", arg: "accessibility" });
         actions.push({ label: "🔋 Battery Unrestricted karo", cmd: "setup", arg: "battery" });
         if (canAutoRecover) {
           actions.push({ label: "⚡ Auto-Recover Accessibility", cmd: "recoverAccessibility", arg: "" });
         }
-        bubbleText = "Build " + tag + " chal raha hai " + callMe + ". AccessState: ENABLED_BUT_NOT_CONNECTED ⚠️ — Accessibility on dikh rahi hai par connect nahi hui. Jarvis ko ek baar off karke phir on karo:";
+        bubbleText = "Build: " + tag + " • AccessState: ENABLED_BUT_NOT_CONNECTED ⚠️ • Foreground: " + fgPkg + " — Accessibility on dikh rahi hai par connect nahi hui. Jarvis ko ek baar off karke phir on karo:";
       } else {
-        rows.push("🔧 3-Step Fix: 1) App Info -> three dots (⋮) -> Allow restricted settings. 2) Accessibility -> Jarvis ON karo. 3) Wapas aakar Status check karo.");
-        rows.push("⚠️ Note: Har naye APK install ke baad Android Restricted Settings reset kar deta hai — ye steps dobara karne padte hain.");
+        rows.push("🔧 3-Step Guide: 1) App Info -> three dots (⋮) -> Allow restricted settings. 2) Accessibility -> Jarvis ON karo. 3) Wapas aakar Status check karo.");
+        rows.push("⚠️ Note: Har naya APK install karne ke baad ye dobara karna padta hai.");
         actions.push({ label: "1️⃣ App Info (Restricted)", cmd: "setup", arg: "appinfo" });
         actions.push({ label: "2️⃣ Accessibility (Jarvis ON)", cmd: "setup", arg: "accessibility" });
         if (canAutoRecover) {
           actions.push({ label: "⚡ Auto-Enable (ADB)", cmd: "recoverAccessibility", arg: "" });
         }
-        bubbleText = "Build " + tag + " chal raha hai " + callMe + ". AccessState: DISABLED_OR_RESTRICTED ❌ — Step 1: App Info -> three dots -> Allow restricted settings, Step 2: Accessibility -> Jarvis ON karo (har naye APK install ke baad repeat karna padta hai):";
+        bubbleText = "Build: " + tag + " • AccessState: DISABLED_OR_RESTRICTED ❌ • Foreground: " + fgPkg + " — Step 1: App Info -> three dots -> Allow restricted settings, Step 2: Accessibility -> Jarvis ON karo. Har naya APK install karne ke baad ye dobara karna padta hai:";
       }
 
       return {

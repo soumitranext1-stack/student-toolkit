@@ -116,5 +116,138 @@
 - **Confirmed Preserved**: All 9 original `CONV_*` states (`CONV_NONE`..`CONV_PICK_RESULT`), plus `CONV_CONFIRM_HEARD = 9` and `CONV_PICK_SCREEN_ITEM = 10`, and every single pre-fix command step (`1` through `14`) plus full-phone controls remain 100% intact.
 - **Web Chat Routing (`jarvis-phone.js` + `assistant-ui.js`)**: Intercepts `status`, `debug`, `diagnose`, `build`, `check karo`, `setup` / `wizard`, and `phone help` (`10/10` unit tests passing in `jarvis-phone.test.cjs`, `4/4` suites / 125 phrases in `mini-nlu.test.cjs`, `173/173` `AssistantBrain` intents passing).
 
+---
+
+## Step 1 Verification (`BUILD_TAG = "mini-build-2026-12-11-i"`)
+
+### Java File Line Count Comparison (`-h` vs `-i`)
+
+| File | `-h` Lines | `-i` Lines | Delta |
+| --- | ---: | ---: | ---: |
+| `AccessState.java` *(new)* | 0 | 101 | +101 |
+| `JarvisSessionService.java` | 4039 | 4074 | +35 |
+| `JarvisPhonePlugin.java` | 2411 | 2417 | +6 |
+| `JarvisAccessibilityService.java` | 1775 | 1775 | 0 |
+| `MiniNlu.java` | 663 | 663 | 0 |
+| `JarvisInteractionService.java` | 96 | 96 | 0 |
+| `MainActivity.java` | 64 | 64 | 0 |
+| `JarvisRecognitionService.java` | 28 | 28 | 0 |
+| **Total** | **9076** | **9218** | **+142** |
+
+### Changes in Step 1 (`-i`) — Zero Features Removed
+- **Standalone `AccessState.java` Helper**: Added top-level `AccessState` class with `AccessState.State` enum (`CONNECTED`, `ENABLED_BUT_NOT_CONNECTED`, `DISABLED_OR_RESTRICTED`), `ComponentName` + `Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES` matching (`AccessibilityManager` fallback), `detect(Context)`, `isConnected(Context)`, and `messageForState(State)`. Added `AccessState.java` to `.github/workflows/build-apk.yml`.
+- **Hardened `JarvisAccessibilityService`**: Kept `instance = this` as the first line of `onServiceConnected()` with `try/catch (Throwable)` logging to `Log.e("MiniVoice", ...)`, cleared `instance` in `onUnbind()` and `onDestroy()`, preserved `canRetrieveWindowContent`, interactive-windows flags, and `android:isAccessibilityTool="true"`. Added live foreground detection (`detectForegroundPackage`, `foregroundRootForStatus`, `countVideoRowsForStatus`) and updated `diagnose()` to always report `AccessState`, `foreground`, `windowReadable`, and `videoRows`.
+- **Unified `AccessState` Checks Everywhere**: Replaced raw `instance == null` checks across `JarvisSessionService` (22+ call sites + `askAccessibility`, music play, DM, scroll, screenshot, screen tap, toggles, dialer) and `JarvisPhonePlugin` (`needService`, `status`, `run`, music play, YT Music verify, YouTube, Instagram/WhatsApp DM, in-app search, contact call, quick settings, camera).
+- **State-Specific Hinglish UX & ~3s Startup Retry**:
+  - `CONNECTED`: no warning.
+  - `ENABLED_BUT_NOT_CONNECTED`: ~3s bind retry on session start (`onShow` / `scheduleAccessBindRetry`) before warning with `"Accessibility on dikh rahi hai par connect nahi hui. Jarvis ko ek baar off karke phir on karo"` + Accessibility Settings button.
+  - `DISABLED_OR_RESTRICTED`: 3-step guide (`App Info -> three dots -> Allow restricted settings -> Accessibility -> Jarvis ON`), two buttons, plus `"Har naya APK install karne ke baad ye dobara karna padta hai"`.
+- **Voice & Web Chat `"status"` Parity**: `"status"` / `"debug"` / `"dibag"` / `"debag"` / `"check karo"` in both native voice session and in-app web chat (`jarvis-phone.js` via `JarvisPhone.status()`) report `buildTag`, `AccessState`, `foreground` package, and (when `CONNECTED`) `windowReadable` + `videoRows`.
+- **Confirmed Preserved**: All 11 `CONV_*` states (`CONV_NONE` = 0 through `CONV_PICK_SCREEN_ITEM` = 10) and every voice command step remain 100% intact. No new Android permissions added.
+
+---
+
+## Step 2 Verification (`BUILD_TAG = "mini-build-2026-12-11-j"`)
+
+### Java File Line Count Comparison (`-i` vs `-j`)
+
+| File | `-i` Lines | `-j` Lines | Delta |
+| --- | ---: | ---: | ---: |
+| `MiniNlu.java` | 663 | 1055 | +392 |
+| `JarvisSessionService.java` | 4074 | 4165 | +91 |
+| `JarvisPhonePlugin.java` | 2417 | 2329 | -88 (deduplicated `devaToRoman` tables into `MiniNlu.java`) |
+| `JarvisAccessibilityService.java` | 1775 | 1775 | 0 |
+| `AccessState.java` | 101 | 101 | 0 |
+| `JarvisInteractionService.java` | 96 | 96 | 0 |
+| `MainActivity.java` | 64 | 64 | 0 |
+| `JarvisRecognitionService.java` | 28 | 28 | 0 |
+| **Total** | **9218** | **9613** | **+395** |
+
+### Changes in Step 2 (`-j`) — Zero Features Removed
+- **Upgraded Pure-Java `MiniNlu.java` (zero Android deps) + JS Mirror `mini-nlu.js`**:
+  - `devaToRoman(String)` consolidated into `MiniNlu.java` and reused by `JarvisPhonePlugin.devaToRoman()`.
+  - `normalize(String)`: Devanagari -> Roman, lowercase, compound/action canonicalization (`chala do`/`laga do`/`play karo` -> `chalao`, `neeche`/`niche`/`nichay` -> `neeche`, `wala`/`vala`/`waala`/`vaala` -> `wala`, `video`/`vidiyo`/`vedio`/`vidio` -> `video`, `screen`/`skrin`/`scrin` -> `screen`, `upar`/`ooper` -> `upar`, `pehla`/`pahla`/`first` -> `pehla`, `dusra`/`doosra`/`second` -> `dusra`, `teesra`/`third` -> `teesra`, `message`/`msg`/`massage`/`msage` -> `message`, etc.), plus filler removal (`bhai`, `yaar`, `sir`, `jo`, `abhi`, `na`, `toh`, `please`, `mini`).
+  - Fuzzy token match via `levenshtein`: edit distance `<= 1` for tokens of length 4–6 and `<= 2` for length `>= 7`, with no word-count limit.
+  - `classify(String) -> Intent { type, slots, confidence (0..1), normalized }` supporting all 15 intent types: `PLAY_VISIBLE_ITEM`, `PLAY_SONG`, `OPEN_APP`, `SEND_MESSAGE`, `SEARCH_IN_APP`, `SCROLL`, `MEDIA_CONTROL`, `TIMER_ALARM`, `CALL`, `SETTINGS`, `CALC`, `NOTE`, `SMALL_TALK`, `STATUS`, `UNKNOWN` and structured slots (`position`, `app`, `contact`, `text`, `query`, `number`, `platform`, `direction`, `action`, `setting`).
+- **NLU-First Routing in `JarvisSessionService.handleVoiceCommand`**:
+  - Step 1G calls `MiniNlu.classify(low)` first and routes `STATUS`, `PLAY_VISIBLE_ITEM`, `SEARCH_IN_APP`, `SCROLL`, `MEDIA_CONTROL`, and `SEND_MESSAGE` directly to the existing handlers (`pickMedia`, `executeInAppSearch`, `executeScrollDirection`, `executeMediaControlAction`, `startDmFlow`).
+  - All legacy regex steps (`1` through `14`) remain intact as fallbacks so zero existing commands break.
+- **Strict Anti-False-Positive Safety Rules**:
+  - Descriptive/negated chatter (e.g., `"bhai yah video hai abhi open hai"`, `"bhai yah video hai abhi open hai nahin hai hit song"`) is blocked by `hasNegationOrConfusion()` and `looksLikeStateStatement()` and NEVER launches a YouTube/music search. Song search only triggers on clear music intent (`PLAY_SONG`) or inside `CONV_ASK_MUSIC_SONG`.
+  - `MiniNlu.isSafeAppCandidate()` enforces `<= 3` words and zero sentence verbs/noise in `JarvisSessionService` (Steps 11 & 13) and `JarvisPhonePlugin.openAppStatic()`, preventing `"<phrase> naam ka app nahi mila"` on chatter and routing cleanly to `"Samajh nahi aaya, kya karna hai?"` + Google-search confirmation.
+- **Verified Example Corpus (`docs/NLU_EXAMPLES.md` + `mini-nlu.test.cjs`)**:
+  - 165 Hinglish example sentences (including misspelled STT outputs and 16 anti-false-positive `UNKNOWN` guards) documented with expected intent + slots and verified by automated tests (`16/16` passing across `mini-nlu.test.cjs` and `jarvis-phone.test.cjs`).
+- **Confirmed Preserved**: All 11 `CONV_*` states (`CONV_NONE` = 0 through `CONV_PICK_SCREEN_ITEM` = 10) and every voice command step remain 100% intact. No new Android permissions added.
+
+---
+
+## Step 3 Verification (`BUILD_TAG = "mini-build-2026-12-11-k"`)
+
+### Java File Line Count Comparison (`-j` vs `-k`)
+
+| File | `-j` Lines | `-k` Lines | Delta |
+| --- | ---: | ---: | ---: |
+| `MiniContext.java` *(new)* | 0 | 522 | +522 |
+| `MiniNlu.java` | 1055 | 1133 | +78 |
+| `JarvisSessionService.java` | 4165 | 4382 | +217 |
+| `JarvisPhonePlugin.java` | 2329 | 2329 | 0 |
+| `JarvisAccessibilityService.java` | 1775 | 1775 | 0 |
+| `AccessState.java` | 101 | 101 | 0 |
+| `JarvisInteractionService.java` | 96 | 96 | 0 |
+| `MainActivity.java` | 64 | 64 | 0 |
+| `JarvisRecognitionService.java` | 28 | 28 | 0 |
+| **Total** | **9613** | **10430** | **+817** |
+
+### Changes in Step 3 (`-k`) — Zero Features Removed
+- **Short-Term Memory (`MiniContext.java` + `mini-context.js` + `.github/workflows/build-apk.yml`)**:
+  - Tracks in memory and persists the last 5 actions in `SharedPreferences("mini_context")`: `currentForegroundPkg`, `lastOpenedApp`, `lastMusicApp` (`pkg`/`label`/`kind`), `lastSearchQuery`, `lastPlayedSong`/`lastPlayedSongLabel`, `lastPickedIndex`, `lastMessageContact`/`lastMessageText`/`lastMessagePlatform`, `lastIntent`, and per-field timestamps.
+  - **Privacy Cap**: `lastMessageText` is derived strictly from the capped 5-item `history` array and is NEVER persisted outside those last 5 items; once message entries scroll past 5 actions, message text is automatically purged from both memory and SharedPreferences.
+- **Context Updated at Every Action**:
+  - App open (Steps 11, 13, `executeMusicOpenOnly`, `reopenAppFromContext`), song play (`executeMusicPlay` + `setLastPickedIndex(0)` on autoplay without clobbering `lastAction = PLAY_SONG`), visible row pick (`pickMedia`), DM (`executeInstagramDm`, `executeWhatsAppDm`), in-app search (`executeInAppSearch`), and Google web search (Steps 1F3 & 9), plus live foreground sync in `onShow()` and `handleVoiceCommand()`.
+- **Context-Aware NLU & Handlers (`MiniNlu.java` + `JarvisSessionService.java`)**:
+  - `"usko chalao"` / `"isko chalao"` / `"wahi chalao"` (`PLAY_VISIBLE_ITEM`, `position=last_ref`) -> plays last item / replays last song / reopens last app / picks first visible item.
+  - `"dobara"` / `"dobara karo"` / `"phir se karo"` (`REPEAT_ACTION`) -> repeats the last recorded action (without hijacking Step 5B `"dobara bolo"` TTS repeat).
+  - `"wahi gaana dobara chalao"` / `"wahi gaana phir se"` (`PLAY_SONG`, `repeat=last`) -> replays `lastPlayedSong` on `lastMusicApp`.
+  - `"Riya ko bhi bhej do"` / `"Priya ko bhi bhej do"` (`SEND_MESSAGE`, `reuse_last_text=true`) -> reuses `lastMessageText` (and last platform unless overridden) for the new contact.
+  - `"neeche wala"` with nothing picked yet (`lastPickedIndex < 0`) -> row `0` (first visible row); else `lastPickedIndex + 1` (row after last picked one).
+  - `"reset context"` / `"sab bhool jao"` (`RESET_CONTEXT`) -> wipes `MiniContext` (memory + `SharedPreferences("mini_context")`) and resets session memory.
+- **Verified Automated Suite**: `23/23` tests passing across `mini-nlu.test.cjs` (180 Hinglish phrases in `docs/NLU_EXAMPLES.md`), `mini-context.test.cjs`, and `jarvis-phone.test.cjs`.
+- **Confirmed Preserved**: All 11 `CONV_*` states (`CONV_NONE` = 0 through `CONV_PICK_SCREEN_ITEM` = 10) and every existing voice command step remain 100% intact. No new Android permissions added.
+
+---
+
+## Step 4 Verification (`BUILD_TAG = "mini-build-2026-12-11-l"`)
+
+### Java File Line Count Comparison (`-k` vs `-l`)
+
+| File | `-k` Lines | `-l` Lines | Delta |
+| --- | ---: | ---: | ---: |
+| `JarvisAccessibilityService.java` | 1775 | 2044 | +269 |
+| `JarvisSessionService.java` | 4382 | 4533 | +151 |
+| `JarvisPhonePlugin.java` | 2329 | 2329 | 0 |
+| `MiniNlu.java` | 1133 | 1133 | 0 |
+| `MiniContext.java` | 522 | 522 | 0 |
+| `AccessState.java` | 101 | 101 | 0 |
+| `JarvisInteractionService.java` | 96 | 96 | 0 |
+| `MainActivity.java` | 64 | 64 | 0 |
+| `JarvisRecognitionService.java` | 28 | 28 | 0 |
+| **Total** | **10430** | **10850** | **+420** |
+
+### Changes in Step 4 (`-l`) — Zero Features Removed
+- **Authoritative Overlay Strategy (`docs/AUDIT.md` + `JarvisSessionService.java`)**:
+  - Standardized on **Hide-Before-Automate + Re-Open via `VoiceInteractionService.showSession()`** (rationale vs non-focusable overlay documented in `docs/AUDIT.md`).
+- **6-Layer Visible Video Detection, Ad Skip & Verification (`JarvisAccessibilityService.java` + `JarvisSessionService.java`)**:
+  - Layer (a) `rootForPackage()` via `getWindows()` with live foreground package preference in `currentMediaPkg()` (works on YouTube, Vanced, ReVanced, YouTube Music, and YouTube Home Feed).
+  - Layer (b) content-description matching (`video`, `views`, `ago`, `lakh`, `crore`, `minutes`, `play`, Hindi equivalents, `MM:SS`) without false-rejecting real video titles containing `"create"`/`"search"`.
+  - Layer (c) geometry + thumbnail-sized child heuristic (`hasThumbnailSizedChild()`) up to 6 non-ad rows with overlap deduplication.
+  - Strict ad filter (`isAdOrSponsoredText()` + `isNodeAdCard()`) skipping `Sponsored`, `Ad`/`Ads`, `Visit advertiser`, `Shop`, `Learn more`, `Install`, `Sign up`, `Promoted`, `Advertisement`, `प्रायोजित`, `विज्ञापन`.
+  - Layer (d) `ACTION_CLICK` on row/nearest clickable parent + Layer (e) gesture tap at row/thumbnail centre (`clickNthMediaWithStrategy()`, `tapRowBounds()`).
+  - Layer (f) 1.5 s post-click player-open verification (`verifyPlayerOpened()` checking `AudioManager.isMusicActive()`, SeekBar/minimize/player controls, and screen signature change) with single automatic alternate-strategy retry.
+- **Positions & `"options batao"` Flow**:
+  - Positions: `pehla`, `dusra`, `teesra`, `chautha`, `paanchva`, `last`, `upar wala`, `neeche wala`, and `"jo screen par dikh raha hai"` (`resolveScreenVisibleIndex()` -> first fully visible non-ad row strictly below the previous pick).
+  - `"options batao"` (`readMediaOptionsAndAsk()`) reads up to 4 non-ad titles (hiding overlay to read unobstructed if empty while overlay visible) and enters `CONV_PICK_RESULT` listening for `pehla`/`dusra`/`teesra`/`chautha` (and NLU visible-item replies).
+- **Observability**: Every detection, click, verify, retry, and options step logged with `Log.d("MiniVoice", ...)`; `"status"` reports `videoRows: N (non-ad)`.
+- **Confirmed Preserved**: All 11 `CONV_*` states (`CONV_NONE` = 0 through `CONV_PICK_SCREEN_ITEM` = 10) and every existing voice command step remain 100% intact. No new Android permissions added.
+
 
 
