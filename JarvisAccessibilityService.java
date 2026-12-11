@@ -1,6 +1,10 @@
 package __APP_ID__;
 
 import android.accessibilityservice.AccessibilityService;
+import android.accessibilityservice.AccessibilityServiceInfo;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
 import android.accessibilityservice.GestureDescription;
 import android.content.Intent;
 import android.graphics.Path;
@@ -19,6 +23,8 @@ import android.view.accessibility.AccessibilityNodeInfo;
  */
 public class JarvisAccessibilityService extends AccessibilityService {
     public static volatile JarvisAccessibilityService instance;
+    /** Aakhri baar jo doosri app (Mini/systemui ke alawa) saamne aayi. Tree na padh paye tab bhi pata rehta hai. */
+    public static volatile String lastExternalPkg = "";
 
     private static final String YT_PACKAGE = "com.google.android.youtube";
 
@@ -26,11 +32,32 @@ public class JarvisAccessibilityService extends AccessibilityService {
     protected void onServiceConnected() {
         super.onServiceConnected();
         instance = this;
+        try {
+            AccessibilityServiceInfo info = getServiceInfo();
+            if (info != null) {
+                info.flags |= AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
+                        | AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS
+                        | AccessibilityServiceInfo.FLAG_INCLUDE_NOT_IMPORTANT_VIEWS;
+                setServiceInfo(info);
+            }
+        } catch (Exception ignored) {
+        }
     }
 
     @Override
     public void onAccessibilityEvent(AccessibilityEvent event) {
-        // kuch nahi: hum sirf command aane par kaam karte hain
+        if (event == null) return;
+        if (event.getEventType() == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+            CharSequence p = event.getPackageName();
+            if (p != null) {
+                String sp = p.toString();
+                String low = sp.toLowerCase();
+                if (!sp.equals(getPackageName()) && !sp.equals("com.android.systemui")
+                        && !low.contains("inputmethod") && !low.contains("keyboard") && !low.contains("swiftkey")) {
+                    lastExternalPkg = sp;
+                }
+            }
+        }
     }
 
     @Override
@@ -113,7 +140,7 @@ public class JarvisAccessibilityService extends AccessibilityService {
     public boolean tapRelativeIfPackage(String targetPackage, float fx, float fy) {
         String pkg = (targetPackage == null || targetPackage.trim().isEmpty()) ? YT_PACKAGE : targetPackage;
         AccessibilityNodeInfo root = rootForPackage(pkg);
-        if (root == null) return false;
+        if (root == null && !pkg.equals(lastExternalPkg)) return false;
         DisplayMetrics m = getResources().getDisplayMetrics();
         return tap(m.widthPixels * fx, m.heightPixels * fy);
     }
@@ -366,5 +393,102 @@ public class JarvisAccessibilityService extends AccessibilityService {
             }
         }
         return hit != null && clickNode(hit);
+    }
+
+    /* ---------------- Result list: pehla/dusra/upar/neeche + options + debug ---------------- */
+
+    private void collectRows(AccessibilityNodeInfo node, int depth, int w, int h, List<AccessibilityNodeInfo> out) {
+        if (node == null || depth > 40) return;
+        if (!isEdit(node) && node.isVisibleToUser()) {
+            CharSequence d = node.getContentDescription();
+            if (d != null) {
+                String s = d.toString().toLowerCase();
+                boolean play = s.contains("play video") || s.contains("वीडियो चलाएं")
+                        || s.contains("play song") || s.contains("play track");
+                boolean media = (s.contains("minute") || s.contains("second") || s.contains("views")
+                        || s.contains("ago") || s.contains("lakh") || s.contains("crore") || s.contains("song"))
+                        && !s.contains("search") && !s.contains("filter") && !s.contains("shorts");
+                if (play || media) {
+                    Rect r = new Rect();
+                    node.getBoundsInScreen(r);
+                    if (r.top > h * 0.10f && r.width() > w * 0.40f && r.height() > h * 0.05f) {
+                        out.add(node);
+                        return; // row ke andar mat jao
+                    }
+                }
+            }
+        }
+        for (int i = 0; i < node.getChildCount(); i++) {
+            collectRows(node.getChild(i), depth + 1, w, h, out);
+        }
+    }
+
+    /** Screen par dikhne wale video/gaane ki rows, upar se neeche ke order me. */
+    public List<AccessibilityNodeInfo> mediaRows(String pkg) {
+        List<AccessibilityNodeInfo> out = new ArrayList<AccessibilityNodeInfo>();
+        AccessibilityNodeInfo root = rootForPackage(pkg);
+        if (root == null) return out;
+        DisplayMetrics dm = getResources().getDisplayMetrics();
+        collectRows(root, 0, dm.widthPixels, dm.heightPixels, out);
+        Collections.sort(out, new Comparator<AccessibilityNodeInfo>() {
+            @Override
+            public int compare(AccessibilityNodeInfo a, AccessibilityNodeInfo b) {
+                Rect ra = new Rect();
+                Rect rb = new Rect();
+                a.getBoundsInScreen(ra);
+                b.getBoundsInScreen(rb);
+                return ra.top - rb.top;
+            }
+        });
+        return out;
+    }
+
+    public boolean clickNthMedia(String pkg, int n) {
+        List<AccessibilityNodeInfo> rows = mediaRows(pkg);
+        if (n < 0 || n >= rows.size()) return false;
+        return clickNode(rows.get(n));
+    }
+
+    public List<String> mediaTitles(String pkg, int max) {
+        List<String> titles = new ArrayList<String>();
+        for (AccessibilityNodeInfo n : mediaRows(pkg)) {
+            CharSequence d = n.getContentDescription();
+            if (d == null) continue;
+            String t = d.toString();
+            int cut = t.indexOf(" - ");
+            if (cut > 8) t = t.substring(0, cut);
+            if (t.length() > 70) t = t.substring(0, 70);
+            titles.add(t.trim());
+            if (titles.size() >= max) break;
+        }
+        return titles;
+    }
+
+    /** Editable box me text likh kar Enter/Search dabata hai (API 30+). */
+    public boolean pressEnterInEdit(String pkg) {
+        if (Build.VERSION.SDK_INT < 30) return false;
+        AccessibilityNodeInfo root = rootForPackage(pkg);
+        if (root == null) return false;
+        AccessibilityNodeInfo e = findEdit(root, "", 0);
+        if (e == null) return false;
+        return e.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.getId());
+    }
+
+    /** Debug: screenshot me dikhane layak ek line. */
+    public String diagnose(String pkg) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("Accessibility ON, saamne app: ").append(lastExternalPkg.isEmpty() ? "pata nahi" : lastExternalPkg);
+        try {
+            List<AccessibilityWindowInfo> wins = getWindows();
+            sb.append(", windows: ").append(wins == null ? 0 : wins.size());
+        } catch (Exception e) {
+            sb.append(", windows: error");
+        }
+        String target = (pkg == null || pkg.isEmpty()) ? lastExternalPkg : pkg;
+        if (target == null || target.isEmpty()) return sb.toString();
+        AccessibilityNodeInfo root = rootForPackage(target);
+        sb.append(", ").append(target).append(root == null ? " screen padh nahi pa raha" : " screen padh raha hai");
+        if (root != null) sb.append(", video rows: ").append(mediaRows(target).size());
+        return sb.toString();
     }
 }

@@ -92,6 +92,8 @@ public class JarvisSessionService extends VoiceInteractionSessionService {
         private static final int CONV_ASK_NEXT = 5;        // "Aur kuch karna hai?"
         private static final int CONV_CONFIRM_DM = 6;      // "Bhej doon? Haan/Nahi"
         private static final int CONV_CONFIRM_SEARCH = 7;  // "Google par search karun?"
+        private static final int CONV_PICK_RESULT = 8;     // "Kaunsa chalau? pehla/dusra..."
+        private static final String BUILD_TAG = "mini-build-2026-12-11-e";
 
         // UI refs
         private FrameLayout rootLayout;
@@ -117,6 +119,7 @@ public class JarvisSessionService extends VoiceInteractionSessionService {
         private boolean pausedForListen = false;
         private String pendingSearch = null;
         private JarvisPhonePlugin.MusicApp lastMusicApp = null;
+        private int lastPickIndex = -1;
         private String lastSpoken = "";
         private final Random random = new Random();
 
@@ -1257,6 +1260,21 @@ public class JarvisSessionService extends VoiceInteractionSessionService {
                 // Kuch aur bola = naya command, neeche normal flow chalega
             }
 
+            // 1F4. Options sunne ke baad: "dusra" / "teesra wala"
+            if (convState == CONV_PICK_RESULT) {
+                resetConversation();
+                int pi = ordinalIndex(low);
+                if (pi != -1) {
+                    pickMedia(pi);
+                    return;
+                }
+                if (low.matches("^(nahi|nahin|nhi|no|cancel|rehne|rahne)\\b.*")) {
+                    replyAndDismiss("Theek hai " + callMe);
+                    return;
+                }
+                // Kuch aur bola = naya command, neeche normal flow chalega
+            }
+
             // 1G. Seedha command: "Riya ko message karo" / "Riya ko hello bhej do"
             if (tryDirectDm(low)) return;
 
@@ -1320,23 +1338,107 @@ public class JarvisSessionService extends VoiceInteractionSessionService {
                 }
             }
 
-            // 4C. Search khula hai par video nahi chala: "play karo" / "pehla video chalao"
-            if (lastMusicApp != null
-                    && low.matches("^(play|chalao|chalu|chala\\s*do|chala|(?:pehla|first)\\s*video(?:\\s*chalao)?|pehla\\s*wala|isko\\s*chalao|ye\\s*wala|video\\s*chalao|video\\s*play)(\\s*(karo|kar|kar\\s*do|do|krdo))?$")
-                    && !low.matches(".*\\b(pause|roko|ruko|resume)\\b.*")) {
-                JarvisAccessibilityService accp = JarvisAccessibilityService.instance;
-                if (accp == null) {
-                    askAccessibility("Video chalane ke liye Accessibility chalu karo " + callMe);
-                } else {
-                    boolean okc = accp.clickFirstMediaItem(lastMusicApp.packageName, "");
-                    if (!okc) okc = accp.tapRelativeIfPackage(lastMusicApp.packageName, 0.5f, 0.36f);
-                    if (okc) {
-                        askNext("Chala diya.");
-                    } else {
-                        replyAndListenAgain("Video dikh nahi raha " + callMe + ", dobara gaane ka naam bolo");
+            // 4C. Result list: pehla/dusra/teesra, upar wala/neeche wala, options, play karo
+            if (lastMusicApp != null || !JarvisAccessibilityService.lastExternalPkg.isEmpty()) {
+                final boolean listCmd = low.matches(".*\\b(options|option|vikalp|results|result)\\s*(batao|bolo|dikhao|suna|sunao)\\b.*")
+                        || low.matches("^(kya\\s*kya\\s*mila|list\\s*batao|konse\\s*gaane\\s*hain)$");
+                if (listCmd) {
+                    JarvisAccessibilityService ac = JarvisAccessibilityService.instance;
+                    if (ac == null) {
+                        askAccessibility("Results padhne ke liye Accessibility chalu karo " + callMe);
+                        return;
                     }
+                    java.util.List<String> ts = ac.mediaTitles(currentMediaPkg(), 4);
+                    if (ts.isEmpty()) {
+                        replyAndStay("Abhi koi video list me nahi dikh raha " + callMe);
+                        return;
+                    }
+                    String[] nm = {"Pehla", "Dusra", "Teesra", "Chautha"};
+                    StringBuilder sbT = new StringBuilder();
+                    for (int i = 0; i < ts.size(); i++) {
+                        sbT.append(nm[i]).append(": ").append(ts.get(i)).append(". ");
+                    }
+                    sbT.append("Kaunsa chalau?");
+                    convState = CONV_PICK_RESULT;
+                    replyAndListenAgain(sbT.toString());
+                    return;
+                }
+                int oi = ordinalIndex(low);
+                boolean playOnly = low.matches("^(play|chalao|chalu|chala\\s*do|chala)(\\s*(karo|kar|kar\\s*do|do|krdo))?$");
+                if (oi != -1 || (playOnly && lastMusicApp != null && lastPickIndex == -1)) {
+                    if (playOnly) oi = lastPickIndex >= 0 ? lastPickIndex : 0;
+                    pickMedia(oi);
+                    return;
+                }
+            }
+
+            // 4D. "aage jao" = agla gaana (gaana bajte waqt) ya neeche scroll
+            if (low.matches("^(aage\\s*jao|aage\\s*badho|aage)$")) {
+                if (lastMusicApp != null && audioManager != null && audioManager.isMusicActive()) {
+                    JarvisPhonePlugin.dispatchMediaStatic(getContext(), "next");
+                    replyAndStay("Agla gaana " + callMe);
+                } else if (JarvisAccessibilityService.instance != null) {
+                    hide();
+                    main.postDelayed(new Runnable() {
+                        @Override
+                        public void run() {
+                            if (JarvisAccessibilityService.instance != null) JarvisAccessibilityService.instance.scroll(false);
+                        }
+                    }, 250);
+                } else {
+                    askAccessibility("Scroll ke liye Accessibility chalu karo " + callMe);
                 }
                 return;
+            }
+            if (low.matches("^(peeche\\s*jao|piche\\s*jao|peeche)$")
+                    && lastMusicApp != null && audioManager != null && audioManager.isMusicActive()) {
+                JarvisPhonePlugin.dispatchMediaStatic(getContext(), "prev");
+                replyAndStay("Pichla gaana " + callMe);
+                return;
+            }
+
+            // 4E. Debug: "debug" / "check karo" -> Mini batata hai ki wo screen padh pa raha hai ya nahi
+            if (low.matches("^(debug|diagnose|status|check\\s*karo|kya\\s*problem|kya\\s*dikh\\s*raha)$")) {
+                String rep;
+                JarvisAccessibilityService acd = JarvisAccessibilityService.instance;
+                if (acd == null) {
+                    rep = BUILD_TAG + ". Accessibility band hai ya Android ne roka hua hai";
+                } else {
+                    rep = BUILD_TAG + ". " + acd.diagnose(currentMediaPkg());
+                }
+                replyAndStay(rep);
+                return;
+            }
+
+            // 4F. Kisi bhi app ke andar search: "yahan search karo arijit", "andar arijit search karo"
+            {
+                Matcher im = Pattern.compile("^(?:yahan|yaha|isme|ismein|andar)\\s+search\\s+(?:karo\\s+)?(.+)$").matcher(low);
+                Matcher im2 = Pattern.compile("^(?:yahan|yaha|isme|ismein|andar)\\s+(.+?)\\s+(?:search|dhundo|khojo)(?:\\s+(?:karo|kar))?$").matcher(low);
+                String q2 = im.find() ? im.group(1) : (im2.find() ? im2.group(1) : null);
+                if (q2 != null && !q2.trim().isEmpty()) {
+                    if (JarvisAccessibilityService.instance == null) {
+                        askAccessibility("Search ke liye Accessibility chalu karo " + callMe);
+                        return;
+                    }
+                    String pk2 = currentMediaPkg();
+                    if (pk2 == null || pk2.isEmpty()) {
+                        replyAndStay("Pehle koi app kholo " + callMe);
+                        return;
+                    }
+                    final String qq = q2.trim();
+                    keepSpeakingOnHide = true;
+                    setUiState(STATE_WORKING, "Search kar rahi hoon: " + qq, "Search");
+                    JarvisPhonePlugin.searchInAppStatic(getContext(), main, pk2, qq, new JarvisPhonePlugin.DmCallback() {
+                        @Override
+                        public void done(boolean ok, String message) {
+                            keepSpeakingOnHide = false;
+                            if (!sessionVisible) return;
+                            lastPickIndex = -1;
+                            askNext(ok ? "Search kar diya." : (message != null ? message + "." : "Search nahi ho paya."));
+                        }
+                    });
+                    return;
+                }
             }
 
             // 5. Media controls (next / previous / pause / resume)
@@ -1441,6 +1543,187 @@ public class JarvisSessionService extends VoiceInteractionSessionService {
                 return;
             }
 
+            // 5F. Mausam
+            if (low.matches(".*\\b(mausam|weather|barish)\\b.*")) {
+                String city = "";
+                Matcher wm = Pattern.compile("^(.+?)\\s+(?:ka|ki|ke)\\s+(?:mausam|weather)").matcher(low);
+                if (wm.find()) city = wm.group(1).trim();
+                final String wq = ("weather " + city).trim();
+                replyAndRun(city.isEmpty() ? "Mausam dikha rahi hoon" : cap(city) + " ka mausam dikha rahi hoon", new Runnable() {
+                    @Override
+                    public void run() {
+                        try {
+                            Intent i = new Intent(Intent.ACTION_VIEW,
+                                    Uri.parse("https://www.google.com/search?q=" + URLEncoder.encode(wq, "UTF-8")));
+                            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                            getContext().startActivity(i);
+                        } catch (Exception ignored) {
+                        }
+                        hide();
+                    }
+                });
+                return;
+            }
+
+            // 5G. Navigation: "station ka rasta batao", "navigate to airport"
+            {
+                String dest = null;
+                Matcher n1 = Pattern.compile("^(.+?)\\s+(?:ka|ki|ke)\\s+(?:rasta|route)(?:\\s+(?:batao|dikhao|bata\\s*do))?$").matcher(low);
+                Matcher n2 = Pattern.compile("^(?:navigate|navigation)\\s+(?:to\\s+)?(.+)$").matcher(low);
+                Matcher n3 = Pattern.compile("^(.+?)\\s+(?:navigate|navigation)(?:\\s+(?:karo|kar))?$").matcher(low);
+                if (n1.find()) dest = n1.group(1);
+                else if (n2.find()) dest = n2.group(1);
+                else if (n3.find()) dest = n3.group(1);
+                if (dest != null && !dest.trim().isEmpty()) {
+                    final String dd = dest.trim();
+                    replyAndRun(cap(dd) + " ka rasta khol rahi hoon", new Runnable() {
+                        @Override
+                        public void run() {
+                            try {
+                                Intent i = new Intent(Intent.ACTION_VIEW,
+                                        Uri.parse("google.navigation:q=" + URLEncoder.encode(dd, "UTF-8")));
+                                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                                getContext().startActivity(i);
+                            } catch (Exception e) {
+                                try {
+                                    Intent i2 = new Intent(Intent.ACTION_VIEW,
+                                            Uri.parse("https://www.google.com/maps/search/?api=1&query=" + URLEncoder.encode(dd, "UTF-8")));
+                                    i2.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                                    getContext().startActivity(i2);
+                                } catch (Exception ignored) {
+                                }
+                            }
+                            hide();
+                        }
+                    });
+                    return;
+                }
+            }
+
+            // 5H. Joke / sikka / dice
+            if (low.matches(".*\\b(joke|chutkula|chutkule|hasao)\\b.*")) {
+                String[] jokes = {
+                        "Teacher ne pucha, tum late kyun aaye? Student bola, sir board par likha tha School ahead, go slow",
+                        "Pappu ne exam me likha, answer mujhe nahi aata, aur question ko bhi nahi aata hoga, hum dono barabar",
+                        "Doctor ne bola roz subah daudo. Mareez bola, par doctor sahab, subah to neend hi nahi khulti",
+                        "Mummy ne pucha, padhai kaisi chal rahi hai? Beta bola, chal nahi rahi, bas dhakka laga raha hoon",
+                        "Phone ki battery aur dost ka wada, dono ek ghante me khatam ho jate hain"
+                };
+                replyAndStay(jokes[new java.util.Random().nextInt(jokes.length)]);
+                return;
+            }
+            if (low.matches(".*\\b(sikka\\s*uchalo|coin\\s*flip|toss|heads\\s*or\\s*tails|sikka)\\b.*")) {
+                replyAndStay(new java.util.Random().nextBoolean() ? "Heads aaya " + callMe : "Tails aaya " + callMe);
+                return;
+            }
+            if (low.matches(".*\\b(dice|pasa|pase|ludo\\s*roll)\\b.*")) {
+                replyAndStay("Dice me " + (1 + new java.util.Random().nextInt(6)) + " aaya " + callMe);
+                return;
+            }
+
+            // 5I. Yaad rakhna / notes (sirf is phone me)
+            {
+                SharedPreferences np = getContext().getSharedPreferences("mini_notes", Context.MODE_PRIVATE);
+                if (low.matches("^(yaad\\s*rakho|yaad\\s*rakhna|note\\s*karo|note\\s*kar\\s*lo)\\b.*")) {
+                    String note = spokenRaw.replaceFirst("(?i)^\\s*(yaad\\s*rakho|yaad\\s*rakhna|note\\s*karo|note\\s*kar\\s*lo)\\s*(ki)?\\s*", "").trim();
+                    if (note.isEmpty()) {
+                        replyAndStay("Kya yaad rakhna hai " + callMe + "? Bolo, yaad rakho ki ...");
+                    } else {
+                        String old = np.getString("notes", "");
+                        String[] parts = old.isEmpty() ? new String[0] : old.split("\\n");
+                        StringBuilder nb = new StringBuilder();
+                        int from = Math.max(0, parts.length - 19);
+                        for (int i = from; i < parts.length; i++) nb.append(parts[i]).append("\\n");
+                        nb.append(note.replace("\\n", " "));
+                        np.edit().putString("notes", nb.toString()).apply();
+                        replyAndStay("Yaad rakh liya: " + note);
+                    }
+                    return;
+                }
+                if (low.matches(".*\\b(kya\\s*yaad\\s*rakha|notes\\s*sunao|mere\\s*notes|yaad\\s*dilao|notes\\s*batao)\\b.*")) {
+                    String all = np.getString("notes", "");
+                    if (all.isEmpty()) {
+                        replyAndStay("Abhi koi note nahi hai " + callMe);
+                    } else {
+                        String[] parts = all.split("\\n");
+                        StringBuilder nb = new StringBuilder("Aapke notes: ");
+                        int from = Math.max(0, parts.length - 3);
+                        for (int i = from; i < parts.length; i++) nb.append(i + 1).append(". ").append(parts[i]).append(". ");
+                        replyAndStay(nb.toString());
+                    }
+                    return;
+                }
+                if (low.matches(".*\\b(notes\\s*(delete|clear|hatao|mita)|sab\\s*notes\\s*(hatao|mita|delete))\\b.*")) {
+                    np.edit().remove("notes").apply();
+                    replyAndStay("Saare notes hata diye " + callMe);
+                    return;
+                }
+            }
+
+            // 5J. Table: "7 ka table"
+            {
+                Matcher tm = Pattern.compile("(\\d{1,3})\\s*(?:ka|ki|ke)\\s*(?:table|pahada)|table\\s*(?:of\\s*)?(\\d{1,3})").matcher(numWords(low));
+                if (tm.find()) {
+                    int tn = Integer.parseInt(tm.group(1) != null ? tm.group(1) : tm.group(2));
+                    StringBuilder tb = new StringBuilder();
+                    for (int i = 1; i <= 10; i++) {
+                        tb.append(tn).append(" guna ").append(i).append(" barabar ").append(tn * i).append(i < 10 ? ", " : "");
+                    }
+                    replyAndStay(tb.toString());
+                    return;
+                }
+            }
+
+            // 5K. Percent: "20 percent of 500"
+            {
+                Matcher pm = Pattern.compile("(\\d+(?:\\.\\d+)?)\\s*(?:percent|pratishat|prtishat)\\s*(?:of|ka|ki)\\s*(\\d+(?:\\.\\d+)?)").matcher(low);
+                if (pm.find()) {
+                    double pr = Double.parseDouble(pm.group(1)) * Double.parseDouble(pm.group(2)) / 100.0;
+                    String ps = (pr == Math.floor(pr)) ? String.valueOf((long) pr) : String.format(Locale.ENGLISH, "%.2f", pr);
+                    replyAndStay(pm.group(1) + " percent of " + pm.group(2) + " barabar " + ps);
+                    return;
+                }
+            }
+
+            // 5L. Padhai timer (pomodoro 25 minute)
+            if (low.matches(".*\\b(pomodoro|padhai\\s*(timer|shuru)|study\\s*(timer|mode))\\b.*")) {
+                try {
+                    Intent i = new Intent(android.provider.AlarmClock.ACTION_SET_TIMER);
+                    i.putExtra(android.provider.AlarmClock.EXTRA_LENGTH, 25 * 60);
+                    i.putExtra(android.provider.AlarmClock.EXTRA_MESSAGE, "Padhai ka time khatam, 5 minute break lo");
+                    i.putExtra(android.provider.AlarmClock.EXTRA_SKIP_UI, true);
+                    i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    getContext().startActivity(i);
+                    replyAndDismiss("25 minute ka padhai timer laga diya " + callMe + ", focus karo");
+                } catch (Exception e) {
+                    replyAndStay("Timer nahi lag paya " + callMe);
+                }
+                return;
+            }
+
+            // 5M. Translate: "kitab ko english me bolo"
+            {
+                Matcher trm = Pattern.compile("^(.+?)\\s+(?:ko\\s+)?(english|hindi|angrezi)\\s+(?:me|mein)\\s+(?:bolo|batao|translate\\s*karo|kya\\s*hota\\s*hai)$").matcher(low);
+                if (trm.find()) {
+                    final String src = trm.group(1).trim();
+                    final String tl = trm.group(2).equals("hindi") ? "hi" : "en";
+                    replyAndRun("Translate khol rahi hoon", new Runnable() {
+                        @Override
+                        public void run() {
+                            try {
+                                Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse("https://translate.google.com/?sl=auto&tl=" + tl
+                                        + "&op=translate&text=" + URLEncoder.encode(src, "UTF-8")));
+                                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                                getContext().startActivity(i);
+                            } catch (Exception ignored) {
+                            }
+                            hide();
+                        }
+                    });
+                    return;
+                }
+            }
+
             // 5B. Dobara bolo / repeat
             if (low.matches(".*\\b(dobara\\s*bol|phir\\s*se\\s*bol|repeat|kya\\s*bola|ek\\s*baar\\s*aur\\s*bol)\\w*\\b.*") && !lastSpoken.isEmpty()) {
                 replyAndStay(lastSpoken);
@@ -1450,7 +1733,7 @@ public class JarvisSessionService extends VoiceInteractionSessionService {
             // 5C. "Kya kar sakti ho?" / help
             if (low.matches(".*\\b(kya\\s*kya\\s*kar|kya\\s*kar\\s*sak|help|madad|features|kya\\s*aata|kaam\\s*kya)\\b.*")) {
                 replyAndStay("Main gaana chala sakti hoon, Instagram par message bhej sakti hoon, timer aur alarm laga sakti hoon, "
-                        + "torch, volume, screenshot, call, calculator aur Google search kar sakti hoon. Bas bolo " + callMe);
+                        + "torch, volume, screenshot, call, calculator aur Google search kar sakti hoon. Gaane ki list me dusra, teesra ya upar wala bhi chala sakti hoon. Mausam, rasta, table, joke, notes aur padhai timer bhi hai. Bas bolo " + callMe);
                 return;
             }
 
@@ -1906,6 +2189,7 @@ public class JarvisSessionService extends VoiceInteractionSessionService {
             keepSpeakingOnHide = true;
             setUiState(STATE_SPEAKING, app.label + " • " + showLabel, "Playing...");
             lastMusicApp = app;
+            lastPickIndex = -1;
             JarvisPhonePlugin.playInMusicAppStatic(getContext(), main, app, query);
             if (JarvisAccessibilityService.instance == null
                     && ("youtube".equals(app.kind) || "yt_music".equals(app.kind))) {
@@ -2026,6 +2310,48 @@ public class JarvisSessionService extends VoiceInteractionSessionService {
             }
             m2.appendTail(sb2);
             return sb2.toString();
+        }
+
+        private String currentMediaPkg() {
+            if (lastMusicApp != null && lastMusicApp.packageName != null) return lastMusicApp.packageName;
+            return JarvisAccessibilityService.lastExternalPkg;
+        }
+
+        /** pehla=0, dusra=1 ... ; upar wala / neeche wala lastPickIndex se; koi nahi = -1 */
+        private int ordinalIndex(String low) {
+            if (low == null || low.split("\\s+").length > 7) return -1;
+            if (low.matches(".*\\d.*") || low.matches(".*\\b(timer|alarm|minute|min|ghanta|ghante|baje)\\b.*")) return -1;
+            if (low.matches(".*\\b(pehla|pehle|pahla|first|1st)\\b.*")) return 0;
+            if (low.matches(".*\\b(dusra|doosra|dusre|doosre|second|2nd)\\b.*")) return 1;
+            if (low.matches(".*\\b(teesra|tisra|teesre|third|3rd)\\b.*")) return 2;
+            if (low.matches(".*\\b(chautha|chotha|chauthe|fourth|4th)\\b.*")) return 3;
+            if (low.matches(".*\\b(paanchva|panchva|paanchwa|fifth|5th)\\b.*")) return 4;
+            if (low.matches(".*\\b(upar|ooper|upper)\\s*(wala|wali|waala)\\b.*")) {
+                return lastPickIndex > 0 ? lastPickIndex - 1 : 0;
+            }
+            if (low.matches(".*\\b(neeche|niche)\\s*(wala|wali|waala)\\b.*|.*\\b(agla|agle|next)\\s*(result|wala|waala)\\b.*")) {
+                return lastPickIndex + 1;
+            }
+            return -1;
+        }
+
+        /** Screen ki list me idx-wala video chalata hai. */
+        private void pickMedia(int idx) {
+            JarvisAccessibilityService a = JarvisAccessibilityService.instance;
+            if (a == null) {
+                askAccessibility("Video chalane ke liye Accessibility chalu karo " + callMe);
+                return;
+            }
+            String pk = currentMediaPkg();
+            boolean ok = a.clickNthMedia(pk, idx);
+            if (!ok && idx == 0) ok = a.tapRelativeIfPackage(pk, 0.5f, 0.30f);
+            if (ok) {
+                lastPickIndex = idx;
+                askNext("Chala diya.");
+            } else {
+                replyAndListenAgain("Wo video list me nahi dikh raha " + callMe
+                        + ". Neeche scroll karo bolo, ya debug bolo");
+            }
         }
 
         private void resumeIfPaused() {

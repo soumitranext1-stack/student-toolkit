@@ -1270,6 +1270,63 @@ public class JarvisPhonePlugin extends Plugin {
         h.postDelayed(tick[0], 3000); // Instagram ko khulne do
     }
 
+
+    /* ---------------- Kisi bhi app ke andar search ---------------- */
+
+    /** Saamne wali app me search icon dabata hai, text likhta hai, Enter dabata hai. */
+    public static void searchInAppStatic(final Context c, final Handler h, final String pkg,
+                                         final String text, final DmCallback cb) {
+        if (JarvisAccessibilityService.instance == null) {
+            cb.done(false, "Accessibility chalu nahi hai");
+            return;
+        }
+        final int[] tries = {0};
+        final boolean[] finished = {false};
+        final Runnable[] tick = new Runnable[1];
+        tick[0] = new Runnable() {
+            @Override
+            public void run() {
+                if (finished[0]) return;
+                JarvisAccessibilityService s = JarvisAccessibilityService.instance;
+                tries[0]++;
+                if (s == null || tries[0] > 12) {
+                    finished[0] = true;
+                    cb.done(false, "Search box nahi mila");
+                    return;
+                }
+                try {
+                    boolean hasBox = s.hasEdit(pkg, "search") || s.hasEdit(pkg, "");
+                    if (hasBox) {
+                        String hint = s.hasEdit(pkg, "search") ? "search" : "";
+                        if (s.typeInto(pkg, hint, text)) {
+                            h.postDelayed(new Runnable() {
+                                @Override
+                                public void run() {
+                                    JarvisAccessibilityService s2 = JarvisAccessibilityService.instance;
+                                    boolean ok = false;
+                                    if (s2 != null) {
+                                        ok = s2.pressEnterInEdit(pkg);
+                                        if (!ok) {
+                                            ok = s2.clickByLabel(pkg, new String[]{"search", "खोजें"});
+                                        }
+                                    }
+                                    finished[0] = true;
+                                    cb.done(ok, ok ? null : "Text likh diya, Enter nahi dab paya");
+                                }
+                            }, 900);
+                            return;
+                        }
+                    } else {
+                        s.clickByLabel(pkg, new String[]{"search", "search and explore", "search youtube", "खोजें"});
+                    }
+                } catch (Exception ignored) {
+                }
+                h.postDelayed(tick[0], 1000);
+            }
+        };
+        h.postDelayed(tick[0], 400);
+    }
+
     public static String normalizeAppAlias(String raw) {
         String n = raw == null ? "" : raw.toLowerCase(Locale.ROOT).trim();
         n = n.replaceAll("[^a-z0-9 ]", " ").replaceAll("\\s+", " ").trim();
