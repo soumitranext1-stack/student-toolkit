@@ -7,6 +7,7 @@ import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.graphics.Path;
 import android.graphics.Rect;
 import android.media.AudioManager;
@@ -38,21 +39,27 @@ public class JarvisAccessibilityService extends AccessibilityService {
     /** Aakhri baar jo doosri app (Mini/systemui ke alawa) saamne aayi. Tree na padh paye tab bhi pata rehta hai. */
     public static volatile String lastExternalPkg = "";
 
+    public enum AccessState {
+        CONNECTED,
+        ENABLED_BUT_NOT_CONNECTED,
+        DISABLED_OR_RESTRICTED
+    }
+
     private static final String YT_PACKAGE = "com.google.android.youtube";
     private static final Pattern DURATION_PATTERN = Pattern.compile(".*\\b\\d{1,2}:\\d{2}\\b.*");
+    private static final Pattern AD_WORD_PATTERN = Pattern.compile("(^|[\\s·•|,:-])ad([\\s·•|,:-]|$)");
 
     @Override
     public void onCreate() {
         super.onCreate();
-        instance = this;
         Log.d(TAG, "AccessibilityService onCreate (pid=" + android.os.Process.myPid() + ")");
     }
 
     @Override
     protected void onServiceConnected() {
-        super.onServiceConnected();
         instance = this;
         try {
+            super.onServiceConnected();
             AccessibilityServiceInfo info = getServiceInfo();
             if (info != null) {
                 info.eventTypes |= AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
@@ -65,8 +72,8 @@ public class JarvisAccessibilityService extends AccessibilityService {
             }
             Log.d(TAG, "AccessibilityService connected (SDK " + Build.VERSION.SDK_INT
                     + ", pid=" + android.os.Process.myPid() + ")");
-        } catch (Exception e) {
-            Log.d(TAG, "onServiceConnected config error: " + e.getMessage());
+        } catch (Throwable t) {
+            Log.e(TAG, "onServiceConnected error", t);
         }
     }
 
@@ -164,10 +171,84 @@ public class JarvisAccessibilityService extends AccessibilityService {
         return false;
     }
 
-    /** Returns "connected", "disconnected" (enabled in Settings but killed/unbound by Android), or "off". */
+    /**
+     * Returns exact AccessState:
+     * - CONNECTED: service instance is live and bound
+     * - ENABLED_BUT_NOT_CONNECTED: listed in Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, but instance == null
+     * - DISABLED_OR_RESTRICTED: not enabled in Settings (or disabled by Android 13+ Restricted Settings)
+     */
+    public static AccessState getAccessState(Context ctx) {
+        if (instance != null) return AccessState.CONNECTED;
+        return isEnabledInSettings(ctx)
+                ? AccessState.ENABLED_BUT_NOT_CONNECTED
+                : AccessState.DISABLED_OR_RESTRICTED;
+    }
+
+    /** Returns AccessState name: CONNECTED, ENABLED_BUT_NOT_CONNECTED, or DISABLED_OR_RESTRICTED. */
     public static String getStateCode(Context ctx) {
-        if (instance != null) return "connected";
-        return isEnabledInSettings(ctx) ? "disconnected" : "off";
+        return getAccessState(ctx).name();
+    }
+
+    /** Optional ADB permission check: android.permission.WRITE_SECURE_SETTINGS */
+    public static boolean hasWriteSecureSettings(Context ctx) {
+        if (ctx == null) return false;
+        try {
+            return ctx.checkSelfPermission("android.permission.WRITE_SECURE_SETTINGS")
+                    == PackageManager.PERMISSION_GRANTED;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    /**
+     * Optional auto-recovery: agar user ne ADB se WRITE_SECURE_SETTINGS diya hai,
+     * to Jarvis ki Accessibility entry ko safely remove + re-add karke Android ko re-bind trigger karta hai.
+     * Permission na hone par kuch nahi karta aur kabhi crash nahi hota.
+     */
+    public static boolean tryAutoRecoverAccessibility(Context ctx) {
+        if (ctx == null || instance != null) return false;
+        if (!hasWriteSecureSettings(ctx)) return false;
+        try {
+            String pkg = ctx.getPackageName();
+            String full = pkg + "/" + JarvisAccessibilityService.class.getName();
+            String shortName = pkg + "/.JarvisAccessibilityService";
+            String current = Settings.Secure.getString(
+                    ctx.getContentResolver(), Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
+            List<String> others = new ArrayList<String>();
+            if (current != null && !current.trim().isEmpty()) {
+                String[] parts = current.split(":");
+                for (String p : parts) {
+                    String trimmed = p.trim();
+                    if (trimmed.isEmpty()) continue;
+                    String low = trimmed.toLowerCase(Locale.ROOT);
+                    if (low.equals(full.toLowerCase(Locale.ROOT))
+                            || low.equals(shortName.toLowerCase(Locale.ROOT))
+                            || (low.contains(pkg.toLowerCase(Locale.ROOT)) && low.contains("jarvisaccessibilityservice"))) {
+                        continue;
+                    }
+                    others.add(trimmed);
+                }
+            }
+            StringBuilder withoutUs = new StringBuilder();
+            for (int i = 0; i < others.size(); i++) {
+                if (i > 0) withoutUs.append(':');
+                withoutUs.append(others.get(i));
+            }
+            // Step 1: Temporarily remove our entry so Android drops any stale bind
+            Settings.Secure.putString(ctx.getContentResolver(),
+                    Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, withoutUs.toString());
+            // Step 2: Re-add our entry and ensure accessibility master switch is ON
+            if (withoutUs.length() > 0) withoutUs.append(':');
+            withoutUs.append(full);
+            Settings.Secure.putString(ctx.getContentResolver(),
+                    Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, withoutUs.toString());
+            Settings.Secure.putInt(ctx.getContentResolver(), Settings.Secure.ACCESSIBILITY_ENABLED, 1);
+            Log.d(TAG, "tryAutoRecoverAccessibility: toggled own entry via WRITE_SECURE_SETTINGS");
+            return true;
+        } catch (Throwable t) {
+            Log.e(TAG, "tryAutoRecoverAccessibility failed", t);
+            return false;
+        }
     }
 
     public static boolean isBatteryUnrestricted(Context ctx) {
@@ -498,11 +579,29 @@ public class JarvisAccessibilityService extends AccessibilityService {
         return null;
     }
 
+    private static boolean isAdOrSponsoredText(String s) {
+        if (s == null || s.isEmpty()) return false;
+        String low = s.toLowerCase(Locale.ROOT);
+        if (low.contains("sponsored") || low.contains("advertisement")
+                || low.contains("visit advertiser") || low.contains("promoted")
+                || low.contains("shop now") || low.contains("learn more")
+                || low.contains("install app") || low.contains("download app")
+                || low.contains("ad ·") || low.contains("· ad")
+                || low.contains("ad •") || low.contains("• ad")
+                || low.contains("प्रायोजित") || low.contains("विज्ञापन")) {
+            return true;
+        }
+        return AD_WORD_PATTERN.matcher(low).find();
+    }
+
     private static boolean isExcludedMediaText(String s) {
-        return s.contains("search") || s.contains("filter") || s.contains("shorts")
-                || s.contains("sponsored") || s.contains("advertisement") || s.contains("visit advertiser")
-                || s.contains("voice search") || s.contains("navigate up") || s.contains("cast")
-                || s.contains("notifications") || s.contains("create") || s.contains("subscriptions");
+        if (s == null || s.isEmpty()) return true;
+        String low = s.toLowerCase(Locale.ROOT);
+        if (isAdOrSponsoredText(low)) return true;
+        return low.contains("search") || low.contains("filter") || low.contains("shorts")
+                || low.contains("voice search") || low.contains("navigate up") || low.contains("cast")
+                || low.contains("notifications") || low.contains("create") || low.contains("subscriptions")
+                || low.contains("action menu") || low.contains("more options") || low.contains("account");
     }
 
     /**
@@ -517,11 +616,14 @@ public class JarvisAccessibilityService extends AccessibilityService {
                 String s = d.toString().toLowerCase(Locale.ROOT);
                 boolean looksLikeMedia = looksLikeMediaDescription(s);
                 if (looksLikeMedia) {
-                    Rect r = new Rect();
-                    node.getBoundsInScreen(r);
-                    if (r.top > screenH * 0.12f && r.top < screenH * 0.78f
-                            && r.width() > screenW * 0.35f && r.height() > screenH * 0.05f) {
-                        return node;
+                    String snippet = collectSnippetText(node, 0).toLowerCase(Locale.ROOT);
+                    if (!isAdOrSponsoredText(snippet)) {
+                        Rect r = new Rect();
+                        node.getBoundsInScreen(r);
+                        if (r.top > screenH * 0.10f && r.top < screenH * 0.84f
+                                && r.width() > screenW * 0.35f && r.height() > screenH * 0.05f) {
+                            return node;
+                        }
                     }
                 }
             }
@@ -535,20 +637,23 @@ public class JarvisAccessibilityService extends AccessibilityService {
 
     private static boolean looksLikeMediaDescription(String s) {
         if (s == null || s.length() < 6) return false;
-        if (isExcludedMediaText(s)) return false;
-        if (s.contains("play video") || s.contains("वीडियो चलाएं")
-                || s.contains("play song") || s.contains("play track")
-                || s.contains("गाना चलाएं")) {
+        String low = s.toLowerCase(Locale.ROOT);
+        if (isExcludedMediaText(low)) return false;
+        if (low.contains("play video") || low.contains("वीडियो चलाएं")
+                || low.contains("play song") || low.contains("play track")
+                || low.contains("गाना चलाएं") || low.contains("go to video")
+                || low.contains("video")) {
             return true;
         }
-        if (s.contains("minute") || s.contains("second") || s.contains("hour")
-                || s.contains("views") || s.contains("ago") || s.contains("lakh")
-                || s.contains("crore") || s.contains("song")
-                || s.contains("मिनट") || s.contains("सेकंड") || s.contains("व्यू")
-                || s.contains("पहले") || s.contains("लाख") || s.contains("करोड़")) {
+        if (low.contains("minute") || low.contains("second") || low.contains("hour")
+                || low.contains("views") || low.contains("ago") || low.contains("lakh")
+                || low.contains("crore") || low.contains("song") || low.contains("play")
+                || low.contains("streamed") || low.contains("premiered")
+                || low.contains("मिनट") || low.contains("सेकंड") || low.contains("व्यू")
+                || low.contains("पहले") || low.contains("लाख") || low.contains("करोड़")) {
             return true;
         }
-        return DURATION_PATTERN.matcher(s).matches();
+        return DURATION_PATTERN.matcher(low).matches();
     }
 
     /* ---------------- Generic app control (Instagram DM etc.) ---------------- */
@@ -1145,8 +1250,13 @@ public class JarvisAccessibilityService extends AccessibilityService {
                 if (looksLikeMediaDescription(s)) {
                     Rect r = new Rect();
                     node.getBoundsInScreen(r);
-                    if (r.top > h * 0.09f && r.bottom <= h * 0.96f
+                    if (r.top > h * 0.09f && r.bottom <= h * 0.95f
                             && r.width() > w * 0.35f && r.height() > h * 0.05f) {
+                        String childSnippet = collectSnippetText(node, 0).toLowerCase(Locale.ROOT);
+                        if (isAdOrSponsoredText(s) || isAdOrSponsoredText(childSnippet)) {
+                            Log.d(TAG, "collectRows: skipped Ad/Sponsored card: " + truncate(s, 55));
+                            return;
+                        }
                         out.add(node);
                         return; // row ke andar mat jao
                     }
@@ -1159,20 +1269,26 @@ public class JarvisAccessibilityService extends AccessibilityService {
     }
 
     /**
-     * Layer 3 structural row collector: jab Vanced/ReVanced/YT Music contentDescription
-     * row par nahi rakhte balki child TextViews me title/channel/duration rakhte hain.
+     * Layer 3 structural row collector: YouTube Home Feed, Vanced, ReVanced aur YT Music ke
+     * bade clickable video cards jinpar contentDescription na ho ya sirf child TextViews me title ho.
      */
     private void collectStructuralRows(AccessibilityNodeInfo node, int depth, int w, int h, List<AccessibilityNodeInfo> out) {
-        if (node == null || depth > 30) return;
+        if (node == null || depth > 32) return;
         if (!isEdit(node) && node.isClickable()) {
             Rect r = new Rect();
             node.getBoundsInScreen(r);
-            boolean cardSize = r.top >= h * 0.12f && r.bottom <= h * 0.92f
+            boolean cardSize = r.top >= h * 0.10f && r.bottom <= h * 0.94f
                     && r.width() >= w * 0.55f
-                    && r.height() >= h * 0.07f && r.height() <= h * 0.48f;
+                    && r.height() >= Math.max(90, (int) (h * 0.07f)) && r.height() <= h * 0.62f;
             if (cardSize) {
+                String desc = lower(node.getContentDescription());
                 String txt = collectSnippetText(node, 0).toLowerCase(Locale.ROOT);
-                if (txt.length() >= 8 && !isExcludedMediaText(txt)) {
+                String combined = (desc + " " + txt).trim();
+                if (isAdOrSponsoredText(combined)) {
+                    Log.d(TAG, "collectStructuralRows: skipped Ad/Sponsored card: " + truncate(combined, 55));
+                    return;
+                }
+                if (combined.length() >= 8 && !isExcludedMediaText(combined)) {
                     out.add(node);
                     return;
                 }
@@ -1189,13 +1305,15 @@ public class JarvisAccessibilityService extends AccessibilityService {
         CharSequence d = node.getContentDescription();
         CharSequence t = node.getText();
         if (t != null && t.length() > 0) sb.append(t).append(" ");
-        else if (d != null && d.length() > 0) sb.append(d).append(" ");
-        if (sb.length() < 90) {
+        if (d != null && d.length() > 0 && (t == null || !d.toString().equals(t.toString()))) {
+            sb.append(d).append(" ");
+        }
+        if (sb.length() < 140) {
             for (int i = 0; i < node.getChildCount(); i++) {
                 String c = collectSnippetText(node.getChild(i), depth + 1);
                 if (!c.isEmpty()) {
                     sb.append(c).append(" ");
-                    if (sb.length() >= 90) break;
+                    if (sb.length() >= 140) break;
                 }
             }
         }
@@ -1207,8 +1325,25 @@ public class JarvisAccessibilityService extends AccessibilityService {
         if (root == null) return out;
         DisplayMetrics dm = getResources().getDisplayMetrics();
         collectRows(root, 0, dm.widthPixels, dm.heightPixels, out);
-        if (out.isEmpty()) {
-            collectStructuralRows(root, 0, dm.widthPixels, dm.heightPixels, out);
+        if (out.size() < 2) {
+            List<AccessibilityNodeInfo> structural = new ArrayList<AccessibilityNodeInfo>();
+            collectStructuralRows(root, 0, dm.widthPixels, dm.heightPixels, structural);
+            for (AccessibilityNodeInfo cand : structural) {
+                Rect rc = new Rect();
+                cand.getBoundsInScreen(rc);
+                boolean overlapsExisting = false;
+                for (AccessibilityNodeInfo ex : out) {
+                    Rect re = new Rect();
+                    ex.getBoundsInScreen(re);
+                    if (Math.abs(rc.centerY() - re.centerY()) < Math.max(48, Math.min(rc.height(), re.height()) / 2)) {
+                        overlapsExisting = true;
+                        break;
+                    }
+                }
+                if (!overlapsExisting) {
+                    out.add(cand);
+                }
+            }
         }
         Collections.sort(out, new Comparator<AccessibilityNodeInfo>() {
             @Override
@@ -1223,17 +1358,34 @@ public class JarvisAccessibilityService extends AccessibilityService {
         return out;
     }
 
-    /** Screen par dikhne wale video/gaane ki rows, upar se neeche ke order me. */
+    /** Screen par dikhne wale non-ad video/gaane ki rows, upar se neeche ke order me. */
     public List<AccessibilityNodeInfo> mediaRows(String pkg) {
         AccessibilityNodeInfo root = rootForPackage(pkg);
         return mediaRowsFromRoot(root);
     }
 
+    /**
+     * Index n ke hisaab se visible non-ad media row click karta hai:
+     * n >= 0: exact row index
+     * n == -2: LAST visible non-ad row
+     * ACTION_CLICK fail hone par bounds ke center par dispatchGesture tap fallback karta hai.
+     */
     public boolean clickNthMedia(String pkg, int n) {
         List<AccessibilityNodeInfo> rows = mediaRows(pkg);
-        Log.d(TAG, "clickNthMedia: pkg=" + pkg + " n=" + n + " rows=" + rows.size());
-        if (n < 0 || n >= rows.size()) return false;
-        return clickNode(rows.get(n));
+        int targetIdx = (n == -2) ? (rows.size() - 1) : n;
+        Log.d(TAG, "clickNthMedia: pkg=" + pkg + " req=" + n + " resolvedIdx=" + targetIdx + " rows=" + rows.size());
+        if (targetIdx < 0 || targetIdx >= rows.size()) return false;
+        AccessibilityNodeInfo row = rows.get(targetIdx);
+        Rect r = new Rect();
+        row.getBoundsInScreen(r);
+        Log.d(TAG, "clickNthMedia: target bounds=" + r.toShortString()
+                + " desc=" + truncate(String.valueOf(row.getContentDescription()), 60));
+        if (clickNode(row)) return true;
+        if (r.width() > 8 && r.height() > 8) {
+            Log.d(TAG, "clickNthMedia: clickNode failed, falling back to gesture tap center");
+            return tap(r.centerX(), r.centerY());
+        }
+        return false;
     }
 
     public List<String> mediaTitles(String pkg, int max) {
@@ -1264,7 +1416,7 @@ public class JarvisAccessibilityService extends AccessibilityService {
     /** Debug: status command & web diagnostic ke liye poori report. */
     public String diagnose(String pkg) {
         StringBuilder sb = new StringBuilder();
-        sb.append("Accessibility ON, saamne app: ")
+        sb.append("AccessState: CONNECTED, foreground: ")
                 .append(lastExternalPkg.isEmpty() ? "pata nahi" : lastExternalPkg);
         int winCount = 0;
         try {
@@ -1280,10 +1432,9 @@ public class JarvisAccessibilityService extends AccessibilityService {
             return sb.toString();
         }
         AccessibilityNodeInfo root = rootForPackage(target);
-        sb.append(", ").append(target)
-                .append(root == null ? " window padh nahi pa raha" : " window padh raha hai");
+        sb.append(", targetReadable: ").append(root != null ? "YES" : "NO");
         int rowCount = root != null ? mediaRowsFromRoot(root).size() : 0;
-        sb.append(", video rows: ").append(rowCount);
+        sb.append(", videoRows: ").append(rowCount);
         sb.append(", battery: ").append(isBatteryUnrestricted(this) ? "unrestricted" : "restricted");
         Log.d(TAG, "diagnose: " + sb.toString());
         return sb.toString();

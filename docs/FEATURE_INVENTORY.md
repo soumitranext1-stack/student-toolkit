@@ -83,29 +83,38 @@
 
 ---
 
-## Post-Fix Verification (`BUILD_TAG = "mini-build-2026-12-11-g"`)
+## Post-Fix Verification (`BUILD_TAG = "mini-build-2026-12-11-h"`)
 
 ### Java File Line Count Comparison (Pre-Fix vs Post-Fix)
 
-| File | Pre-Fix Lines | Post-Fix Lines | Delta |
+| File | Pre-Fix Lines | Post-Fix (`-h`) Lines | Delta |
 | --- | ---: | ---: | ---: |
-| `JarvisSessionService.java` | 3022 | 3899 | +877 |
-| `JarvisPhonePlugin.java` | 1708 | 2382 | +674 |
-| `JarvisAccessibilityService.java` | 495 | 1605 | +1110 |
+| `JarvisSessionService.java` | 3022 | 4039 | +1017 |
+| `JarvisPhonePlugin.java` | 1708 | 2411 | +703 |
+| `JarvisAccessibilityService.java` | 495 | 1775 | +1280 |
+| `MiniNlu.java` *(new)* | 0 | 663 | +663 |
 | `MainActivity.java` | 65 | 64 | -1 (trailing blank) |
 | `JarvisInteractionService.java` | 53 | 96 | +43 |
 | `JarvisRecognitionService.java` | 29 | 28 | -1 (trailing blank) |
-| **Total** | **5372** | **8074** | **+2702** |
+| **Total** | **5372** | **9076** | **+3704** |
 
-### Additions (Zero Features Removed)
-- **Accessibility Self-Healing & Disconnected Detection**: `android:stopWithTask="false"` + `typeWindowsChanged` + `isEnabledInSettings()` / `getStateCode()` (`connected` / `disconnected` / `off`) + `isBatteryUnrestricted()` + 1-tap `OFF -> ON` & `Battery Unrestricted` buttons.
-- **New Conversation States**: `CONV_CONFIRM_HEARD = 9` (low-confidence STT confirmation) and `CONV_PICK_SCREEN_ITEM = 10` (numbered button picker after `"screen padho"` / `"buttons batao"`).
-- **Full-Phone Voice Control Engine**:
-  - Universal tap/click anything on screen (`"<button> dabao"`, `"like karo"`, `"subscribe karo"`, `"allow dabao"`), read screen buttons (`"screen padho"`), universal voice typing/clear/copy/paste/enter (`"likho ..."`, `"send dabao"`).
-  - System panels & gestures (`"notification kholo"`, `"quick settings kholo"`, `"power menu"`, `"split screen"`, `"pichla app"`, `"left/right swipe"`, `"agla/pichla reel"`, `"sabse upar jao"`, `"skip ad"`, `"full screen karo"`, `"10 second aage/peeche"`).
-  - Direct Quick Settings voice toggles (`"wifi on/off"`, `"bluetooth on/off"`, `"mobile data on/off"`, `"hotspot"`, `"airplane mode"`, `"dark mode"`, `"auto rotate"`), Ringer mode (`"phone silent karo"`, `"vibrate mode"`, `"ring mode"`), exact Volume % & streams (`"volume 50 percent"`, `"ringtone volume"`).
-  - WhatsApp DM voice flow (`"WhatsApp par Rahul ko hi bhej do"`), Call by contact name (`"Mummy ko call karo"`), and Camera photo/selfie/video (`"selfie lo"`, `"photo khicho"`, `"video banao"`).
-- **Confirmed Preserved**: All 9 original `CONV_*` states and every single pre-fix command step (`1` through `14`) are intact.
-- **Web Chat Routing (`jarvis-phone.js` + `assistant-ui.js`)**: Intercepts `status`, `debug`, `diagnose`, `build`, `check karo`, `phone help` with `disconnected` + `battery` diagnostics (`8/8` unit tests passing, `173/173` `AssistantBrain` intents passing).
+### Additions in `-h` (Zero Features Removed)
+- **Accessibility Reliability (`AccessState` Enum + Bind Retry + Auto-Recovery + Setup Wizard)**:
+  - `JarvisAccessibilityService`: `instance = this` is now the VERY FIRST line of `onServiceConnected()` with `try/catch (Throwable)` around all setup code; `android:isAccessibilityTool="true"` added in `jarvis_accessibility.xml`.
+  - Explicit `AccessState` enum (`CONNECTED`, `ENABLED_BUT_NOT_CONNECTED`, `DISABLED_OR_RESTRICTED`) used across `JarvisAccessibilityService`, `JarvisPhonePlugin`, `JarvisSessionService`, `jarvis-phone.js`, and `assistant-ui.js`.
+  - ~3s startup bind retry (`scheduleAccessBindRetry`) when `ENABLED_BUT_NOT_CONNECTED` + optional safe `WRITE_SECURE_SETTINGS` auto-recovery (never crashes if ungranted; ADB grant documented in `docs/SETUP.md`).
+  - **First-Run Setup Wizard** (`#miniWiz` in `assistant-ui.js`) with live `AccessState` badge, 3-step Restricted Settings guide, 1-tap Settings buttons, repeat-after-APK-install warning, and auto-refresh on return from Settings.
+- **Offline Hinglish NLU (`MiniNlu.java` + `mini-nlu.js` + `docs/NLU_EXAMPLES.md`)**:
+  - Normalizes Hinglish phonetic variants, strips filler words, runs token-level fuzzy matching with no fixed word-count limit, and classifies `PLAY_VISIBLE_ITEM`, `PLAY_SONG`, `OPEN_APP`, `SEND_MESSAGE`, `SEARCH_IN_APP`, `SCROLL`, `MEDIA_CONTROL`, `STATUS`, `NONE`.
+  - Strictly blocks garbled/negated chatter from triggering YouTube song searches or `"<phrase> naam ka app nahi mila"` responses (`MiniNlu.isSafeAppCandidate()`).
+  - Verified with **125 Hinglish examples** (`mini-nlu.test.cjs`: 4/4 suites passing).
+- **Visible Video Playback + Strict Ad Skipping**:
+  - Works on YouTube, Vanced/ReVanced, and YT Music across both Search Results AND Home Feed, skipping Sponsored/Ad cards via both `contentDescription` and child descendant text (`isAdOrSponsoredText()`).
+  - Supports `"neeche wala video jo screen par dikh raha hai usko chalao"`, `"pehla/dusra/teesra/aakhri wala chalao"`, `"options batao"`, and fallback center tap if `clickNode` fails.
+- **Status Diagnostics & `MiniVoice` Logging**:
+  - `"status"` / `"debug"` / `"dibag"` reports `BUILD_TAG`, `AccessState`, `foreground`, `targetReadable`, and `videoRows`; `Log.d("MiniVoice", ...)` added across NLU, music, and DM flows.
+- **Confirmed Preserved**: All 9 original `CONV_*` states (`CONV_NONE`..`CONV_PICK_RESULT`), plus `CONV_CONFIRM_HEARD = 9` and `CONV_PICK_SCREEN_ITEM = 10`, and every single pre-fix command step (`1` through `14`) plus full-phone controls remain 100% intact.
+- **Web Chat Routing (`jarvis-phone.js` + `assistant-ui.js`)**: Intercepts `status`, `debug`, `diagnose`, `build`, `check karo`, `setup` / `wizard`, and `phone help` (`10/10` unit tests passing in `jarvis-phone.test.cjs`, `4/4` suites / 125 phrases in `mini-nlu.test.cjs`, `173/173` `AssistantBrain` intents passing).
+
 
 

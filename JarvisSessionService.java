@@ -145,6 +145,7 @@ public class JarvisSessionService extends VoiceInteractionSessionService {
         private Runnable autoHideTask = null;
         private Runnable ttsSafetyTask = null;
         private Runnable retryListenTask = null;
+        private Runnable accessBindRetryTask = null;
 
         private static class RecognizerTarget {
             final ComponentName component;
@@ -485,18 +486,27 @@ public class JarvisSessionService extends VoiceInteractionSessionService {
                 return;
             }
 
-            String accState = JarvisAccessibilityService.getStateCode(getContext());
-            boolean accConnected = "connected".equals(accState);
-            Log.d(TAG, "onShow normal (" + BUILD_TAG + ") accState=" + accState
+            JarvisAccessibilityService.AccessState accState = JarvisAccessibilityService.getAccessState(getContext());
+            boolean accConnected = accState == JarvisAccessibilityService.AccessState.CONNECTED;
+            Log.d(TAG, "onShow normal (" + BUILD_TAG + ") accessState=" + accState.name()
                     + " pid=" + android.os.Process.myPid()
                     + " lastExternalPkg=" + JarvisAccessibilityService.lastExternalPkg);
+
+            // Agar service Settings me ON hai par abhi bind nahi hui (ENABLED_BUT_NOT_CONNECTED):
+            // optional WRITE_SECURE_SETTINGS auto-recover try karo + ~3 second (6 x 500ms) tak bind wait karo
+            if (accState == JarvisAccessibilityService.AccessState.ENABLED_BUT_NOT_CONNECTED) {
+                JarvisAccessibilityService.tryAutoRecoverAccessibility(getContext());
+                scheduleAccessBindRetry(0);
+            }
 
             // Agar pehle se koi music chal raha ho to sunne se pehle pause kar do taaki mic clean sune
             pauseMusicForListening();
             requestAudioFocus();
             String subSt = accConnected
                     ? "Bol rahi hoon..."
-                    : ("disconnected".equals(accState) ? "Bol rahi hoon • Acc Paused" : "Bol rahi hoon • Acc OFF");
+                    : (accState == JarvisAccessibilityService.AccessState.ENABLED_BUT_NOT_CONNECTED
+                    ? "Connecting Accessibility..."
+                    : "Bol rahi hoon • Acc OFF");
             setUiState(STATE_SPEAKING, greetingText, subSt);
 
             // Speak "Hello Sudip sir", then release TTS audio focus and automatically start listening!
@@ -515,6 +525,43 @@ public class JarvisSessionService extends VoiceInteractionSessionService {
             });
         }
 
+        private void cancelAccessBindRetry() {
+            if (accessBindRetryTask != null) {
+                main.removeCallbacks(accessBindRetryTask);
+                accessBindRetryTask = null;
+            }
+        }
+
+        /** Session start par ENABLED_BUT_NOT_CONNECTED hone par ~3s tak re-bind hone ka wait karta hai. */
+        private void scheduleAccessBindRetry(final int attempt) {
+            cancelAccessBindRetry();
+            if (!sessionVisible) return;
+            accessBindRetryTask = new Runnable() {
+                @Override
+                public void run() {
+                    accessBindRetryTask = null;
+                    if (!sessionVisible) return;
+                    JarvisAccessibilityService.AccessState st = JarvisAccessibilityService.getAccessState(getContext());
+                    if (st == JarvisAccessibilityService.AccessState.CONNECTED) {
+                        Log.d(TAG, "AccessBindRetry: service connected on attempt " + attempt);
+                        if (statusLabel != null) {
+                            statusLabel.setText(uiState == STATE_LISTENING ? "  •  Sun rahi hoon..." : "  •  Ready");
+                        }
+                        return;
+                    }
+                    if (attempt < 5) {
+                        scheduleAccessBindRetry(attempt + 1);
+                    } else {
+                        Log.d(TAG, "AccessBindRetry: still " + st.name() + " after ~3s");
+                        if (statusLabel != null) {
+                            statusLabel.setText("  •  Acc Not Connected");
+                        }
+                    }
+                }
+            };
+            main.postDelayed(accessBindRetryTask, 500L);
+        }
+
         @Override
         public void onHide() {
             Log.d(TAG, "onHide (keepSpeaking=" + keepSpeakingOnHide + ", pausedForListen=" + pausedForListen + ")");
@@ -524,6 +571,7 @@ public class JarvisSessionService extends VoiceInteractionSessionService {
             cancelAutoHide();
             cancelTtsSafety();
             cancelRetryListen();
+            cancelAccessBindRetry();
             stopListening();
             if (!keepSpeakingOnHide) {
                 stopTts();
@@ -541,6 +589,7 @@ public class JarvisSessionService extends VoiceInteractionSessionService {
             cancelAutoHide();
             cancelTtsSafety();
             cancelRetryListen();
+            cancelAccessBindRetry();
             stopListening();
             try {
                 if (tts != null) {
@@ -1414,7 +1463,35 @@ public class JarvisSessionService extends VoiceInteractionSessionService {
                 // Kuch aur bola = naya command, neeche normal flow chalega
             }
 
-            // 1G. Seedha command: "Riya ko message karo" / "WhatsApp par Rahul ko hello bhej do"
+            // 1G. Offline Hinglish NLU (MiniNlu) — runs BEFORE old fallthrough regexes
+            final MiniNlu.IntentResult nlu = MiniNlu.parse(low);
+            Log.d(TAG, "NLU parsed raw='" + low + "' -> " + nlu.toString());
+
+            if (nlu.intent == MiniNlu.IntentType.STATUS) {
+                handleStatusDebugCommand();
+                return;
+            }
+            if (nlu.intent == MiniNlu.IntentType.PLAY_VISIBLE_ITEM) {
+                int targetIdx = resolveVisibleItemIndex(nlu.position);
+                Log.d(TAG, "NLU PLAY_VISIBLE_ITEM: position=" + nlu.position
+                        + " lastPickIndex=" + lastPickIndex + " -> targetIdx=" + targetIdx);
+                pickMedia(targetIdx);
+                return;
+            }
+            if (nlu.intent == MiniNlu.IntentType.SEND_MESSAGE && !nlu.contact.isEmpty()) {
+                pendingDmPlatform = "whatsapp".equals(nlu.platform) ? "whatsapp" : "instagram";
+                Log.d(TAG, "NLU SEND_MESSAGE: platform=" + pendingDmPlatform
+                        + " contact='" + nlu.contact + "' hasText=" + !nlu.text.isEmpty());
+                startDmFlow(nlu.contact, nlu.text.isEmpty() ? null : nlu.text);
+                return;
+            }
+            if (nlu.intent == MiniNlu.IntentType.SEARCH_IN_APP && !nlu.query.isEmpty()) {
+                Log.d(TAG, "NLU SEARCH_IN_APP: query='" + nlu.query + "'");
+                executeInAppSearch(nlu.query);
+                return;
+            }
+
+            // 1H. Seedha command fallback: "Riya ko message karo" / "WhatsApp par Rahul ko hello bhej do"
             if (tryDirectDm(low)) return;
 
             // 2. Open full Study Game / Mini Chat explicitly
@@ -1561,26 +1638,9 @@ public class JarvisSessionService extends VoiceInteractionSessionService {
                 return;
             }
 
-            // 4E. Debug / Status: build tag + Accessibility (connected/disconnected/off) + battery + foreground pkg
+            // 4E. Debug / Status: build tag + AccessState + foreground pkg + targetReadable + videoRows
             if (isStatusOrDebugCommand(low, normMatches)) {
-                String rep;
-                JarvisAccessibilityService acd = JarvisAccessibilityService.instance;
-                String accState = JarvisAccessibilityService.getStateCode(getContext());
-                if (acd == null) {
-                    if ("disconnected".equals(accState)) {
-                        rep = BUILD_TAG + ". Accessibility Settings me ON hai par Android ne service rok di (APK update/battery ki wajah se). Jarvis ko OFF karke dobara ON karo.";
-                    } else if (Build.VERSION.SDK_INT >= 33) {
-                        rep = BUILD_TAG + ". Accessibility OFF (Android 13+ Restricted setting: App info -> 3 dots -> Allow restricted settings -> Accessibility -> Jarvis ON).";
-                    } else {
-                        rep = BUILD_TAG + ". Accessibility OFF hai. Settings -> Accessibility me Jarvis ON karo.";
-                    }
-                    Log.d(TAG, "status command: " + rep);
-                    askAccessibility(rep);
-                } else {
-                    rep = BUILD_TAG + ". " + acd.diagnose(currentMediaPkg());
-                    Log.d(TAG, "status command: " + rep);
-                    replyAndStay(rep);
-                }
+                handleStatusDebugCommand();
                 return;
             }
 
@@ -1590,38 +1650,7 @@ public class JarvisSessionService extends VoiceInteractionSessionService {
                 Matcher im2 = Pattern.compile("^(?:yahan|yaha|isme|ismein|andar)\\s+(.+?)\\s+(?:search|dhundo|khojo)(?:\\s+(?:karo|kar))?$").matcher(low);
                 String q2 = im.find() ? im.group(1) : (im2.find() ? im2.group(1) : null);
                 if (q2 != null && !q2.trim().isEmpty()) {
-                    if (JarvisAccessibilityService.instance == null) {
-                        askAccessibility("Search ke liye Accessibility chalu karo " + callMe);
-                        return;
-                    }
-                    final String pk2 = currentMediaPkg();
-                    if (pk2 == null || pk2.isEmpty()) {
-                        replyAndStay("Pehle koi app kholo " + callMe);
-                        return;
-                    }
-                    final String qq = q2.trim();
-                    final Context appCtx = getContext().getApplicationContext();
-                    keepSpeakingOnHide = true;
-                    setUiState(STATE_WORKING, "Search kar rahi hoon: " + qq, "Search");
-                    speakAndThen(qq + " search kar rahi hoon", null);
-                    // Overlay chhupa kar search karo taaki target app ka search bar unobstructed rahe
-                    main.postDelayed(new Runnable() {
-                        @Override
-                        public void run() {
-                            if (sessionVisible) hide();
-                            JarvisPhonePlugin.searchInAppStatic(appCtx, main, pk2, qq, new JarvisPhonePlugin.DmCallback() {
-                                @Override
-                                public void done(boolean ok, String message) {
-                                    keepSpeakingOnHide = false;
-                                    lastPickIndex = -1;
-                                    String outMsg = ok ? "Search kar diya." : (message != null ? message + "." : "Search nahi ho paya.");
-                                    if (!JarvisInteractionService.triggerFollowUp(outMsg, true) && sessionVisible) {
-                                        askNext(outMsg);
-                                    }
-                                }
-                            });
-                        }
-                    }, 220L);
+                    executeInAppSearch(q2.trim());
                     return;
                 }
             }
@@ -2440,17 +2469,22 @@ public class JarvisSessionService extends VoiceInteractionSessionService {
             }
 
             // 8. Interactive Smart Music Assistant & YouTube / Vanced / Spotify / JioSaavn playback
+            // STRICT gating: unrecognized/negated chatter must NEVER become a YouTube song search!
             boolean hasSongWord = low.matches(".*\\b(gaana|gana|gane|gaane|song|songs|music|bhajan|geet|sangeet|track)\\b.*");
             boolean hasPlayVerb = low.matches(".*\\b(chalu|chalao|chala|play|lagao|laga|bajao|baja|sunao|suna|dekhao|start)\\b.*");
             boolean hasYoutubeWord = low.matches(".*\\b(youtube|you\\s*tube|yt|utube|yutyub|vanced|vanished|revanced|rvx)\\b.*");
+            boolean nluSaysSong = nlu.intent == MiniNlu.IntentType.PLAY_SONG;
+            boolean nluSaysOpenYoutube = nlu.intent == MiniNlu.IntentType.OPEN_APP
+                    && (nlu.appName.contains("youtube") || nlu.appName.contains("vanced") || nlu.appName.contains("revanced"));
 
-            if (hasSongWord || hasYoutubeWord) {
+            if (nluSaysSong || nluSaysOpenYoutube) {
                 List<JarvisPhonePlugin.MusicApp> installedMusic = JarvisPhonePlugin.findInstalledMusicApps(getContext());
                 JarvisPhonePlugin.MusicApp matchedApp = findMusicAppAcrossMatches(normMatches, installedMusic, false);
-                String extracted = extractMusicQuery(low);
+                String extracted = (nluSaysSong && !nlu.query.isEmpty()) ? nlu.query : extractMusicQuery(low);
                 boolean wantsAutoPick = isAutoPickPhrase(low) && (hasSongWord || hasPlayVerb);
-                boolean looksLikeVideoOrSongRequest = hasSongWord
-                        || (hasYoutubeWord && (!extracted.isEmpty() || hasPlayVerb));
+                boolean looksLikeVideoOrSongRequest = nluSaysSong;
+                Log.d(TAG, "Music Step 8: nluSaysSong=" + nluSaysSong + " app="
+                        + (matchedApp != null ? matchedApp.label : "none") + " extracted='" + extracted + "'");
 
                 if (looksLikeVideoOrSongRequest) {
                     // Resolve song query if user already said e.g. "hindi song me kuch bhi chala do" or "arijit singh ka gaana"
@@ -2573,9 +2607,12 @@ public class JarvisSessionService extends VoiceInteractionSessionService {
                 return;
             }
 
-            // 11. Open any app ("insta open karo", "open instagram", "whatsapp kholo", "kholo facebook", etc.)
-            String appCandidate = extractAppName(low);
-            if (appCandidate != null && !appCandidate.isEmpty()) {
+            // 11. Open any app — ONLY for explicit OPEN_APP intent or safe short app candidates (NEVER >3 words or verbs!)
+            String appCandidate = (nlu.intent == MiniNlu.IntentType.OPEN_APP && !nlu.appName.isEmpty())
+                    ? nlu.appName
+                    : extractAppName(low);
+            if (appCandidate != null && !appCandidate.isEmpty() && MiniNlu.isSafeAppCandidate(appCandidate)) {
+                Log.d(TAG, "Step 11 OPEN_APP: candidate='" + appCandidate + "'");
                 keepSpeakingOnHide = true;
                 final JarvisPhonePlugin.ActionResult res = JarvisPhonePlugin.openAppStatic(getContext(), appCandidate);
                 if (res.ok) {
@@ -2629,8 +2666,8 @@ public class JarvisSessionService extends VoiceInteractionSessionService {
                 return;
             }
 
-            // 13. Fallback: try direct app match if user just spoke an app name like "Instagram" or "WhatsApp"
-            if (low.split("\\s+").length <= 3) {
+            // 13. Fallback: try direct app match ONLY if phrase is a safe short app name (<= 3 words, no verbs!)
+            if (MiniNlu.isSafeAppCandidate(low)) {
                 keepSpeakingOnHide = true;
                 JarvisPhonePlugin.ActionResult direct = JarvisPhonePlugin.openAppStatic(getContext(), low);
                 if (direct.ok) {
@@ -2662,14 +2699,79 @@ public class JarvisSessionService extends VoiceInteractionSessionService {
                 return;
             }
 
-            // 14. Unknown command -> show BUILD_TAG clearly, offer Google search for multi-word
+            // 14. Unknown command -> NEVER launch bogus song search or bogus app error! Show BUILD_TAG + offer Google search
+            Log.d(TAG, "Step 14 fallback unknown: raw='" + spokenRaw + "'");
             if (low.split("\\s+").length >= 2) {
                 pendingSearch = spokenRaw;
                 convState = CONV_CONFIRM_SEARCH;
-                replyAndListenAgain("Ye mujhe samajh nahi aaya " + callMe + " (" + BUILD_TAG + "). Google par search karun? Haan ya nahi");
+                replyAndListenAgain("Samajh nahi aaya, kya karna hai " + callMe + "? (" + BUILD_TAG + "). Google par search karun? Haan ya nahi");
             } else {
-                replyAndStay("Samajh nahi aaya " + callMe + " (" + BUILD_TAG + "). Dobara bolo jaise insta open karo, ya orb tap karo");
+                replyAndStay("Samajh nahi aaya, kya karna hai " + callMe + "? (" + BUILD_TAG + "). Dobara bolo ya orb tap karo");
             }
+        }
+
+        private int resolveVisibleItemIndex(String pos) {
+            if ("FIRST".equals(pos) || "ON_SCREEN".equals(pos)) return 0;
+            if ("SECOND".equals(pos)) return 1;
+            if ("THIRD".equals(pos)) return 2;
+            if ("FOURTH".equals(pos)) return 3;
+            if ("FIFTH".equals(pos)) return 4;
+            if ("LAST".equals(pos)) return -2;
+            if ("ABOVE".equals(pos)) return lastPickIndex > 0 ? lastPickIndex - 1 : 0;
+            if ("BELOW".equals(pos)) return lastPickIndex < 0 ? 0 : lastPickIndex + 1;
+            return 0;
+        }
+
+        private void handleStatusDebugCommand() {
+            JarvisAccessibilityService acd = JarvisAccessibilityService.instance;
+            JarvisAccessibilityService.AccessState accState = JarvisAccessibilityService.getAccessState(getContext());
+            String rep;
+            if (accState == JarvisAccessibilityService.AccessState.CONNECTED && acd != null) {
+                rep = BUILD_TAG + ". " + acd.diagnose(currentMediaPkg());
+                Log.d(TAG, "status command: " + rep);
+                replyAndStay(rep);
+            } else if (accState == JarvisAccessibilityService.AccessState.ENABLED_BUT_NOT_CONNECTED) {
+                rep = BUILD_TAG + ". AccessState: ENABLED_BUT_NOT_CONNECTED. Accessibility on dikh rahi hai par connect nahi hui. Jarvis ko ek baar off karke phir on karo.";
+                Log.d(TAG, "status command: " + rep);
+                askAccessibility(rep);
+            } else {
+                rep = BUILD_TAG + ". AccessState: DISABLED_OR_RESTRICTED. App Info -> three dots -> Allow restricted settings -> Accessibility -> Jarvis ON karo.";
+                Log.d(TAG, "status command: " + rep);
+                askAccessibility(rep);
+            }
+        }
+
+        private void executeInAppSearch(final String qq) {
+            if (JarvisAccessibilityService.getAccessState(getContext()) != JarvisAccessibilityService.AccessState.CONNECTED) {
+                askAccessibility("Search ke liye Accessibility chalu karo " + callMe);
+                return;
+            }
+            final String pk2 = currentMediaPkg();
+            if (pk2 == null || pk2.isEmpty()) {
+                replyAndStay("Pehle koi app kholo " + callMe);
+                return;
+            }
+            final Context appCtx = getContext().getApplicationContext();
+            keepSpeakingOnHide = true;
+            setUiState(STATE_WORKING, "Search kar rahi hoon: " + qq, "Search");
+            speakAndThen(qq + " search kar rahi hoon", null);
+            main.postDelayed(new Runnable() {
+                @Override
+                public void run() {
+                    if (sessionVisible) hide();
+                    JarvisPhonePlugin.searchInAppStatic(appCtx, main, pk2, qq, new JarvisPhonePlugin.DmCallback() {
+                        @Override
+                        public void done(boolean ok, String message) {
+                            keepSpeakingOnHide = false;
+                            lastPickIndex = -1;
+                            String outMsg = ok ? "Search kar diya." : (message != null ? message + "." : "Search nahi ho paya.");
+                            if (!JarvisInteractionService.triggerFollowUp(outMsg, true) && sessionVisible) {
+                                askNext(outMsg);
+                            }
+                        }
+                    });
+                }
+            }, 220L);
         }
 
         /* ---------------- Interactive Multi-Turn Music Assistant & STT Fuzzy Helpers ---------------- */
@@ -2879,7 +2981,9 @@ public class JarvisSessionService extends VoiceInteractionSessionService {
             lastPickIndex = -1;
             Log.d(TAG, "executeMusicPlay: app=" + app.label + " (" + app.packageName + ") q='" + query + "'");
 
-            if (JarvisAccessibilityService.instance == null
+            JarvisAccessibilityService.AccessState musicAccState = JarvisAccessibilityService.getAccessState(getContext());
+            Log.d(TAG, "executeMusicPlay: accessState=" + musicAccState.name());
+            if (musicAccState != JarvisAccessibilityService.AccessState.CONNECTED
                     && ("youtube".equals(app.kind) || "yt_music".equals(app.kind))) {
                 // Bina Accessibility ke YouTube/Vanced sirf search khol sakte hain, video khud nahi chalta
                 JarvisPhonePlugin.playInMusicAppStatic(getContext(), main, app, query);
@@ -3042,8 +3146,7 @@ public class JarvisSessionService extends VoiceInteractionSessionService {
 
         /** Screen ki list me idx-wala video chalata hai (overlay chhupa kar taaki tap/click seedha target app par lage). */
         private void pickMedia(final int idx) {
-            final JarvisAccessibilityService a = JarvisAccessibilityService.instance;
-            if (a == null) {
+            if (JarvisAccessibilityService.getAccessState(getContext()) != JarvisAccessibilityService.AccessState.CONNECTED) {
                 askAccessibility("Video chalane ke liye Accessibility chalu karo " + callMe);
                 return;
             }
@@ -3056,14 +3159,16 @@ public class JarvisSessionService extends VoiceInteractionSessionService {
                 public void run() {
                     JarvisAccessibilityService ac = JarvisAccessibilityService.instance;
                     boolean ok = false;
+                    int resolvedRows = 0;
                     if (ac != null) {
+                        resolvedRows = ac.mediaRows(pk).size();
                         ok = ac.clickNthMedia(pk, idx);
                         if (!ok && idx == 0) ok = ac.tapRelativeIfPackage(pk, 0.50f, 0.34f);
                     }
                     keepSpeakingOnHide = false;
-                    Log.d(TAG, "pickMedia idx=" + idx + " pkg=" + pk + " ok=" + ok);
+                    Log.d(TAG, "pickMedia idx=" + idx + " pkg=" + pk + " rows=" + resolvedRows + " ok=" + ok);
                     if (ok) {
-                        lastPickIndex = idx;
+                        lastPickIndex = (idx == -2 && resolvedRows > 0) ? (resolvedRows - 1) : Math.max(0, idx);
                         if (!JarvisInteractionService.triggerFollowUp("Chala diya.", true) && sessionVisible) {
                             askNext("Chala diya.");
                         }
@@ -3190,7 +3295,9 @@ public class JarvisSessionService extends VoiceInteractionSessionService {
 
         private void executeInstagramDm(final String name, final String text) {
             resetConversation();
-            if (JarvisAccessibilityService.instance == null) {
+            JarvisAccessibilityService.AccessState dmAccState = JarvisAccessibilityService.getAccessState(getContext());
+            Log.d(TAG, "executeInstagramDm: target=" + name + " accessState=" + dmAccState.name());
+            if (dmAccState != JarvisAccessibilityService.AccessState.CONNECTED) {
                 askAccessibility("Message bhejne ke liye Accessibility chalu karo " + callMe);
                 return;
             }
@@ -3222,7 +3329,9 @@ public class JarvisSessionService extends VoiceInteractionSessionService {
 
         private void executeWhatsAppDm(final String name, final String text) {
             resetConversation();
-            if (JarvisAccessibilityService.instance == null) {
+            JarvisAccessibilityService.AccessState waAccState = JarvisAccessibilityService.getAccessState(getContext());
+            Log.d(TAG, "executeWhatsAppDm: target=" + name + " accessState=" + waAccState.name());
+            if (waAccState != JarvisAccessibilityService.AccessState.CONNECTED) {
                 askAccessibility("WhatsApp message bhejne ke liye Accessibility chalu karo " + callMe);
                 return;
             }
@@ -3637,36 +3746,37 @@ public class JarvisSessionService extends VoiceInteractionSessionService {
         }
 
         private void askAccessibility(String msg) {
-            String accState = JarvisAccessibilityService.getStateCode(getContext());
-            final boolean isDisconnected = "disconnected".equals(accState);
-            final boolean restrictedLikely = !isDisconnected && Build.VERSION.SDK_INT >= 33;
+            final JarvisAccessibilityService.AccessState accState = JarvisAccessibilityService.getAccessState(getContext());
+            final boolean isEnabledNotConn = accState == JarvisAccessibilityService.AccessState.ENABLED_BUT_NOT_CONNECTED;
+            final boolean canAutoRecover = JarvisAccessibilityService.hasWriteSecureSettings(getContext());
+            boolean msgHasState = msg != null && msg.contains("AccessState:");
+            String prefix = (msg != null && !msg.isEmpty() && !msgHasState) ? (msg + ". ") : "";
             String shown;
             String statusText;
             String primaryBtnText;
-            if (isDisconnected) {
-                shown = "Accessibility ON hai par Android ne service rok di. Jarvis ko ek baar OFF karke dobara ON karo, aur Battery Unrestricted karo.";
-                statusText = "Accessibility Paused";
-                primaryBtnText = "♿ Accessibility me Jarvis OFF → ON karo";
-            } else if (restrictedLikely) {
-                shown = msg + ". Step 1: App Info -> 3-dot -> Allow restricted settings. Step 2: Accessibility -> Jarvis ON karo.";
-                statusText = "Accessibility OFF";
-                primaryBtnText = "1️⃣ App Info kholo (Allow restricted)";
+            if (isEnabledNotConn) {
+                shown = (msgHasState ? msg : (prefix + "Accessibility on dikh rahi hai par connect nahi hui. Jarvis ko ek baar off karke phir on karo."));
+                statusText = "ENABLED_BUT_NOT_CONNECTED";
+                primaryBtnText = "♿ Accessibility kholo (OFF → ON)";
             } else {
-                shown = msg + ". Settings -> Accessibility me Jarvis ON karo.";
-                statusText = "Accessibility OFF";
-                primaryBtnText = "♿ Open Accessibility Settings";
+                shown = (msgHasState
+                        ? (msg + " Har naye APK install ke baad ye dobara karna padta hai.")
+                        : (prefix + "Step 1: App Info -> three dots -> Allow restricted settings. Step 2: Accessibility -> Jarvis ON karo. Har naye APK install ke baad ye dobara karna padta hai."));
+                statusText = "DISABLED_OR_RESTRICTED";
+                primaryBtnText = "1️⃣ App Info (Restricted)";
             }
+            Log.d(TAG, "askAccessibility: state=" + accState.name() + " canAutoRecover=" + canAutoRecover);
             setUiState(STATE_IDLE, shown, statusText);
             showActionButton(primaryBtnText, new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
                     try {
                         Intent i;
-                        if (restrictedLikely) {
+                        if (isEnabledNotConn) {
+                            i = new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS);
+                        } else {
                             i = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
                                     Uri.parse("package:" + getContext().getPackageName()));
-                        } else {
-                            i = new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS);
                         }
                         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                         getContext().startActivity(i);
@@ -3680,7 +3790,23 @@ public class JarvisSessionService extends VoiceInteractionSessionService {
                 public void run() {
                     if (chipsScroll == null || chipsContainer == null) return;
                     chipsContainer.removeAllViews();
-                    if (isDisconnected) {
+                    if (isEnabledNotConn) {
+                        if (canAutoRecover) {
+                            TextView cRec = makeChipView("⚡ Auto-Recover Accessibility");
+                            cRec.setOnClickListener(new View.OnClickListener() {
+                                @Override
+                                public void onClick(View v) {
+                                    boolean ok = JarvisAccessibilityService.tryAutoRecoverAccessibility(getContext());
+                                    if (ok) {
+                                        setUiState(STATE_WORKING, "Accessibility auto-recover bheja gaya, 2 second ruko...", "Recovering...");
+                                        scheduleAccessBindRetry(0);
+                                    } else {
+                                        replyAndStay("Auto-recover fail hua, Accessibility me Jarvis ko OFF karke ON karo.");
+                                    }
+                                }
+                            });
+                            chipsContainer.addView(cRec);
+                        }
                         TextView cBat = makeChipView("🔋 Battery Unrestricted karo");
                         cBat.setOnClickListener(new View.OnClickListener() {
                             @Override
@@ -3699,7 +3825,7 @@ public class JarvisSessionService extends VoiceInteractionSessionService {
                         });
                         chipsContainer.addView(cBat);
                         chipsScroll.setVisibility(View.VISIBLE);
-                    } else if (restrictedLikely) {
+                    } else {
                         TextView c2 = makeChipView("2️⃣ Accessibility (Jarvis ON)");
                         c2.setOnClickListener(new View.OnClickListener() {
                             @Override
@@ -3714,16 +3840,30 @@ public class JarvisSessionService extends VoiceInteractionSessionService {
                             }
                         });
                         chipsContainer.addView(c2);
+                        if (canAutoRecover) {
+                            TextView cRec = makeChipView("⚡ Auto-Enable (ADB)");
+                            cRec.setOnClickListener(new View.OnClickListener() {
+                                @Override
+                                public void onClick(View v) {
+                                    boolean ok = JarvisAccessibilityService.tryAutoRecoverAccessibility(getContext());
+                                    if (ok) {
+                                        setUiState(STATE_WORKING, "Accessibility auto-enable bheja gaya, 2 second ruko...", "Recovering...");
+                                        scheduleAccessBindRetry(0);
+                                    } else {
+                                        replyAndStay("Auto-enable fail hua, manual 2-step follow karo.");
+                                    }
+                                }
+                            });
+                            chipsContainer.addView(cRec);
+                        }
                         chipsScroll.setVisibility(View.VISIBLE);
-                    } else {
-                        chipsScroll.setVisibility(View.GONE);
                     }
                 }
             });
             speakAndThen(shown, new Runnable() {
                 @Override
                 public void run() {
-                    scheduleAutoHide(11000);
+                    scheduleAutoHide(12000);
                 }
             });
         }

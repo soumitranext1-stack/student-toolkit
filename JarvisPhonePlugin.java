@@ -66,7 +66,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 @CapacitorPlugin(name = "JarvisPhone")
 public class JarvisPhonePlugin extends Plugin {
     private static final String TAG = "MiniVoice";
-    public static final String BUILD_TAG = "mini-build-2026-12-11-g";
+    public static final String BUILD_TAG = "mini-build-2026-12-11-h";
     public static final String PREFS_NAME = "jarvis_mini_prefs";
     public static final String KEY_NAME = "assistant_name";
     public static final String KEY_CALL_ME = "call_me";
@@ -680,13 +680,15 @@ public class JarvisPhonePlugin extends Plugin {
     }
 
     private boolean needService(PluginCall call, String what) {
-        if (JarvisAccessibilityService.instance != null) return false;
-        boolean enabledInSettings = JarvisAccessibilityService.isEnabledInSettings(ctx());
-        openAccessibilitySettings();
-        if (enabledInSettings) {
-            done(call, false, "Accessibility Settings me ON hai par Android ne service rok di (" + what + "). Jarvis ko ek baar OFF karke dobara ON karo ♿");
+        JarvisAccessibilityService.AccessState st = JarvisAccessibilityService.getAccessState(ctx());
+        if (st == JarvisAccessibilityService.AccessState.CONNECTED) return false;
+        if (st == JarvisAccessibilityService.AccessState.ENABLED_BUT_NOT_CONNECTED) {
+            JarvisAccessibilityService.tryAutoRecoverAccessibility(ctx());
+            openAccessibilitySettings();
+            done(call, false, "Accessibility on dikh rahi hai par connect nahi hui (" + what + "). Jarvis ko ek baar off karke phir on karo ♿");
         } else {
-            done(call, false, "Iske liye Accessibility permission chahiye (" + what + "). Settings khol di hai: wahan ‘Jarvis’ ko ON kar do, phir dobara bolo ♿");
+            openAppInfoSettings();
+            done(call, false, "Accessibility OFF hai (" + what + "). Step 1: App Info -> three dots -> Allow restricted settings. Step 2: Accessibility -> Jarvis ON karo. Har naye APK install ke baad ye dobara karna padta hai ♿");
         }
         return true;
     }
@@ -695,10 +697,12 @@ public class JarvisPhonePlugin extends Plugin {
     public void status(PluginCall call) {
         JSObject r = new JSObject();
         JarvisAccessibilityService acc = JarvisAccessibilityService.instance;
-        boolean accOn = acc != null;
-        String accState = JarvisAccessibilityService.getStateCode(ctx());
+        JarvisAccessibilityService.AccessState stateEnum = JarvisAccessibilityService.getAccessState(ctx());
+        boolean accOn = stateEnum == JarvisAccessibilityService.AccessState.CONNECTED && acc != null;
+        String accState = stateEnum.name();
         boolean accEnabledInSettings = JarvisAccessibilityService.isEnabledInSettings(ctx());
         boolean batteryOk = JarvisAccessibilityService.isBatteryUnrestricted(ctx());
+        boolean hasWriteSecure = JarvisAccessibilityService.hasWriteSecureSettings(ctx());
         String fgPkg = JarvisAccessibilityService.lastExternalPkg != null
                 ? JarvisAccessibilityService.lastExternalPkg : "";
         boolean targetReadable = false;
@@ -706,31 +710,33 @@ public class JarvisPhonePlugin extends Plugin {
         String diag;
         if (accOn) {
             try {
-                if (!fgPkg.isEmpty()) {
-                    targetReadable = acc.rootForPackage(fgPkg) != null;
+                String checkPkg = fgPkg;
+                if (!checkPkg.isEmpty()) {
+                    targetReadable = acc.rootForPackage(checkPkg) != null;
                     if (targetReadable) {
-                        videoRows = acc.mediaRows(fgPkg).size();
+                        videoRows = acc.mediaRows(checkPkg).size();
                     }
+                } else {
+                    targetReadable = acc.activeExternalRoot(false) != null;
                 }
                 diag = BUILD_TAG + ". " + acc.diagnose(fgPkg);
             } catch (Exception e) {
-                diag = BUILD_TAG + ". Accessibility ON (diagnose error: " + e.getMessage() + ")";
+                diag = BUILD_TAG + ". AccessState: CONNECTED (diagnose error: " + e.getMessage() + ")";
             }
-        } else if ("disconnected".equals(accState)) {
-            diag = BUILD_TAG + ". Accessibility Settings me ON hai par Android ne service disconnect kar di (APK update/battery ke baad hota hai). Settings -> Accessibility me Jarvis ko ek baar OFF karke dobara ON karo, aur Battery ko Unrestricted karo.";
+        } else if (stateEnum == JarvisAccessibilityService.AccessState.ENABLED_BUT_NOT_CONNECTED) {
+            diag = BUILD_TAG + ". AccessState: ENABLED_BUT_NOT_CONNECTED. Accessibility on dikh rahi hai par connect nahi hui. Jarvis ko ek baar off karke phir on karo.";
         } else {
-            diag = BUILD_TAG + ". Accessibility OFF"
-                    + (Build.VERSION.SDK_INT >= 33
-                    ? " (Android 13+ Restricted setting: App info -> 3 dots -> Allow restricted settings -> Accessibility -> Jarvis ON)"
-                    : " (Settings -> Accessibility -> Jarvis ON karo)");
+            diag = BUILD_TAG + ". AccessState: DISABLED_OR_RESTRICTED. Step 1: App Info -> three dots -> Allow restricted settings. Step 2: Accessibility -> Jarvis ON karo (har naye APK install ke baad ye dobara karna padta hai).";
         }
         r.put("native", true);
         r.put("buildTag", BUILD_TAG);
         r.put("accessibility", accOn);
+        r.put("accessState", accState);
         r.put("accessibilityState", accState);
         r.put("accessibilityEnabledInSettings", accEnabledInSettings);
+        r.put("hasWriteSecureSettings", hasWriteSecure);
         r.put("batteryUnrestricted", batteryOk);
-        r.put("restrictedLikely", Build.VERSION.SDK_INT >= 33 && !accEnabledInSettings);
+        r.put("restrictedLikely", Build.VERSION.SDK_INT >= 33 && stateEnum == JarvisAccessibilityService.AccessState.DISABLED_OR_RESTRICTED);
         r.put("ttsReady", ttsReady);
         r.put("assistantReady", JarvisInteractionService.activeInstance != null);
         r.put("foregroundPkg", fgPkg);
@@ -819,19 +825,24 @@ public class JarvisPhonePlugin extends Plugin {
                     }
                     done(call, true, null);
                     return;
+                case "recoverAccessibility": {
+                    boolean attempted = JarvisAccessibilityService.tryAutoRecoverAccessibility(ctx());
+                    done(call, attempted, attempted
+                            ? "Auto-recovery try kiya, 2 second baad status check karo"
+                            : "Auto-recovery ke liye ADB se WRITE_SECURE_SETTINGS permission chahiye (optional)");
+                    return;
+                }
                 case "status":
                 case "debug": {
                     JarvisAccessibilityService acc = JarvisAccessibilityService.instance;
-                    String state = JarvisAccessibilityService.getStateCode(ctx());
+                    JarvisAccessibilityService.AccessState st = JarvisAccessibilityService.getAccessState(ctx());
                     String msg;
-                    if (acc != null) {
+                    if (st == JarvisAccessibilityService.AccessState.CONNECTED && acc != null) {
                         msg = BUILD_TAG + ". " + acc.diagnose(JarvisAccessibilityService.lastExternalPkg);
-                    } else if ("disconnected".equals(state)) {
-                        msg = BUILD_TAG + ". Accessibility ON hai par Android ne service rok di — Settings -> Accessibility me Jarvis ko OFF karke dobara ON karo";
+                    } else if (st == JarvisAccessibilityService.AccessState.ENABLED_BUT_NOT_CONNECTED) {
+                        msg = BUILD_TAG + ". AccessState: ENABLED_BUT_NOT_CONNECTED. Accessibility on dikh rahi hai par connect nahi hui. Jarvis ko ek baar off karke phir on karo.";
                     } else {
-                        msg = BUILD_TAG + ". Accessibility OFF" + (Build.VERSION.SDK_INT >= 33
-                                ? " — App info me 3-dot -> Allow restricted settings karo, phir Accessibility me Jarvis ON karo"
-                                : " — Settings -> Accessibility me Jarvis ON karo");
+                        msg = BUILD_TAG + ". AccessState: DISABLED_OR_RESTRICTED. App Info -> three dots -> Allow restricted settings -> Accessibility -> Jarvis ON karo (har naye APK install ke baad repeat karo).";
                     }
                     done(call, true, msg);
                     return;
@@ -1343,8 +1354,12 @@ public class JarvisPhonePlugin extends Plugin {
         if (q.isEmpty()) {
             return new ActionResult(true, null, "YouTube");
         }
-        if (JarvisAccessibilityService.instance == null) {
-            return new ActionResult(true, "YouTube khol diya. Video khud chalane ke liye accessibility chalu karo", "YouTube");
+        JarvisAccessibilityService.AccessState ytAcc = JarvisAccessibilityService.getAccessState(c);
+        if (ytAcc != JarvisAccessibilityService.AccessState.CONNECTED) {
+            String msg = ytAcc == JarvisAccessibilityService.AccessState.ENABLED_BUT_NOT_CONNECTED
+                    ? "YouTube khol diya. Accessibility on dikh rahi hai par connect nahi hui, Jarvis ko ek baar off karke on karo"
+                    : "YouTube khol diya. Video khud chalane ke liye App Info -> three dots -> Allow restricted settings -> Accessibility me Jarvis ON karo";
+            return new ActionResult(true, msg, "YouTube");
         }
         playFirstMediaLaterStatic(h, "com.google.android.youtube", q.toLowerCase(Locale.ROOT), 0, onPlayResult);
         return new ActionResult(true, null, "YouTube");
@@ -1456,8 +1471,13 @@ public class JarvisPhonePlugin extends Plugin {
     public static void sendInstagramDmStatic(final Context c, final Handler h, final String name,
                                              final String text, final DmCallback cb) {
         Log.d(TAG, "sendInstagramDmStatic START: name='" + name + "' textLen=" + (text == null ? 0 : text.length()));
-        if (JarvisAccessibilityService.instance == null) {
-            cb.done(false, "Accessibility chalu nahi hai");
+        JarvisAccessibilityService.AccessState accSt = JarvisAccessibilityService.getAccessState(c);
+        if (accSt != JarvisAccessibilityService.AccessState.CONNECTED || JarvisAccessibilityService.instance == null) {
+            String reason = accSt == JarvisAccessibilityService.AccessState.ENABLED_BUT_NOT_CONNECTED
+                    ? "Accessibility on dikh rahi hai par connect nahi hui, Jarvis ko off karke on karo"
+                    : "Accessibility band hai, pehle Allow restricted settings aur Accessibility on karo";
+            Log.d(TAG, "sendInstagramDmStatic ABORT: accessState=" + accSt.name());
+            cb.done(false, reason);
             return;
         }
         ActionResult open = openAppStatic(c, "instagram");
@@ -1597,8 +1617,11 @@ public class JarvisPhonePlugin extends Plugin {
     public static void searchInAppStatic(final Context c, final Handler h, final String pkg,
                                          final String text, final DmCallback cb) {
         Log.d(TAG, "searchInAppStatic START: pkg=" + pkg + " q='" + text + "'");
-        if (JarvisAccessibilityService.instance == null) {
-            cb.done(false, "Accessibility chalu nahi hai");
+        JarvisAccessibilityService.AccessState searchAcc = JarvisAccessibilityService.getAccessState(c);
+        if (searchAcc != JarvisAccessibilityService.AccessState.CONNECTED) {
+            cb.done(false, searchAcc == JarvisAccessibilityService.AccessState.ENABLED_BUT_NOT_CONNECTED
+                    ? "Accessibility on dikh rahi hai par connect nahi hui. Jarvis ko ek baar off karke on karo"
+                    : "Accessibility band hai. App Info -> three dots -> Allow restricted settings -> Accessibility me Jarvis ON karo");
             return;
         }
         final int[] tries = {0};
@@ -2058,8 +2081,11 @@ public class JarvisPhonePlugin extends Plugin {
     public static void sendWhatsAppDmStatic(final Context c, final Handler h, final String name,
                                             final String text, final DmCallback cb) {
         Log.d(TAG, "sendWhatsAppDmStatic START: name='" + name + "'");
-        if (JarvisAccessibilityService.instance == null) {
-            cb.done(false, "Accessibility chalu nahi hai");
+        JarvisAccessibilityService.AccessState waAcc = JarvisAccessibilityService.getAccessState(c);
+        if (waAcc != JarvisAccessibilityService.AccessState.CONNECTED) {
+            cb.done(false, waAcc == JarvisAccessibilityService.AccessState.ENABLED_BUT_NOT_CONNECTED
+                    ? "Accessibility on dikh rahi hai par connect nahi hui. Jarvis ko ek baar off karke phir on karo"
+                    : "Accessibility band ya restricted hai. App Info -> three dots -> Allow restricted settings -> Accessibility me Jarvis ON karo");
             return;
         }
         PackageManager pm = c.getPackageManager();
@@ -2172,8 +2198,11 @@ public class JarvisPhonePlugin extends Plugin {
     public static void callContactByNameStatic(final Context c, final Handler h, final String contactName,
                                                final DmCallback cb) {
         Log.d(TAG, "callContactByNameStatic START: name='" + contactName + "'");
-        if (JarvisAccessibilityService.instance == null) {
-            cb.done(false, "Contact naam se call karne ke liye Accessibility chalu karo");
+        JarvisAccessibilityService.AccessState callAcc = JarvisAccessibilityService.getAccessState(c);
+        if (callAcc != JarvisAccessibilityService.AccessState.CONNECTED) {
+            cb.done(false, callAcc == JarvisAccessibilityService.AccessState.ENABLED_BUT_NOT_CONNECTED
+                    ? "Accessibility on dikh rahi hai par connect nahi hui. Jarvis ko ek baar off karke on karo"
+                    : "Contact naam se call karne ke liye App Info -> Allow restricted settings -> Accessibility me Jarvis ON karo");
             return;
         }
         try {

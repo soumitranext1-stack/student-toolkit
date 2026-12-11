@@ -38,6 +38,14 @@ test("matchChatDiagnostic matches phone/voice/jarvis help without hijacking bare
   assert.equal(JarvisPhone.matchChatDiagnostic("help"), null);
 });
 
+test("matchChatDiagnostic matches setup wizard triggers without hijacking normal chat", () => {
+  assert.equal(JarvisPhone.matchChatDiagnostic("setup"), "setup_wizard");
+  assert.equal(JarvisPhone.matchChatDiagnostic("setup wizard"), "setup_wizard");
+  assert.equal(JarvisPhone.matchChatDiagnostic("accessibility setup"), "setup_wizard");
+  assert.equal(JarvisPhone.matchChatDiagnostic("restricted settings"), "setup_wizard");
+  assert.equal(JarvisPhone.matchChatDiagnostic("jarvis setup kholo"), "setup_wizard");
+});
+
 test("matchChatDiagnostic does not hijack existing AssistantBrain intents", () => {
   const mustPassThrough = [
     "app ka status batao",
@@ -53,12 +61,17 @@ test("matchChatDiagnostic does not hijack existing AssistantBrain intents", () =
   }
 });
 
-test("formatStatusReport formats native Android 13+ Accessibility OFF with Restricted Settings steps and actions", () => {
+test("BUILD_TAG is bumped to mini-build-2026-12-11-h", () => {
+  assert.equal(JarvisPhone.BUILD_TAG, "mini-build-2026-12-11-h");
+});
+
+test("formatStatusReport formats DISABLED_OR_RESTRICTED with 3-step Restricted Settings guide, repeat warning, and 2 buttons", () => {
   const res = JarvisPhone.formatStatusReport(
     {
       native: true,
-      buildTag: "mini-build-2026-12-11-f",
+      buildTag: "mini-build-2026-12-11-h",
       accessibility: false,
+      accessState: "DISABLED_OR_RESTRICTED",
       restrictedLikely: true,
       sdk: 34,
       micGranted: true,
@@ -68,23 +81,26 @@ test("formatStatusReport formats native Android 13+ Accessibility OFF with Restr
     { callMe: "Sudip sir" }
   );
   assert.equal(res.bubbles.length, 1);
-  assert.match(res.bubbles[0], /mini-build-2026-12-11-f/);
-  assert.match(res.bubbles[0], /Restricted Settings/i);
+  assert.match(res.bubbles[0], /mini-build-2026-12-11-h/);
+  assert.match(res.bubbles[0], /DISABLED_OR_RESTRICTED/);
+  assert.match(res.bubbles[0], /Allow restricted settings/i);
   assert.equal(res.cards.length, 1);
   const card = res.cards[0];
-  assert.ok(card.rows.some((r) => /Accessibility: OFF/.test(r)));
+  assert.ok(card.rows.some((r) => /DISABLED_OR_RESTRICTED/.test(r)));
   assert.ok(card.rows.some((r) => /Allow restricted settings/i.test(r)));
+  assert.ok(card.rows.some((r) => /Har naye APK install/i.test(r)));
   assert.equal(card.actions.length, 2);
   assert.equal(card.actions[0].arg, "appinfo");
   assert.equal(card.actions[1].arg, "accessibility");
 });
 
-test("formatStatusReport formats native Accessibility ON with screen readability and video rows", () => {
+test("formatStatusReport formats CONNECTED with targetReadable and videoRows", () => {
   const res = JarvisPhone.formatStatusReport(
     {
       native: true,
-      buildTag: "mini-build-2026-12-11-f",
+      buildTag: "mini-build-2026-12-11-h",
       accessibility: true,
+      accessState: "CONNECTED",
       sdk: 34,
       micGranted: true,
       ttsReady: true,
@@ -92,14 +108,14 @@ test("formatStatusReport formats native Accessibility ON with screen readability
       foregroundPkg: "com.google.android.youtube",
       targetReadable: true,
       videoRows: 6,
-      diagnose: "Accessibility ON. App: youtube. 6 videos dikh rahe hain."
+      diagnose: "AccessState: CONNECTED, foreground: com.google.android.youtube, targetReadable: YES, videoRows: 6"
     },
     { callMe: "Boss" }
   );
-  assert.match(res.bubbles[0], /Accessibility ON/);
+  assert.match(res.bubbles[0], /CONNECTED/);
   const rows = res.cards[0].rows;
   assert.ok(rows.some((r) => /com\.google\.android\.youtube/.test(r)));
-  assert.ok(rows.some((r) => /Video rows: 6/.test(r)));
+  assert.ok(rows.some((r) => /videoRows: 6/.test(r)));
   assert.equal(res.cards[0].actions.length, 0);
 });
 
@@ -112,14 +128,15 @@ test("formatStatusReport formats browser fallback cleanly", () => {
   assert.ok(res.cards[0].rows.some((r) => /Web Browser/.test(r)));
 });
 
-test("formatStatusReport detects Accessibility enabled-but-disconnected state and offers OFF->ON + Battery buttons", () => {
+test("formatStatusReport formats ENABLED_BUT_NOT_CONNECTED with OFF->ON guidance, Battery, and optional Auto-Recover button", () => {
   const res = JarvisPhone.formatStatusReport(
     {
       native: true,
-      buildTag: "mini-build-2026-12-11-g",
+      buildTag: "mini-build-2026-12-11-h",
       accessibility: false,
-      accessibilityState: "disconnected",
+      accessState: "ENABLED_BUT_NOT_CONNECTED",
       accessibilityEnabledInSettings: true,
+      hasWriteSecureSettings: true,
       batteryUnrestricted: false,
       sdk: 35,
       micGranted: true,
@@ -128,12 +145,14 @@ test("formatStatusReport detects Accessibility enabled-but-disconnected state an
     },
     { callMe: "Sudip sir" }
   );
-  assert.match(res.bubbles[0], /disconnect/i);
-  assert.ok(res.cards[0].rows.some((r) => /PAUSED/.test(r)));
+  assert.match(res.bubbles[0], /ENABLED_BUT_NOT_CONNECTED/);
+  assert.match(res.bubbles[0], /off karke phir on karo/i);
+  assert.ok(res.cards[0].rows.some((r) => /ENABLED_BUT_NOT_CONNECTED/.test(r)));
   assert.ok(res.cards[0].rows.some((r) => /Restricted/.test(r)));
-  assert.equal(res.cards[0].actions.length, 2);
+  assert.equal(res.cards[0].actions.length, 3);
   assert.equal(res.cards[0].actions[0].arg, "accessibility");
   assert.equal(res.cards[0].actions[1].arg, "battery");
+  assert.equal(res.cards[0].actions[2].cmd, "recoverAccessibility");
 });
 
 test("formatPhoneHelp includes build tag and key voice commands", () => {

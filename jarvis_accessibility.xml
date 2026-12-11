@@ -6,4 +6,5 @@
     android:canPerformGestures="true"
     android:canRetrieveWindowContent="true"
     android:description="@string/jarvis_accessibility_desc"
+    android:isAccessibilityTool="true"
     android:notificationTimeout="80" />

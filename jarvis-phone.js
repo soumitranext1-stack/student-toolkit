@@ -10,7 +10,7 @@
    ===================================================================== */
 "use strict";
 (function (w) {
-  var BUILD_TAG = "mini-build-2026-12-11-g";
+  var BUILD_TAG = "mini-build-2026-12-11-h";
   var plugin = null;
   var nativeSpeaking = false;
 
@@ -267,10 +267,25 @@
     if (/^(?:jarvis|mini|phone|voice|system)\s+(?:ka\s+)?(status|debug|diagnose|build|version)(?:\s+(?:batao|dikhao|check|kya\s+hai))?$/.test(clean)) {
       return "status";
     }
+    if (/^(?:(?:mini|jarvis|phone|voice|accessibility)\s+)?(setup|setup\s*wizard|wizard|restricted\s*settings?)(?:\s+(?:kholo|dikhao|batao|karo))?$/.test(clean)) {
+      return "setup_wizard";
+    }
     if (/^(?:phone|voice|jarvis|mini\s+voice)\s+(help|commands|madad)$/.test(clean)) {
       return "phone_help";
     }
     return null;
+  }
+
+  function resolveAccessState(info) {
+    var raw = info && (info.accessState || info.accessibilityState);
+    if (raw === "CONNECTED" || raw === "ENABLED_BUT_NOT_CONNECTED" || raw === "DISABLED_OR_RESTRICTED") {
+      return raw;
+    }
+    if (info && info.accessibility) return "CONNECTED";
+    if (raw === "disconnected" || (info && info.accessibilityEnabledInSettings)) {
+      return "ENABLED_BUT_NOT_CONNECTED";
+    }
+    return "DISABLED_OR_RESTRICTED";
   }
 
   function formatStatusReport(st, opts) {
@@ -282,15 +297,17 @@
     var actions = [];
 
     if (info.native) {
-      var accOn = !!info.accessibility;
-      var accState = info.accessibilityState || (accOn ? "connected" : (info.accessibilityEnabledInSettings ? "disconnected" : "off"));
-      var isDisconnected = !accOn && accState === "disconnected";
+      var state = resolveAccessState(info);
+      var accOn = state === "CONNECTED";
+      var isEnabledNotConn = state === "ENABLED_BUT_NOT_CONNECTED";
+      var canAutoRecover = !!info.hasWriteSecureSettings;
       var sdk = typeof info.sdk === "number" ? info.sdk : 0;
-      var restrictedLikely = !accOn && !isDisconnected && (!!info.restrictedLikely || sdk >= 33);
       var accText = accOn
-        ? "ON ✅ (Connected)"
-        : (isDisconnected ? "PAUSED ⚠️ (Settings me ON hai par service disconnected)" : "OFF ❌");
-      rows.push("♿ Accessibility: " + accText);
+        ? "CONNECTED ✅"
+        : (isEnabledNotConn
+            ? "ENABLED_BUT_NOT_CONNECTED ⚠️ (Settings me ON hai par connect nahi hui)"
+            : "DISABLED_OR_RESTRICTED ❌");
+      rows.push("♿ AccessState: " + accText);
       if (typeof info.batteryUnrestricted === "boolean") {
         rows.push("🔋 Battery Optimization: " + (info.batteryUnrestricted ? "Unrestricted ✅" : "Restricted ⚠️ (Android service kill kar sakta hai)"));
       }
@@ -300,8 +317,8 @@
       if (sdk) rows.push("📱 Android SDK: " + sdk);
       if (info.foregroundPkg) rows.push("🪟 Foreground app: " + info.foregroundPkg);
       if (accOn) {
-        rows.push("👁️ Screen readable: " + (info.targetReadable ? "YES ✅" : "NO ⚠️") +
-          (typeof info.videoRows === "number" ? " • Video rows: " + info.videoRows : ""));
+        rows.push("👁️ targetReadable: " + (info.targetReadable ? "YES ✅" : "NO ⚠️") +
+          (typeof info.videoRows === "number" ? " • videoRows: " + info.videoRows : ""));
       }
       if (info.diagnose) rows.push("🔍 " + info.diagnose);
       if (info.error) rows.push("⚠️ Error: " + info.error);
@@ -311,21 +328,24 @@
         if (info.batteryUnrestricted === false) {
           actions.push({ label: "🔋 Battery Unrestricted karo", cmd: "setup", arg: "battery" });
         }
-        bubbleText = "Sab diagnostics ready hain " + callMe + " ✅ (Build: " + tag + "). Accessibility ON aur connected hai!";
-      } else if (isDisconnected) {
-        rows.push("🔧 Fix: Settings -> Accessibility -> Jarvis ko 1 baar OFF karke dobara ON karo, aur Battery Unrestricted karo (APK update ke baad Android service rok deta hai).");
+        bubbleText = "Sab diagnostics ready hain " + callMe + " ✅ (Build: " + tag + "). AccessState: CONNECTED!";
+      } else if (isEnabledNotConn) {
+        rows.push("🔧 Fix: Accessibility on dikh rahi hai par connect nahi hui. Jarvis ko ek baar off karke phir on karo, aur Battery Unrestricted karo.");
         actions.push({ label: "♿ Accessibility (OFF → ON karo)", cmd: "setup", arg: "accessibility" });
         actions.push({ label: "🔋 Battery Unrestricted karo", cmd: "setup", arg: "battery" });
-        bubbleText = "Build " + tag + " chal raha hai " + callMe + ". Accessibility Settings me ON hai par Android ne service disconnect kar di ⚠️ — neeche button se Jarvis ko ek baar OFF karke phir ON kar do:";
-      } else if (restrictedLikely) {
-        rows.push("🔧 Android 13+ Fix: App Info -> top-right 3-dot (⋮) -> Allow restricted settings -> phir Accessibility -> Jarvis ON karo.");
+        if (canAutoRecover) {
+          actions.push({ label: "⚡ Auto-Recover Accessibility", cmd: "recoverAccessibility", arg: "" });
+        }
+        bubbleText = "Build " + tag + " chal raha hai " + callMe + ". AccessState: ENABLED_BUT_NOT_CONNECTED ⚠️ — Accessibility on dikh rahi hai par connect nahi hui. Jarvis ko ek baar off karke phir on karo:";
+      } else {
+        rows.push("🔧 3-Step Fix: 1) App Info -> three dots (⋮) -> Allow restricted settings. 2) Accessibility -> Jarvis ON karo. 3) Wapas aakar Status check karo.");
+        rows.push("⚠️ Note: Har naye APK install ke baad Android Restricted Settings reset kar deta hai — ye steps dobara karne padte hain.");
         actions.push({ label: "1️⃣ App Info (Restricted)", cmd: "setup", arg: "appinfo" });
         actions.push({ label: "2️⃣ Accessibility (Jarvis ON)", cmd: "setup", arg: "accessibility" });
-        bubbleText = "Build " + tag + " chal raha hai " + callMe + ", par Accessibility OFF hai ❌ (Android 13+ Restricted Settings unlock karna padega). Neeche buttons se 2 step me ON kar lo:";
-      } else {
-        rows.push("🔧 Fix: Settings -> Accessibility -> Jarvis ON karo.");
-        actions.push({ label: "♿ Accessibility ON karo", cmd: "setup", arg: "accessibility" });
-        bubbleText = "Build " + tag + " chal raha hai " + callMe + ", par Accessibility OFF hai ❌. Neeche button se Jarvis ON kar lo:";
+        if (canAutoRecover) {
+          actions.push({ label: "⚡ Auto-Enable (ADB)", cmd: "recoverAccessibility", arg: "" });
+        }
+        bubbleText = "Build " + tag + " chal raha hai " + callMe + ". AccessState: DISABLED_OR_RESTRICTED ❌ — Step 1: App Info -> three dots -> Allow restricted settings, Step 2: Accessibility -> Jarvis ON karo (har naye APK install ke baad repeat karna padta hai):";
       }
 
       return {
