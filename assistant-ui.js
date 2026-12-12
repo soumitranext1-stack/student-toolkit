@@ -189,6 +189,18 @@
   #miniSet input[type=text],#miniSet select,#miniSet textarea{width:100%;box-sizing:border-box;padding:9px;border-radius:10px;border:1px solid var(--mline);background:var(--mcard);color:var(--mfg);font-size:15px}
   #miniSet textarea{height:90px;font-size:12px}#miniSet .mrow{display:flex;gap:8px;margin-top:10px}
   #miniSet button{padding:9px 12px;border-radius:10px;border:1px solid var(--mline);background:var(--mcard);color:var(--mfg);cursor:pointer}#miniSet button.p{background:#8f6bff;color:#fff;border:0}
+  #miniSet .ms-card{background:var(--mcard);border:1px solid var(--mline);border-radius:12px;padding:10px 11px;margin:12px 0 4px}
+  #miniSet .ms-card h4{margin:0 0 4px;font-size:14px;display:flex;align-items:center;justify-content:space-between}
+  #miniSet .ms-sub{font-size:11.5px;opacity:.76;margin-bottom:8px;line-height:1.35}
+  #miniSet .ms-list{display:flex;flex-direction:column;gap:6px;margin-bottom:8px}
+  #miniSet .ms-item{display:flex;align-items:center;gap:6px;padding:7px 8px;border-radius:9px;border:1px solid var(--mline);background:var(--mbg);font-size:12.5px}
+  #miniSet .ms-item-main{flex:1;min-width:0}
+  #miniSet .ms-item-title{font-weight:700;font-size:13px;word-break:break-word}
+  #miniSet .ms-item-meta{font-size:11.5px;opacity:.78;margin-top:2px;word-break:break-word}
+  #miniSet .ms-tags{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
+  #miniSet .ms-tag{display:inline-flex;align-items:center;gap:4px;padding:2px 7px;border-radius:6px;font-size:11px;background:rgba(143,107,255,.14);border:1px solid rgba(143,107,255,.32)}
+  #miniSet .ms-grid2{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+  #miniSet .ms-sm{padding:5px 8px;font-size:12px;border-radius:8px}
   #miniWiz{position:absolute;inset:0;background:var(--mbg);z-index:55;overflow-y:auto;padding:0 14px 28px;display:none;box-sizing:border-box;-webkit-overflow-scrolling:touch}
   #miniWiz.show{display:block}
   #miniWiz .mwhd{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:10px;margin:0 -14px 12px;padding:10px 14px;padding-top:max(10px,env(safe-area-inset-top));background:linear-gradient(135deg,#ff6fc8,#8f6bff);color:#fff}
@@ -411,11 +423,13 @@
         const callMe = (S && S.cfg && S.cfg.callMe) || "Boss";
         const diagRes = diagKind === "phone_help"
           ? window.JarvisPhone.formatPhoneHelp(st, callMe)
-          : window.JarvisPhone.formatStatusReport(st, {
-              callMe,
-              hasMic: !!(window.SpeechRecognition || window.webkitSpeechRecognition),
-              secure: !!window.isSecureContext
-            });
+          : (diagKind === "commands" && typeof window.JarvisPhone.formatCommandCatalog === "function"
+              ? window.JarvisPhone.formatCommandCatalog(st, callMe)
+              : window.JarvisPhone.formatStatusReport(st, {
+                  callMe,
+                  hasMic: !!(window.SpeechRecognition || window.webkitSpeechRecognition),
+                  secure: !!window.isSecureContext
+                }));
         await herSay(diagRes);
       } catch (e) {
         await herSay({ bubbles: ["Status check me dikkat aayi 😕 " + String((e && e.message) || e).slice(0, 60)], cards: [], actions: [] });
@@ -543,6 +557,25 @@
       '<label>🎤 Mic ki bhasha (bolne ke liye)</label><select id="mTm"><option value="hi-IN">Hindi / Hinglish bolna (best)</option><option value="en-IN">English-India</option></select>' +
       '<label>✨ Power-button popup greeting</label><input type="text" id="mTg" maxlength="50" placeholder="Hello Sudip sir">' +
       '<div class="mrow"><button type="button" id="mTstV">🔊 Test Awaaz</button>' + (hasNativeTts() ? '<button type="button" id="mTstP">✨ Test Popup</button>' : '') + '<button type="button" id="mWizBtn">🛠️ Phone Setup Wizard</button></div>' +
+      '<div class="ms-card" id="mContactsCard"><h4>👥 Instagram Contacts (Nicknames)</h4>' +
+      '<div class="ms-sub">Bolne wala naam → Instagram username / display name save karo (jaise Riya → riya_sharma07). DM bhejte waqt Mini yahi use karegi.</div>' +
+      '<div class="ms-list" id="mCnList"></div>' +
+      '<div class="ms-grid2"><input type="text" id="mCnNick" maxlength="30" placeholder="Nickname (jaise Riya)"><input type="text" id="mCnTgt" maxlength="50" placeholder="Insta username / naam"></div>' +
+      '<div class="mrow"><button type="button" class="p ms-sm" id="mCnAdd">+ Contact Jodo</button></div></div>' +
+      '<div class="ms-card" id="mRoutinesCard"><h4>⚡ Voice Routines</h4>' +
+      '<div class="ms-sub">Voice se chalao: "good night routine chalao" ya "padhai mode". Neeche apna custom routine bhi bana sakte ho.</div>' +
+      '<div class="ms-list" id="mRtList"></div>' +
+      '<label style="margin-top:6px">Naya / Edit Routine ka naam</label><input type="text" id="mRtName" maxlength="30" placeholder="jaise morning / gym / good night">' +
+      '<label>Action chuno</label><div class="ms-grid2"><select id="mRtAct">' +
+      '<option value="torch_off">🔦 Torch off</option>' +
+      '<option value="music_pause">⏸️ Music pause</option>' +
+      '<option value="set_alarm">⏰ Set alarm (HH:MM)</option>' +
+      '<option value="set_timer">⏱️ Set timer (min)</option>' +
+      '<option value="open_app">📱 Open app</option>' +
+      '<option value="volume">🔊 Volume (%)</option>' +
+      '</select><input type="text" id="mRtVal" maxlength="30" placeholder="Value" style="display:none"></div>' +
+      '<div class="ms-tags" id="mRtDraft"></div>' +
+      '<div class="mrow"><button type="button" class="ms-sm" id="mRtAddAct">+ Action Jodo</button><button type="button" class="p ms-sm" id="mRtSave">💾 Routine Save karo</button></div></div>' +
       '<label>📷 Mera DP</label><div class="mrow"><button id="mDp">📷 DP badlo</button><button id="mDr">♻️ Original DP</button></div><input type="file" id="mDf" accept="image/*" hidden>' +
       '<label>🧠 Backup buttons</label><div class="mrow"><button id="mEx">⬇️ Export</button><button id="mIm">⬆️ Import</button><button id="mCl">🧹 History saaf</button></div>' +
       '<div class="mrow"><button class="p" id="mOk">💾 Save</button><button id="mBk">← Wapas</button></div>';
@@ -562,6 +595,212 @@
     };
     const wizBtn = $q("#mWizBtn", box);
     if (wizBtn) wizBtn.onclick = () => { closeSettings(); openSetupWizard(true); };
+
+    /* ---- Step 6: Contacts (mini_contacts) & Routines (mini_routines) UI ---- */
+    const JP = window.JarvisPhone || null;
+    const fmtAct = (a) => {
+      if (!a) return "";
+      switch (a.type) {
+        case "torch_off": return "🔦 Torch off";
+        case "music_pause": return "⏸️ Music pause";
+        case "set_alarm": return "⏰ Alarm " + (a.value || "07:00");
+        case "set_timer": return "⏱️ Timer " + (a.value || "25") + " min";
+        case "open_app": return "📱 Open " + (a.value || "App");
+        case "volume": return "🔊 Volume " + (a.value || "20") + "%";
+        default: return String(a.type || "");
+      }
+    };
+    let contactsList = [];
+    const renderContacts = () => {
+      const wrap = $q("#mCnList", box);
+      if (!wrap) return;
+      wrap.innerHTML = "";
+      if (!contactsList.length) {
+        const em = document.createElement("div");
+        em.className = "ms-sub";
+        em.textContent = "Abhi koi contact save nahi hai.";
+        wrap.appendChild(em);
+        return;
+      }
+      contactsList.forEach((c, idx) => {
+        const row = document.createElement("div");
+        row.className = "ms-item";
+        const mainDiv = document.createElement("div");
+        mainDiv.className = "ms-item-main";
+        const t = document.createElement("div");
+        t.className = "ms-item-title";
+        t.textContent = c.nickname + " → " + c.target;
+        mainDiv.appendChild(t);
+        const del = document.createElement("button");
+        del.type = "button";
+        del.className = "ms-sm";
+        del.textContent = "🗑️";
+        del.onclick = () => {
+          contactsList.splice(idx, 1);
+          renderContacts();
+          if (JP && typeof JP.saveContacts === "function") JP.saveContacts(contactsList);
+          toastMsg("Contact hata diya");
+        };
+        row.appendChild(mainDiv);
+        row.appendChild(del);
+        wrap.appendChild(row);
+      });
+    };
+    if (JP && typeof JP.getContacts === "function") {
+      JP.getContacts().then((list) => { contactsList = Array.isArray(list) ? list : []; renderContacts(); });
+    } else {
+      renderContacts();
+    }
+    const cnAddBtn = $q("#mCnAdd", box);
+    if (cnAddBtn) cnAddBtn.onclick = () => {
+      const nickEl = $q("#mCnNick", box), tgtEl = $q("#mCnTgt", box);
+      const nick = (nickEl && nickEl.value || "").trim();
+      const tgt = (tgtEl && tgtEl.value || "").trim().replace(/^@+/, "");
+      if (!nick || !tgt) { toastMsg("Nickname aur Instagram username dono likho"); return; }
+      const existing = contactsList.findIndex((c) => c.nickname.toLowerCase() === nick.toLowerCase());
+      if (existing >= 0) contactsList[existing] = { nickname: nick, target: tgt };
+      else contactsList.push({ nickname: nick, target: tgt });
+      if (nickEl) nickEl.value = "";
+      if (tgtEl) tgtEl.value = "";
+      renderContacts();
+      if (JP && typeof JP.saveContacts === "function") JP.saveContacts(contactsList);
+      toastMsg(nick + " → " + tgt + " save ho gaya ✅");
+    };
+
+    let routinesList = [];
+    let draftActions = [];
+    const rtActSel = $q("#mRtAct", box);
+    const rtValInp = $q("#mRtVal", box);
+    const syncRtValField = () => {
+      if (!rtActSel || !rtValInp) return;
+      const t = rtActSel.value;
+      if (t === "set_alarm") { rtValInp.style.display = ""; rtValInp.placeholder = "HH:MM (jaise 07:00)"; }
+      else if (t === "set_timer") { rtValInp.style.display = ""; rtValInp.placeholder = "Minutes (jaise 25)"; }
+      else if (t === "open_app") { rtValInp.style.display = ""; rtValInp.placeholder = "App naam (jaise Spotify)"; }
+      else if (t === "volume") { rtValInp.style.display = ""; rtValInp.placeholder = "0-100 (jaise 20)"; }
+      else { rtValInp.style.display = "none"; rtValInp.value = ""; }
+    };
+    if (rtActSel) { rtActSel.onchange = syncRtValField; syncRtValField(); }
+
+    const renderDraftActions = () => {
+      const dWrap = $q("#mRtDraft", box);
+      if (!dWrap) return;
+      dWrap.innerHTML = "";
+      draftActions.forEach((a, idx) => {
+        const tag = document.createElement("span");
+        tag.className = "ms-tag";
+        tag.textContent = fmtAct(a) + " ";
+        const x = document.createElement("button");
+        x.type = "button";
+        x.textContent = "×";
+        x.style.cssText = "padding:0 4px;border:0;background:transparent;color:inherit;font-weight:700;cursor:pointer";
+        x.onclick = () => { draftActions.splice(idx, 1); renderDraftActions(); };
+        tag.appendChild(x);
+        dWrap.appendChild(tag);
+      });
+    };
+
+    const renderRoutines = () => {
+      const wrap = $q("#mRtList", box);
+      if (!wrap) return;
+      wrap.innerHTML = "";
+      routinesList.forEach((r, idx) => {
+        const row = document.createElement("div");
+        row.className = "ms-item";
+        const mainDiv = document.createElement("div");
+        mainDiv.className = "ms-item-main";
+        const title = document.createElement("div");
+        title.className = "ms-item-title";
+        title.textContent = "⚡ " + r.name;
+        const tags = document.createElement("div");
+        tags.className = "ms-tags";
+        (r.actions || []).forEach((a) => {
+          const sp = document.createElement("span");
+          sp.className = "ms-tag";
+          sp.textContent = fmtAct(a);
+          tags.appendChild(sp);
+        });
+        mainDiv.appendChild(title);
+        mainDiv.appendChild(tags);
+
+        const runBtn = document.createElement("button");
+        runBtn.type = "button";
+        runBtn.className = "ms-sm";
+        runBtn.textContent = "▶";
+        runBtn.title = "Run routine";
+        runBtn.onclick = () => {
+          if (JP && typeof JP.runRoutine === "function") {
+            JP.runRoutine(r.name).then((res) => toastMsg((res && res.message) || (r.name + " chala diya ✅")));
+          }
+        };
+
+        const delBtn = document.createElement("button");
+        delBtn.type = "button";
+        delBtn.className = "ms-sm";
+        delBtn.textContent = "🗑️";
+        delBtn.onclick = () => {
+          routinesList.splice(idx, 1);
+          if (JP && typeof JP.saveRoutines === "function") {
+            JP.saveRoutines(routinesList).then(() => JP.getRoutines()).then((fresh) => {
+              routinesList = Array.isArray(fresh) ? fresh : [];
+              renderRoutines();
+            });
+          } else {
+            renderRoutines();
+          }
+          toastMsg("Routine update ho gaya");
+        };
+
+        row.appendChild(mainDiv);
+        row.appendChild(runBtn);
+        row.appendChild(delBtn);
+        wrap.appendChild(row);
+      });
+    };
+    if (JP && typeof JP.getRoutines === "function") {
+      JP.getRoutines().then((list) => { routinesList = Array.isArray(list) ? list : []; renderRoutines(); });
+    }
+    const rtAddActBtn = $q("#mRtAddAct", box);
+    if (rtAddActBtn) rtAddActBtn.onclick = () => {
+      const t = rtActSel ? rtActSel.value : "torch_off";
+      let v = rtValInp ? rtValInp.value.trim() : "";
+      if (t === "set_alarm") {
+        if (!/^\d{1,2}:\d{2}$/.test(v)) { toastMsg("Alarm time HH:MM format me likho (jaise 07:00)"); return; }
+      } else if (t === "set_timer") {
+        const n = parseInt(v, 10);
+        if (!n || n <= 0) { toastMsg("Timer minutes likho (jaise 25)"); return; }
+        v = String(n);
+      } else if (t === "open_app") {
+        if (!v) { toastMsg("App ka naam likho (jaise Spotify)"); return; }
+      } else if (t === "volume") {
+        const n = parseInt(v, 10);
+        if (isNaN(n) || n < 0 || n > 100) { toastMsg("Volume 0 se 100 ke beech likho"); return; }
+        v = String(n);
+      } else {
+        v = "";
+      }
+      draftActions.push({ type: t, value: v });
+      if (rtValInp) rtValInp.value = "";
+      renderDraftActions();
+    };
+    const rtSaveBtn = $q("#mRtSave", box);
+    if (rtSaveBtn) rtSaveBtn.onclick = () => {
+      const nmEl = $q("#mRtName", box);
+      const rName = (nmEl && nmEl.value || "").trim();
+      if (!rName) { toastMsg("Routine ka naam likho"); return; }
+      if (!draftActions.length) { toastMsg("Kam se kam 1 action jodo"); return; }
+      const item = { id: rName.toLowerCase().replace(/[^a-z0-9]+/g, "_"), name: rName, actions: draftActions.slice() };
+      const existing = routinesList.findIndex((r) => String(r.name || "").toLowerCase() === rName.toLowerCase());
+      if (existing >= 0) routinesList[existing] = item;
+      else routinesList.push(item);
+      draftActions = [];
+      if (nmEl) nmEl.value = "";
+      renderDraftActions();
+      renderRoutines();
+      if (JP && typeof JP.saveRoutines === "function") JP.saveRoutines(routinesList);
+      toastMsg("Routine '" + rName + "' save ho gaya ✅");
+    };
+
     $q("#mEx", box).onclick = () => { $q("#mS6", box).value = JSON.stringify({ v: 1, taught: S.taught, facts: S.facts, alias: S.alias, macros: S.macros, notes: S.notes, unknown: S.unknown, events: S.events, cfg: S.cfg }); };
     $q("#mIm", box).onclick = () => {
       try {
@@ -593,70 +832,95 @@
   async function renderSetupWizard() {
     if (!el.wiz) return;
     const box = el.wiz;
-    let st = { native: false, buildTag: (window.JarvisPhone && window.JarvisPhone.BUILD_TAG) || "mini-build-2026-12-11-l" };
+    let st = { native: false, buildTag: (window.JarvisPhone && window.JarvisPhone.BUILD_TAG) || "mini-build-2026-12-11-p" };
     try {
       if (window.JarvisPhone && typeof window.JarvisPhone.status === "function") {
         st = await window.JarvisPhone.status();
       }
     } catch (e) {}
-    const tag = st.buildTag || "mini-build-2026-12-11-l";
+    const tag = st.buildTag || "mini-build-2026-12-11-p";
     const state = !st.native
       ? "WEB_BROWSER"
       : (st.accessState || (st.accessibility ? "CONNECTED" : (st.accessibilityEnabledInSettings ? "ENABLED_BUT_NOT_CONNECTED" : "DISABLED_OR_RESTRICTED")));
-    const badgeCls = state === "CONNECTED" ? "ok" : (state === "ENABLED_BUT_NOT_CONNECTED" ? "warn" : "err");
-    const badgeTxt = state === "CONNECTED"
+    const isConnected = state === "CONNECTED";
+    const isEnabledNotConn = state === "ENABLED_BUT_NOT_CONNECTED";
+    const badgeCls = isConnected ? "ok" : (isEnabledNotConn ? "warn" : "err");
+    const badgeTxt = isConnected
       ? "🟢 CONNECTED"
-      : (state === "ENABLED_BUT_NOT_CONNECTED"
-          ? "🟡 ENABLED_BUT_NOT_CONNECTED"
-          : (state === "WEB_BROWSER" ? "🌐 Web Browser Mode" : "🔴 DISABLED_OR_RESTRICTED"));
+      : (isEnabledNotConn
+          ? "🟡 NOT CONNECTED (OFF → ON karo)"
+          : (state === "WEB_BROWSER" ? "🌐 Web Browser Preview" : "🔴 NOT CONNECTED (Restricted / OFF)"));
+    const micGranted = st.native ? !!st.micGranted : !!(window.MiniVoice && window.MiniVoice.supported());
+    const batOk = st.native ? (st.batteryUnrestricted === true) : true;
     const callMe = (S && S.cfg && S.cfg.callMe) || "Boss";
-    let guideHtml = "";
-    if (state === "CONNECTED") {
-      guideHtml = '<div class="mw-card"><h4>✅ Sab Ready Hai ' + callMe + '!</h4>' +
-        '<div class="mw-step">Accessibility service connected hai. Ab Mini YouTube/Vanced videos auto-play kar sakti hai, screen par dikhne wala video chala sakti hai, aur Instagram/WhatsApp DM bhej sakti hai.</div>' +
-        (st.batteryUnrestricted === false ? '<div class="mw-note">🔋 Tip: Battery Optimization abhi Restricted hai — neeche se Unrestricted kar do taaki Android background me service na roke.</div>' : '') +
-        '</div>';
-    } else if (state === "ENABLED_BUT_NOT_CONNECTED") {
-      guideHtml = '<div class="mw-card"><h4>⚠️ Accessibility ON Dikh Rahi Hai Par Connect Nahi Hui</h4>' +
-        '<div class="mw-step"><b>Step 1:</b> Neeche <b>♿ Accessibility kholo</b> dabao.</div>' +
-        '<div class="mw-step"><b>Step 2:</b> <b>Jarvis</b> ko ek baar <b>OFF</b> karke phir <b>ON</b> karo.</div>' +
-        '<div class="mw-step"><b>Step 3:</b> Battery ko <b>Unrestricted</b> par set karo taaki Android service kill na kare, phir wapas aakar <b>🔄 Status Re-check</b> dabao.</div>' +
-        '</div>';
-    } else if (state === "WEB_BROWSER") {
-      guideHtml = '<div class="mw-card"><h4>🌐 Web Browser Preview</h4>' +
-        '<div class="mw-step">Full-phone Accessibility control sirf Jarvis Android APK me chalta hai. APK install karne ke baad ye wizard live status aur 1-tap setup buttons dikhayega.</div>' +
-        '</div>';
-    } else {
-      guideHtml = '<div class="mw-card"><h4>🛠️ Android 13+ 3-Step Setup (Jarvis Accessibility)</h4>' +
-        '<div class="mw-step"><b>Step 1:</b> Neeche <b>1️⃣ App Info (Restricted)</b> dabao → upar right me <b>three dots (⋮)</b> → <b>Allow restricted settings</b> dabao.</div>' +
-        '<div class="mw-step"><b>Step 2:</b> Wapas aakar <b>2️⃣ Accessibility (Jarvis ON)</b> dabao → Downloaded apps → <b>Jarvis</b> → <b>ON</b> karo.</div>' +
-        '<div class="mw-step"><b>Step 3:</b> Wapas aao aur <b>🔄 Status Re-check</b> dabao — badge <b>🟢 CONNECTED</b> ho jayega!</div>' +
-        '<div class="mw-note">⚠️ <b>Important:</b> Har naya APK install karne ke baad ye dobara karna padta hai (Android sideloaded APK update par Restricted Settings reset kar deta hai).</div>' +
-        '</div>';
-    }
 
-    const adbHtml = '<div class="mw-card"><h4>💻 Optional ADB Auto-Recovery (Zero Re-Toggle)</h4>' +
-      '<div class="mw-step">Agar PC se ek baar ye command chala do to Jarvis ko <code>WRITE_SECURE_SETTINGS</code> mil jayega aur service disconnect hone par automatic recover kar payega:</div>' +
+    const step1Html = '<div class="mw-card"><h4>1️⃣ Mic Permission ' +
+      '<span class="mw-badge ' + (micGranted ? 'ok' : 'err') + '" style="margin:0;padding:2px 8px;font-size:11px">' + (micGranted ? 'Granted ✅' : 'Not Granted ❌') + '</span></h4>' +
+      '<div class="mw-step">' + (micGranted ? 'Mic permission ready hai — Mini aapki awaaz sun sakti hai.' : 'Mini ko aapki awaaz sunne ke liye Microphone permission chahiye.') + '</div>' +
+      (st.native && !micGranted ? '<div class="mw-btns"><button type="button" class="prim" id="mwMicPerm">🎤 Mic Permission Allow karo</button></div>' : '') +
+      '</div>';
+
+    const step2Html = '<div class="mw-card"><h4>2️⃣ Accessibility Service ' +
+      '<span class="mw-badge ' + badgeCls + '" style="margin:0;padding:2px 8px;font-size:11px">' + (isConnected ? 'CONNECTED' : 'NOT CONNECTED') + '</span></h4>' +
+      '<div class="mw-step">' +
+      (isConnected
+        ? 'Accessibility CONNECTED hai ✅. YouTube/Vanced autoplay, screen video play, aur Instagram/WhatsApp DM sab ready hai.'
+        : (isEnabledNotConn
+            ? 'Accessibility Settings me ON dikh rahi hai par connect nahi hui. Jarvis ko ek baar OFF karke phir ON karo.'
+            : (st.native
+                ? 'Accessibility abhi OFF ya restricted hai. Pehle Step 3 me Restricted Settings allow karo, phir yahan Jarvis ON karo.'
+                : 'Accessibility Android APK me live CONNECTED / NOT CONNECTED dikhati hai.'))) +
+      '</div>' +
+      (st.native ? '<div class="mw-btns"><button type="button" class="' + (isEnabledNotConn ? 'prim' : '') + '" id="mwAcc">♿ Accessibility kholo (Jarvis ON / OFF→ON)</button>' +
+        (st.hasWriteSecureSettings && !isConnected ? '<button type="button" class="prim" id="mwRec">⚡ Auto-Recover Accessibility (ADB)</button>' : '') +
+        '</div>' : '') +
+      '</div>';
+
+    const step3Html = '<div class="mw-card"><h4>3️⃣ Restricted Settings Help (Android 13+)</h4>' +
+      '<div class="mw-step">App Info kholo → upar right me <b>three dots (⋮)</b> dabao → <b>Allow restricted settings</b> dabao → phir Step 2 me Jarvis ON karo.</div>' +
+      '<div class="mw-note">⚠️ Har naya APK install karne ke baad Android Restricted Settings reset kar deta hai, isliye ek baar dobara allow karna padta hai.</div>' +
+      (st.native ? '<div class="mw-btns"><button type="button" class="' + (state === "DISABLED_OR_RESTRICTED" ? 'prim' : '') + '" id="mwAppInfo">🔒 App Info kholo (Allow restricted settings)</button></div>' : '') +
+      '</div>';
+
+    const step4Html = '<div class="mw-card"><h4>4️⃣ Battery Optimization ' +
+      '<span class="mw-badge ' + (batOk ? 'ok' : 'warn') + '" style="margin:0;padding:2px 8px;font-size:11px">' + (batOk ? 'Unrestricted ✅' : 'Restricted ⚠️') + '</span></h4>' +
+      '<div class="mw-step">' + (batOk ? 'Battery Unrestricted set hai — Android Mini ki service background me kill nahi karega.' : 'Battery ko Unrestricted par set karo taaki Android background me Accessibility disconnect na kare.') + '</div>' +
+      (st.native ? '<div class="mw-btns"><button type="button" id="mwBat">🔋 Battery Unrestricted karo</button></div>' : '') +
+      '</div>';
+
+    const step5Html = '<div class="mw-card"><h4>5️⃣ Tiny Voice Test ("bolo: hello mini")</h4>' +
+      '<div class="mw-step">Neeche dabao aur bolo <b>"hello mini"</b> — check karte hain ki mic aur awaaz dono sahi chal rahe hain.</div>' +
+      '<div class="mw-note" id="mwVoiceRes" style="display:none"></div>' +
+      '<div class="mw-btns"><button type="button" class="prim" id="mwVoiceTest">🎙️ Voice Test: "hello mini" bolo</button></div>' +
+      '</div>';
+
+    const adbHtml = '<div class="mw-card"><h4>💻 Optional ADB Auto-Recovery</h4>' +
+      '<div class="mw-step">Zero re-toggle ke liye PC se ek baar ye command chalayein:</div>' +
       '<code class="mw-code">adb shell pm grant com.studygame.jarvis android.permission.WRITE_SECURE_SETTINGS</code>' +
       '</div>';
 
-    box.innerHTML = '<div class="mwhd"><button type="button" id="mwClose" aria-label="Band">←</button><h3>🛠️ Jarvis Phone Setup Wizard</h3></div>' +
+    box.innerHTML = '<div class="mwhd"><button type="button" id="mwClose" aria-label="Band">←</button><h3>🛠️ Jarvis First-Run Setup</h3></div>' +
       '<div style="font-size:12px;opacity:.8">🏷️ Build: <b>' + tag + '</b>' + (st.sdk ? ' • Android SDK ' + st.sdk : '') + '</div>' +
-      '<div class="mw-badge ' + badgeCls + '">' + badgeTxt + '</div>' +
-      guideHtml +
+      '<div class="mw-badge ' + badgeCls + '">Accessibility: ' + badgeTxt + '</div>' +
+      step1Html + step2Html + step3Html + step4Html + step5Html +
       '<div class="mw-btns">' +
-      (st.native ? '<button type="button" class="' + (state === "DISABLED_OR_RESTRICTED" ? 'prim' : '') + '" id="mwAppInfo">1️⃣ App Info kholo (Allow restricted settings)</button>' : '') +
-      (st.native ? '<button type="button" class="' + (state === "ENABLED_BUT_NOT_CONNECTED" ? 'prim' : '') + '" id="mwAcc">2️⃣ Accessibility kholo (Jarvis ON / OFF→ON)</button>' : '') +
-      (st.native ? '<button type="button" id="mwBat">🔋 Battery Unrestricted karo</button>' : '') +
-      (st.native && st.hasWriteSecureSettings && state !== "CONNECTED" ? '<button type="button" class="prim" id="mwRec">⚡ Auto-Recover Accessibility (ADB)</button>' : '') +
-      '<button type="button" id="mwRef">🔄 Status Re-check karo</button>' +
-      '<button type="button" id="mwDone">' + (state === "CONNECTED" ? '✅ Ready, Chat par chalo' : 'Baad me karunga (Close)') + '</button>' +
+      '<button type="button" id="mwRef">🔄 Live Status Re-check karo</button>' +
+      '<button type="button" id="mwDone">' + (isConnected ? '✅ Sab Ready, Chat par chalo' : 'Baad me karunga (Close)') + '</button>' +
       '</div>' +
       adbHtml;
 
     $q("#mwClose", box).onclick = closeSetupWizard;
     $q("#mwDone", box).onclick = closeSetupWizard;
-    $q("#mwRef", box).onclick = () => { renderSetupWizard(); toastMsg("Status refresh kiya 🔄"); };
+    $q("#mwRef", box).onclick = () => { renderSetupWizard(); toastMsg("Live status refresh kiya 🔄"); };
+    const bMic = $q("#mwMicPerm", box);
+    if (bMic) bMic.onclick = () => {
+      if (window.JarvisPhone && typeof window.JarvisPhone.requestMicPermission === "function") {
+        window.JarvisPhone.requestMicPermission().then((r) => {
+          toastMsg(r && r.granted ? "Mic permission mil gayi ✅" : "Mic permission allow nahi hui ❌");
+          setTimeout(renderSetupWizard, 500);
+        });
+      }
+    };
     const bApp = $q("#mwAppInfo", box);
     if (bApp) bApp.onclick = () => window.JarvisPhone.run("setup", "appinfo");
     const bAcc = $q("#mwAcc", box);
@@ -668,6 +932,40 @@
       window.JarvisPhone.run("recoverAccessibility", "");
       toastMsg("Auto-recover bheja gaya, 2s me re-check ho raha hai ⚡");
       setTimeout(renderSetupWizard, 1800);
+    };
+    const bVoice = $q("#mwVoiceTest", box);
+    const vRes = $q("#mwVoiceRes", box);
+    if (bVoice && vRes) bVoice.onclick = () => {
+      const V = window.MiniVoice;
+      vRes.style.display = "block";
+      if (!V || !V.supported()) {
+        vRes.textContent = "❌ Mic support nahi mila: " + micWhy();
+        return;
+      }
+      bVoice.disabled = true;
+      bVoice.textContent = "🎤 Sun rahi hoon... 'hello mini' bolo";
+      vRes.textContent = "🎤 Sun rahi hoon... bolo: hello mini";
+      V.listen({
+        lang: ttsCfg().mic || "hi-IN",
+        onInterim: (t) => { vRes.textContent = "🎤 Suna: \"" + t + "\""; },
+        onEnd: ({ text, error }) => {
+          bVoice.disabled = false;
+          bVoice.textContent = "🎙️ Voice Test: \"hello mini\" bolo";
+          const heard = String(text || "").trim();
+          if (heard) {
+            const matchedHello = /\b(hello|hi|hey|halo|mini|jarvis)\b/i.test(heard);
+            vRes.textContent = matchedHello
+              ? "✅ Voice Test Pass! Suna: \"" + heard + "\" — Mini taiyaar hai!"
+              : "✅ Mic kaam kar raha hai! Suna: \"" + heard + "\" (ab 'hello mini' ya koi command try karo)";
+            speak("Hello " + callMe + "! Aapki awaaz bilkul clear sunai di.");
+          } else {
+            const exactReason = error === "not-allowed"
+              ? "Mic permission band hai — Step 1 se allow karo."
+              : (error === "no-speech" ? "Koi awaaz nahi aayi — thoda paas se 'hello mini' bolo." : "Mic start nahi hua (" + (error || "unknown") + ").");
+            vRes.textContent = "❌ " + exactReason;
+          }
+        }
+      });
     };
   }
   function openSetupWizard(force) {

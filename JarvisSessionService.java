@@ -49,6 +49,7 @@ import android.view.animation.DecelerateInterpolator;
 import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 
 import androidx.core.content.ContextCompat;
@@ -96,8 +97,12 @@ public class JarvisSessionService extends VoiceInteractionSessionService {
         private static final int CONV_CONFIRM_DM = 6;      // "Bhej doon? Haan/Nahi"
         private static final int CONV_CONFIRM_SEARCH = 7;  // "Google par search karun?"
         private static final int CONV_PICK_RESULT = 8;     // "Kaunsa chalau? pehla/dusra..."
-        private static final int CONV_CONFIRM_HEARD = 9;   // Low-confidence STT confirmation
+        private static final int CONV_CONFIRM_HEARD = 9;   // Low-confidence STT / first-time fix confirmation
         private static final int CONV_PICK_SCREEN_ITEM = 10; // "Screen padho" ke baad pehla/dusra dabao
+        private static final int CONV_DISAMBIGUATE = 11;   // Close-intent choice: "Gaana chalau ya search karun?"
+        private static final int CONV_CORRECTION_INPUT = 12; // "Galat samjha?" -> "Aapne kya bola tha?"
+        private static final int CONV_ASK_SEARCH_QUERY = 13; // "yahan search karo ..." -> "Yahan kya search karna hai?"
+        private static final int CONV_ASK_TIMER_DURATION = 14; // "timer lagao" -> "Kitne minute ka timer lagau?"
         private static final String BUILD_TAG = JarvisPhonePlugin.BUILD_TAG;
 
         // UI refs
@@ -110,6 +115,11 @@ public class JarvisSessionService extends VoiceInteractionSessionService {
         private TextView mainText;
         private HorizontalScrollView chipsScroll;
         private LinearLayout chipsContainer;
+        private ScrollView commandCatalogScroll;
+        private LinearLayout commandCatalogList;
+        private LinearLayout feedbackRow;
+        private TextView wrongBtn;
+        private TextView helpListBtn;
         private TextView actionHintBtn;
         private TextView micBtn;
 
@@ -126,6 +136,13 @@ public class JarvisSessionService extends VoiceInteractionSessionService {
         private String pendingSearch = null;
         private String pendingConfirmRaw = null;
         private List<String> pendingConfirmMatches = null;
+        private String pendingConfirmFixKey = null;
+        private int pendingConfirmPrevState = CONV_NONE;
+        private String pendingDisambigQuery = null;
+        private String pendingDisambigOptionA = null;
+        private String pendingDisambigOptionB = null;
+        private MiniNlu.IntentType pendingDisambigTypeA = MiniNlu.IntentType.UNKNOWN;
+        private MiniNlu.IntentType pendingDisambigTypeB = MiniNlu.IntentType.UNKNOWN;
         private JarvisPhonePlugin.MusicApp lastMusicApp = null;
         private int lastPickIndex = -1;
         private String lastSpoken = "";
@@ -169,7 +186,7 @@ public class JarvisSessionService extends VoiceInteractionSessionService {
         private String callMe = "Sudip sir";
         private String greetingText = "Hello Sudip sir";
         private String ttsLang = "en-IN";
-        private String micLang = "hi-IN";
+        private String micLang = "en-IN";
 
         JarvisSession(Context context) {
             super(context);
@@ -188,7 +205,7 @@ public class JarvisSessionService extends VoiceInteractionSessionService {
                 String cm = sp.getString(JarvisPhonePlugin.KEY_CALL_ME, "");
                 String gr = sp.getString(JarvisPhonePlugin.KEY_GREETING, "");
                 String tl = sp.getString(JarvisPhonePlugin.KEY_TTS_LANG, "en-IN");
-                String ml = sp.getString(JarvisPhonePlugin.KEY_MIC_LANG, "hi-IN");
+                String ml = sp.getString(JarvisPhonePlugin.KEY_MIC_LANG, "en-IN");
 
                 assistantName = (n != null && !n.trim().isEmpty()) ? n.trim() : "Mini";
                 // Agar user ne custom naam set kiya hai (Boss ke alawa) to wahi use karo, warna Sudip sir
@@ -203,13 +220,13 @@ public class JarvisSessionService extends VoiceInteractionSessionService {
                     greetingText = "Hello " + callMe;
                 }
                 ttsLang = (tl != null && !tl.trim().isEmpty()) ? tl.trim() : "en-IN";
-                micLang = (ml != null && !ml.trim().isEmpty()) ? ml.trim() : "hi-IN";
+                micLang = (ml != null && !ml.trim().isEmpty()) ? ml.trim() : "en-IN";
             } catch (Exception ignored) {
                 assistantName = "Mini";
                 callMe = "Sudip sir";
                 greetingText = "Hello Sudip sir";
                 ttsLang = "en-IN";
-                micLang = "hi-IN";
+                micLang = "en-IN";
             }
         }
 
@@ -396,6 +413,52 @@ public class JarvisSessionService extends VoiceInteractionSessionService {
             chipsLp.topMargin = dp(10);
             cardView.addView(chipsScroll, chipsLp);
 
+            // Scrollable "Kya bol sakta hoon?" command catalog (built dynamically from MiniNlu intents, hidden by default)
+            commandCatalogScroll = new ScrollView(c);
+            commandCatalogScroll.setVisibility(View.GONE);
+            GradientDrawable catBg = new GradientDrawable();
+            catBg.setColor(Color.parseColor("#1B1433"));
+            catBg.setStroke(dp(1), Color.parseColor("#4C3A85"));
+            catBg.setCornerRadius(dp(16));
+            commandCatalogScroll.setBackground(catBg);
+            commandCatalogScroll.setPadding(dp(10), dp(8), dp(10), dp(8));
+            commandCatalogList = new LinearLayout(c);
+            commandCatalogList.setOrientation(LinearLayout.VERTICAL);
+            commandCatalogScroll.addView(commandCatalogList, new ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            LinearLayout.LayoutParams catLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(230));
+            catLp.topMargin = dp(10);
+            cardView.addView(commandCatalogScroll, catLp);
+
+            // Compact footer row: "Galat samjha?" (shown after each action) + "Kya bol sakta hoon?"
+            feedbackRow = new LinearLayout(c);
+            feedbackRow.setOrientation(LinearLayout.HORIZONTAL);
+            feedbackRow.setGravity(Gravity.CENTER_VERTICAL);
+            LinearLayout.LayoutParams fbLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            fbLp.topMargin = dp(8);
+            cardView.addView(feedbackRow, fbLp);
+
+            wrongBtn = makeSmallFooterBtn(c, "❓ Galat samjha?", "#2F1936", "#F472B6");
+            wrongBtn.setVisibility(View.GONE);
+            wrongBtn.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    promptCorrectionFromButton();
+                }
+            });
+            feedbackRow.addView(wrongBtn);
+
+            helpListBtn = makeSmallFooterBtn(c, "📋 Kya bol sakta hoon?", "#1F193B", "#A78BFA");
+            helpListBtn.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    onHelpCatalogTapped();
+                }
+            });
+            feedbackRow.addView(helpListBtn);
+
             // Optional permission / quick action button (hidden by default)
             actionHintBtn = new TextView(c);
             actionHintBtn.setVisibility(View.GONE);
@@ -416,6 +479,25 @@ public class JarvisSessionService extends VoiceInteractionSessionService {
 
             rootLayout.addView(glowWrap);
             return rootLayout;
+        }
+
+        private TextView makeSmallFooterBtn(Context c, String label, String bgHex, String strokeHex) {
+            TextView tv = new TextView(c);
+            tv.setText(label);
+            tv.setTextColor(Color.parseColor("#EDE9FE"));
+            tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
+            tv.setTypeface(Typeface.DEFAULT_BOLD);
+            tv.setPadding(dp(10), dp(5), dp(10), dp(5));
+            GradientDrawable bg = new GradientDrawable();
+            bg.setColor(Color.parseColor(bgHex));
+            bg.setStroke(dp(1), Color.parseColor(strokeHex));
+            bg.setCornerRadius(dp(12));
+            tv.setBackground(bg);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.rightMargin = dp(8);
+            tv.setLayoutParams(lp);
+            return tv;
         }
 
         private TextView makeCircleBtn(Context c, String label, String bgHex, String fgHex, int sizeDp) {
@@ -455,6 +537,7 @@ public class JarvisSessionService extends VoiceInteractionSessionService {
             if (actionHintBtn != null) actionHintBtn.setVisibility(View.GONE);
             resetConversation();
             syncContextOnShow();
+            hideCommandCatalog();
 
             // Entrance slide-up animation
             if (rootLayout != null && rootLayout.getChildCount() > 0) {
@@ -476,6 +559,8 @@ public class JarvisSessionService extends VoiceInteractionSessionService {
                 int targetState = args.getInt(JarvisInteractionService.EXTRA_FOLLOWUP_STATE, -1);
                 Log.d(TAG, "onShow follow-up: askNext=" + wantAskNext + " state=" + targetState + " msg=" + followMsg);
                 requestAudioFocus();
+                showContextSuggestionChips();
+                setWrongButtonVisible(!fixesMem().getLastHeardRaw().isEmpty());
                 if (targetState >= 0) {
                     convState = targetState;
                     keepSpeakingOnHide = false;
@@ -488,6 +573,8 @@ public class JarvisSessionService extends VoiceInteractionSessionService {
                 return;
             }
 
+            setWrongButtonVisible(false);
+            showContextSuggestionChips();
             AccessState.State accState = AccessState.detect(getContext());
             boolean accConnected = accState == AccessState.State.CONNECTED;
             Log.d(TAG, "onShow normal (" + BUILD_TAG + ") accessState=" + accState.name()
@@ -907,11 +994,21 @@ public class JarvisSessionService extends VoiceInteractionSessionService {
             } catch (Exception ignored) {
             }
 
-            // Tier 1: Google App (classic online recognizer — Hindi/Hinglish/English + Bluetooth best support)
+            // Step 5: Prefer on-device offline speech recognition when available (API 31+),
+            // with seamless fallback to Google App / Speech Services if offline pack is unavailable.
+            if (Build.VERSION.SDK_INT >= 31) {
+                try {
+                    if (SpeechRecognizer.isOnDeviceRecognitionAvailable(appCtx)) {
+                        addUniqueTarget(out, null, true);
+                    }
+                } catch (Exception ignored) {
+                }
+            }
+            // Tier 1: Google App recognizer
             for (ComponentName cn : tier1GoogleApp) addUniqueTarget(out, cn, false);
-            // Tier 2: Speech Services by Google (online)
+            // Tier 2: Speech Services by Google
             for (ComponentName cn : tier2GoogleTtsOnline) addUniqueTarget(out, cn, false);
-            // Explicit known Google Speech Services online component if package is installed
+            // Explicit known Google Speech Services component if package is installed
             try {
                 ComponentName knownGoogleTts = new ComponentName(
                         "com.google.android.tts",
@@ -921,30 +1018,21 @@ public class JarvisSessionService extends VoiceInteractionSessionService {
                 }
             } catch (Exception ignored) {
             }
-            // Tier 3: Any other exported non-on-device OEM recognizer
+            // Tier 3: Any other exported OEM recognizer
             for (ComponentName cn : tier3OtherOnline) addUniqueTarget(out, cn, false);
-            // Tier 4: Android 12+ official on-device speech recognizer API
-            if (Build.VERSION.SDK_INT >= 31) {
-                try {
-                    if (SpeechRecognizer.isOnDeviceRecognitionAvailable(appCtx)) {
-                        addUniqueTarget(out, null, true);
-                    }
-                } catch (Exception ignored) {
-                }
-            }
-            // Tier 5: Remaining on-device / Android System Intelligence services (last resort)
+            // Tier 4: Remaining on-device / Android System Intelligence services
             for (ComponentName cn : tier5OnDeviceServices) addUniqueTarget(out, cn, false);
 
             return out;
         }
 
+        /** Step 5: Prefer en-IN first, then hi-IN fallback, then en-US. */
         private String pickLangForStep(int step, boolean onDevice) {
             if (step == 0) {
-                // On-device engines par zyada tar en-IN/en-US pack installed hota hai
-                return onDevice ? "en-IN" : micLang;
+                return "en-IN";
             }
             if (step == 1) {
-                return "en-IN".equalsIgnoreCase(micLang) ? "en-US" : "en-IN";
+                return "hi-IN";
             }
             return "en-US";
         }
@@ -1090,8 +1178,8 @@ public class JarvisSessionService extends VoiceInteractionSessionService {
                             return;
                         }
 
-                        // Language unsupported (12) / unavailable (13) -> pehle en-IN/en-US try karo
-                        if ((error == 12 || error == 13) && langStep < 1) {
+                        // Language unsupported (12) / unavailable (13) -> en-IN -> hi-IN -> en-US
+                        if ((error == 12 || error == 13) && langStep < 2) {
                             langStep++;
                             retryListenTask = new Runnable() {
                                 @Override
@@ -1121,12 +1209,13 @@ public class JarvisSessionService extends VoiceInteractionSessionService {
                             return;
                         }
 
-                        // Sab engines fail ho gaye -> music resume karo + clear reason + 1-tap Voice Dialog fallback
+                        // Sab engines fail ho gaye -> music resume karo + exact Hinglish reason + 1-tap Voice Dialog fallback
                         resumeIfPaused();
                         if (error == SpeechRecognizer.ERROR_NETWORK || error == SpeechRecognizer.ERROR_NETWORK_TIMEOUT) {
                             setUiState(STATE_IDLE, "Voice recognition ke liye internet chahiye", "No internet");
                         } else {
-                            setUiState(STATE_IDLE, "Inline mic nahi chala (err " + error + ") — neeche dabao", "Mic err " + error);
+                            String exactErr = describeSttError(error);
+                            setUiState(STATE_IDLE, exactErr + " — neeche Voice Dialog dabao", "Mic issue");
                             showActionButton("🎤 Voice Dialog se bolo", new View.OnClickListener() {
                                 @Override
                                 public void onClick(View v) {
@@ -1158,9 +1247,10 @@ public class JarvisSessionService extends VoiceInteractionSessionService {
                             return;
                         }
                         float topConf = (scores != null && scores.length > 0) ? scores[0] : -1f;
-                        Log.d(TAG, "STT onResults: matches=" + matches + " topConf=" + topConf);
+                        Log.d(TAG, "STT onResults: matches=" + matches + " topConf=" + topConf
+                                + " scoresLen=" + (scores == null ? 0 : scores.length));
                         String best = matches.get(0).trim();
-                        handleVoiceCommand(best, matches, topConf, false);
+                        handleVoiceCommand(best, matches, scores, false);
                     }
 
                     @Override
@@ -1282,39 +1372,67 @@ public class JarvisSessionService extends VoiceInteractionSessionService {
         /* ---------------- Voice Command Engine (Hindi + Hinglish + English) ---------------- */
 
         private void handleVoiceCommand(String spokenRaw, List<String> allMatches) {
-            handleVoiceCommand(spokenRaw, allMatches, -1f, false);
+            handleVoiceCommand(spokenRaw, allMatches, (float[]) null, false);
         }
 
         private void handleVoiceCommand(String spokenRaw, List<String> allMatches, float topConfidence, boolean confirmedAlready) {
+            float[] arr = topConfidence >= 0f ? new float[]{topConfidence} : null;
+            handleVoiceCommand(spokenRaw, allMatches, arr, confirmedAlready);
+        }
+
+        private void handleVoiceCommand(String spokenRaw, List<String> allMatches, float[] allScores, boolean confirmedAlready) {
+            float topConfidence = (allScores != null && allScores.length > 0) ? allScores[0] : -1f;
             // Convert Devanagari (e.g. "इंस्टा ओपन करो") to Roman Hinglish ("insta open karo")
             String roman = JarvisPhonePlugin.devaToRoman(spokenRaw);
             String low = normalizeSpeech(roman);
 
             // Build normalized list of all STT n-best alternatives so phonetic/command matches work reliably
-            List<String> normMatches = new ArrayList<String>();
-            if (!low.isEmpty()) normMatches.add(low);
-            if (allMatches != null) {
+            List<String> rawCandidates = new ArrayList<String>();
+            if (allMatches != null && !allMatches.isEmpty()) {
                 for (String m : allMatches) {
-                    if (m == null) continue;
-                    String nm = normalizeSpeech(JarvisPhonePlugin.devaToRoman(m));
-                    if (!nm.isEmpty() && !normMatches.contains(nm)) {
-                        normMatches.add(nm);
+                    if (m != null && !m.trim().isEmpty()) {
+                        rawCandidates.add(m.trim());
                     }
                 }
             }
+            if (rawCandidates.isEmpty() && spokenRaw != null && !spokenRaw.trim().isEmpty()) {
+                rawCandidates.add(spokenRaw.trim());
+            }
 
-            // N-best selection: jab top-1 STT mishear ho ("dibag", "ple") aur alt #2/#3 clean command ho
-            if (convState == CONV_NONE || convState == CONV_ASK_NEXT) {
-                String promoted = pickBestNBestCandidate(normMatches);
-                if (promoted != null && !promoted.equals(low)) {
-                    Log.d(TAG, "N-best promoted '" + promoted + "' over '" + low + "'");
-                    low = promoted;
+            List<String> normMatches = new ArrayList<String>();
+            if (!low.isEmpty()) normMatches.add(low);
+            for (String m : rawCandidates) {
+                String nm = normalizeSpeech(JarvisPhonePlugin.devaToRoman(m));
+                if (!nm.isEmpty() && !normMatches.contains(nm)) {
+                    normMatches.add(nm);
                 }
             }
 
             Log.d(TAG, "handleVoiceCommand: raw='" + spokenRaw + "' low='" + low
-                    + "' convState=" + convState + " conf=" + topConfidence);
+                    + "' convState=" + convState + " conf=" + topConfidence + " confirmed=" + confirmedAlready);
             setUiState(STATE_WORKING, "“" + spokenRaw + "”", "Working...");
+
+            // 0. Step 5 on-device correction management & learning commands
+            //    ("galtiyan batao", "galtiyan hatao", "nahi, maine <X> bola tha")
+            if (MiniFixes.isListFixesCommand(low)) {
+                resetConversation();
+                replyAndStay(fixesMem().formatListHinglish(callMe));
+                return;
+            }
+            if (MiniFixes.isClearFixesCommand(low)) {
+                resetConversation();
+                fixesMem().clear(getContext());
+                replyAndStay("Theek hai " + callMe + ", saari saved galtiyan hata di hain.");
+                return;
+            }
+            String userCorrectedText = MiniFixes.parseCorrectionUtterance(spokenRaw);
+            if (userCorrectedText == null) {
+                userCorrectedText = MiniFixes.parseCorrectionUtterance(low);
+            }
+            if (userCorrectedText != null && !userCorrectedText.isEmpty()) {
+                handleUserCorrectionStatement(userCorrectedText);
+                return;
+            }
 
             // 1. Dismiss / Bye / Cancel (always exits any multi-turn flow too)
             if (low.matches("^(bye|band karo|band kar|close|cancel|chhodo|chodo|rehne do|rahne do|kuch nahi|nothing|exit|hato|niklo).*")) {
@@ -1324,20 +1442,85 @@ public class JarvisSessionService extends VoiceInteractionSessionService {
                 return;
             }
 
-            // 1A. Low-confidence confirmation state ("Kya aapne '...' kaha? Haan ya nahi")
+            // 1A. Low-confidence or first-time stored-fix confirmation ("Kya aapne '<best guess>' bola? Haan ya nahi")
             if (convState == CONV_CONFIRM_HEARD) {
                 String savedRaw = pendingConfirmRaw;
                 List<String> savedMatches = pendingConfirmMatches;
+                String savedFixKey = pendingConfirmFixKey;
+                int savedPrevState = pendingConfirmPrevState;
+                JarvisPhonePlugin.MusicApp savedMusicApp = pendingMusicApp;
                 resetConversation();
                 if (low.matches("^(haan|han|haa|ha|yes|yep|ok|okay|sahi|theek|thik)\\b.*") && savedRaw != null) {
-                    handleVoiceCommand(savedRaw, savedMatches, 1.0f, true);
+                    if (savedFixKey != null && !savedFixKey.isEmpty()) {
+                        fixesMem().markConfirmed(getContext(), savedFixKey);
+                    }
+                    if (savedPrevState == CONV_ASK_MUSIC_SONG && savedMusicApp != null) {
+                        convState = CONV_ASK_MUSIC_SONG;
+                        pendingMusicApp = savedMusicApp;
+                    }
+                    handleVoiceCommand(savedRaw, savedMatches, (float[]) null, true);
                     return;
                 }
                 if (low.matches("^(nahi|nahin|nhi|no|nope|galat)\\b.*")) {
-                    replyAndListenAgain("Theek hai " + callMe + ", phir se saaf bolo");
+                    replyAndListenAgain("Phir se bolo " + callMe);
                     return;
                 }
                 // User ne seedha naya command bola -> neeche normal flow me chalega
+            }
+
+            // 1A2. Close-intent disambiguation ("Gaana chalau ya search karun?")
+            if (convState == CONV_DISAMBIGUATE) {
+                String savedQ = pendingDisambigQuery;
+                String savedOptA = pendingDisambigOptionA;
+                String savedOptB = pendingDisambigOptionB;
+                MiniNlu.IntentType savedTypeA = pendingDisambigTypeA;
+                MiniNlu.IntentType savedTypeB = pendingDisambigTypeB;
+                resetConversation();
+                if (low.matches("^(nahi|nahin|nhi|no|nope|cancel|rehne|rahne)\\b.*")) {
+                    resumeIfPaused();
+                    replyAndDismiss("Theek hai " + callMe);
+                    return;
+                }
+                boolean pickSong = low.matches(".*\\b(gaana|gana|song|music|chalao|chala|play|baja|sunao)\\b.*");
+                boolean pickSearch = low.matches(".*\\b(search|sarch|serch|khojo|dhundo|google)\\b.*");
+                boolean pickFirst = low.matches(".*\\b(pehla|pehle|first|1|one)\\b.*");
+                boolean pickSecond = low.matches(".*\\b(dusra|doosra|second|2|two)\\b.*");
+
+                if (pickSong && !pickSearch) {
+                    String q = (savedQ != null && !savedQ.isEmpty()) ? savedQ : savedOptA;
+                    if (q != null && !q.isEmpty()) {
+                        handleVoiceCommand("gaana chalao " + q, null, (float[]) null, true);
+                        return;
+                    }
+                }
+                if (pickSearch && !pickSong) {
+                    String q = (savedQ != null && !savedQ.isEmpty()) ? savedQ : savedOptB;
+                    if (q != null && !q.isEmpty()) {
+                        executeDisambiguatedSearch(q);
+                        return;
+                    }
+                }
+                if (pickFirst && savedOptA != null && !savedOptA.isEmpty()) {
+                    if (savedTypeA == MiniNlu.IntentType.PLAY_SONG && savedQ != null && !savedQ.isEmpty()) {
+                        handleVoiceCommand("gaana chalao " + savedQ, null, (float[]) null, true);
+                    } else if (savedTypeA == MiniNlu.IntentType.SEARCH_IN_APP && savedQ != null && !savedQ.isEmpty()) {
+                        executeDisambiguatedSearch(savedQ);
+                    } else {
+                        handleVoiceCommand(savedOptA, null, (float[]) null, true);
+                    }
+                    return;
+                }
+                if (pickSecond && savedOptB != null && !savedOptB.isEmpty()) {
+                    if (savedTypeB == MiniNlu.IntentType.PLAY_SONG && savedQ != null && !savedQ.isEmpty()) {
+                        handleVoiceCommand("gaana chalao " + savedQ, null, (float[]) null, true);
+                    } else if (savedTypeB == MiniNlu.IntentType.SEARCH_IN_APP && savedQ != null && !savedQ.isEmpty()) {
+                        executeDisambiguatedSearch(savedQ);
+                    } else {
+                        handleVoiceCommand(savedOptB, null, (float[]) null, true);
+                    }
+                    return;
+                }
+                // User spoke a fresh command -> fall through cleanly
             }
 
             // 1B. Multi-turn Music Assistant: Waiting for which music app
@@ -1348,6 +1531,18 @@ public class JarvisSessionService extends VoiceInteractionSessionService {
 
             // 1C. Multi-turn Music Assistant: Waiting for which song / singer / mood
             if (convState == CONV_ASK_MUSIC_SONG) {
+                if (!confirmedAlready) {
+                    fixesMem().recordLastHeard(getContext(), spokenRaw);
+                    MiniFixes.ApplyResult songFix = fixesMem().apply(spokenRaw);
+                    if (songFix.changed) {
+                        if (songFix.needsConfirmation) {
+                            askConfirmHeard(songFix.fixed, allMatches, songFix.matchedKey, CONV_ASK_MUSIC_SONG);
+                            return;
+                        }
+                        spokenRaw = songFix.fixed;
+                        low = normalizeSpeech(songFix.fixed);
+                    }
+                }
                 handleMusicSongSelectionReply(low, spokenRaw);
                 return;
             }
@@ -1498,7 +1693,157 @@ public class JarvisSessionService extends VoiceInteractionSessionService {
                 // Kuch aur bola = naya command, neeche normal flow chalega
             }
 
-            // 1G. Offline Hinglish NLU (MiniNlu) + Conversation Context (MiniContext)
+            // 1F5B. Step 7: "Galat samjha?" button reply -> store (lastHeard -> spokenRaw) in mini_fixes & execute
+            if (convState == CONV_CORRECTION_INPUT) {
+                resetConversation();
+                if (low.matches("^(nahi|nahin|nhi|no|cancel|rehne|rahne|chhodo)\\b.*")) {
+                    replyAndStay("Theek hai " + callMe + ", correction cancel kar diya.");
+                    return;
+                }
+                String prevHeard = fixesMem().getLastHeardRaw();
+                String fixedVal = spokenRaw != null ? spokenRaw.trim() : "";
+                if (!prevHeard.isEmpty() && !fixedVal.isEmpty()) {
+                    fixesMem().learnCorrection(getContext(), prevHeard, fixedVal);
+                    Log.d(TAG, "CONV_CORRECTION_INPUT saved fix: '" + prevHeard + "' -> '" + fixedVal + "'");
+                }
+                setWrongButtonVisible(false);
+                if (!fixedVal.isEmpty()) {
+                    handleVoiceCommand(fixedVal, null, (float[]) null, true);
+                } else {
+                    replyAndListenAgain("Dobara boliye " + callMe + ", aapne kya bola tha?");
+                }
+                return;
+            }
+
+            // 1F5C. Step 7: "yahan search karo ..." chip/prompt reply -> run in-app search
+            if (convState == CONV_ASK_SEARCH_QUERY) {
+                resetConversation();
+                if (low.matches("^(nahi|nahin|nhi|no|cancel|rehne|rahne)\\b.*")) {
+                    replyAndStay("Theek hai " + callMe);
+                    return;
+                }
+                String qSearch = spokenRaw != null ? spokenRaw.trim() : "";
+                if (!qSearch.isEmpty()) {
+                    executeInAppSearch(qSearch);
+                } else {
+                    replyAndListenAgain("Kya search karna hai " + callMe + "?");
+                }
+                return;
+            }
+
+            // 1F5D. Step 7: "timer lagao" chip/prompt reply -> set timer
+            if (convState == CONV_ASK_TIMER_DURATION) {
+                resetConversation();
+                if (low.matches("^(nahi|nahin|nhi|no|cancel|rehne|rahne)\\b.*")) {
+                    replyAndStay("Theek hai " + callMe);
+                    return;
+                }
+                String tInput = numWords(low);
+                if (tInput.matches("^\\d+$")) {
+                    tInput = tInput + " minute ka timer";
+                } else if (!tInput.contains("timer")) {
+                    tInput = tInput + " timer";
+                }
+                if (!handleTimerOrAlarm(tInput)) {
+                    replyAndListenAgain("Kitne minute ka timer lagau? Jaise 5 minute bolo");
+                }
+                return;
+            }
+
+            // 1F5E. Step 7: "Kya bol sakta hoon?" scrollable NLU command catalog
+            if (MiniNlu.isCommandHelpQuery(low)) {
+                resetConversation();
+                showCommandCatalog();
+                return;
+            }
+
+            // 1F6. Step 6: Voice Routines ("good night routine chalao", "padhai mode", "<custom> routine chalao")
+            MiniPersonalStore.Routine matchedRoutine = MiniPersonalStore.matchRoutineFromVoice(getContext(), low);
+            if (matchedRoutine == null) {
+                for (int ri = 0; ri < normMatches.size(); ri++) {
+                    matchedRoutine = MiniPersonalStore.matchRoutineFromVoice(getContext(), normMatches.get(ri));
+                    if (matchedRoutine != null) break;
+                }
+            }
+            if (matchedRoutine != null) {
+                resetConversation();
+                for (MiniPersonalStore.RoutineAction ra : matchedRoutine.actions) {
+                    if (ra != null && MiniPersonalStore.ACT_MUSIC_PAUSE.equals(ra.type)) {
+                        pausedForListen = false;
+                        break;
+                    }
+                }
+                keepSpeakingOnHide = true;
+                String routineSummary = JarvisPhonePlugin.executeRoutineStatic(getContext(), main, matchedRoutine);
+                replyAndDismiss(routineSummary);
+                return;
+            }
+
+            // 1G. Step 5: Apply stored corrections + score all n-best candidates with MiniNlu + check <0.6 / close intents
+            boolean fixWasAutoApplied = false;
+            if (!confirmedAlready) {
+                fixesMem().recordLastHeard(getContext(), spokenRaw);
+            }
+            hideCommandCatalog();
+            setWrongButtonVisible(!fixesMem().getLastHeardRaw().isEmpty());
+            MiniFixes.NBestChoice bestChoice = fixesMem().selectBestCandidate(rawCandidates, allScores);
+            if (bestChoice != null) {
+                if (bestChoice.fixApplied != null && bestChoice.fixApplied.changed) {
+                    Log.d(TAG, "MiniFixes applied: '" + bestChoice.fixApplied.original + "' -> '" + bestChoice.fixApplied.fixed
+                            + "' needsConfirm=" + bestChoice.fixApplied.needsConfirmation);
+                    if (!confirmedAlready && bestChoice.fixApplied.needsConfirmation) {
+                        askConfirmHeard(bestChoice.fixApplied.fixed, allMatches, bestChoice.fixApplied.matchedKey, CONV_NONE);
+                        return;
+                    }
+                    fixWasAutoApplied = true;
+                    spokenRaw = bestChoice.effectiveText;
+                    low = normalizeSpeech(bestChoice.effectiveText);
+                    if (!normMatches.contains(low)) normMatches.add(0, low);
+                } else if (bestChoice.intent != null && bestChoice.intent.type != MiniNlu.IntentType.UNKNOWN
+                        && !bestChoice.effectiveText.isEmpty()) {
+                    String promotedNlu = normalizeSpeech(bestChoice.effectiveText);
+                    if (!promotedNlu.isEmpty() && !promotedNlu.equals(low)) {
+                        Log.d(TAG, "N-best NLU promoted '" + promotedNlu + "' (score=" + bestChoice.combinedScore
+                                + ") over '" + low + "'");
+                        spokenRaw = bestChoice.effectiveText;
+                        low = promotedNlu;
+                    }
+                } else {
+                    // Legacy n-best promotion for non-MiniNlu commands (e.g. notes, torch, weather)
+                    String promoted = pickBestNBestCandidate(normMatches);
+                    if (promoted != null && !promoted.equals(low)) {
+                        Log.d(TAG, "N-best legacy promoted '" + promoted + "' over '" + low + "'");
+                        low = promoted;
+                    }
+                }
+
+                // Low confidence (< 0.6) -> ask "Kya aapne '<best guess>' bola? Haan ya nahi" BEFORE acting
+                boolean isAlwaysSafeStatus = bestChoice.intent != null && bestChoice.intent.type == MiniNlu.IntentType.STATUS;
+                if (!confirmedAlready && !isAlwaysSafeStatus
+                        && bestChoice.effectiveConfidence > 0f
+                        && bestChoice.effectiveConfidence < MiniFixes.LOW_CONFIDENCE_THRESHOLD
+                        && low.length() >= 2) {
+                    String guess = !bestChoice.effectiveText.isEmpty() ? bestChoice.effectiveText : spokenRaw;
+                    Log.d(TAG, "Low confidence (" + bestChoice.effectiveConfidence + " < 0.6) -> asking confirmation for '" + guess + "'");
+                    askConfirmHeard(guess, allMatches, null, CONV_NONE);
+                    return;
+                }
+
+                // Two close intents -> ask "Gaana chalau ya search karun?" (or Hinglish choice)
+                if (!confirmedAlready && bestChoice.hasCloseAlternative && !bestChoice.disambigPrompt.isEmpty()) {
+                    askDisambiguate(
+                            bestChoice.disambigPrompt,
+                            bestChoice.disambigQuery,
+                            bestChoice.effectiveText,
+                            bestChoice.closeAltText,
+                            bestChoice.intent != null ? bestChoice.intent.type : MiniNlu.IntentType.PLAY_SONG,
+                            bestChoice.closeAltIntent != null ? bestChoice.closeAltIntent.type : MiniNlu.IntentType.SEARCH_IN_APP
+                    );
+                    return;
+                }
+            }
+
+            // Offline Hinglish NLU (MiniNlu) + Conversation Context (MiniContext)
             final MiniContext mc = ctxMem();
             if (JarvisAccessibilityService.lastExternalPkg != null && !JarvisAccessibilityService.lastExternalPkg.isEmpty()) {
                 mc.setForegroundPackage(getContext(), JarvisAccessibilityService.lastExternalPkg);
@@ -1593,7 +1938,7 @@ public class JarvisSessionService extends VoiceInteractionSessionService {
                 if (r.ok) {
                     replyAndDismiss(turnOff ? "Torch band kar diya " + callMe : "Torch on kar diya " + callMe);
                 } else {
-                    replyAndStay(r.message != null ? r.message : "Torch nahi chal paayi");
+                    replyAndStay(r.message != null ? r.message : "Camera flash nahi mila ya kisi aur app me busy hai");
                 }
                 return;
             }
@@ -1708,7 +2053,15 @@ public class JarvisSessionService extends VoiceInteractionSessionService {
                 return;
             }
 
-            // 4F. Kisi bhi app ke andar search: "yahan search karo arijit", "andar arijit search karo"
+            // 4F. Kisi bhi app ke andar search: "yahan search karo arijit", "andar arijit search karo", or bare "yahan search karo"
+            if (low.matches("^(yahan|yaha|isme|ismein|andar)\\s+search(?:\\s+(?:karo|kar))?$")) {
+                promptInAppSearchQuery();
+                return;
+            }
+            if (low.matches("^(timer\\s*(lagao|laga\\s*do|set\\s*karo|shuru\\s*karo)|set\\s*timer)$")) {
+                promptTimerDuration();
+                return;
+            }
             {
                 Matcher im = Pattern.compile("^(?:yahan|yaha|isme|ismein|andar)\\s+search\\s+(?:karo\\s+)?(.+)$").matcher(low);
                 Matcher im2 = Pattern.compile("^(?:yahan|yaha|isme|ismein|andar)\\s+(.+?)\\s+(?:search|dhundo|khojo)(?:\\s+(?:karo|kar))?$").matcher(low);
@@ -2316,7 +2669,7 @@ public class JarvisSessionService extends VoiceInteractionSessionService {
                     getContext().startActivity(i);
                     replyAndDismiss("25 minute ka padhai timer laga diya " + callMe + ", focus karo");
                 } catch (Exception e) {
-                    replyAndStay("Timer nahi lag paya " + callMe);
+                    replyAndStay("Phone ka Clock app nahi mila — timer set nahi ho paya " + callMe);
                 }
                 return;
             }
@@ -2350,11 +2703,9 @@ public class JarvisSessionService extends VoiceInteractionSessionService {
                 return;
             }
 
-            // 5C. "Kya kar sakti ho?" / help
-            if (low.matches(".*\\b(kya\\s*kya\\s*kar|kya\\s*kar\\s*sak|help|madad|features|kya\\s*aata|kaam\\s*kya)\\b.*")) {
-                replyAndStay("Main pura phone awaaz se chala sakti hoon: koi bhi button dabana, screen padhna, kisi bhi app me type karna, scroll aur swipe, "
-                        + "Wi-Fi/Bluetooth toggle, silent mode, photo/selfie, YouTube gaana chalana, Instagram aur WhatsApp message, contact naam se call, "
-                        + "timer, alarm, torch, volume, screenshot, calculator, mausam aur notes. Bas bolo " + callMe);
+            // 5C. "Kya bol sakta hoon?" / "Kya kar sakti ho?" / help -> scrollable NLU catalog
+            if (MiniNlu.isCommandHelpQuery(low)) {
+                showCommandCatalog();
                 return;
             }
 
@@ -2440,7 +2791,7 @@ public class JarvisSessionService extends VoiceInteractionSessionService {
                                         @Override
                                         public void done(boolean ok, String message) {
                                             notifyFollowUp(ok ? (message != null ? message : labelNm + " toggle kar diya.")
-                                                    : (message != null ? message : labelNm + " toggle nahi ho paya."));
+                                                    : (message != null ? message : "Quick Settings panel me " + labelNm + " toggle nahi mila."));
                                         }
                                     });
                         }
@@ -2763,12 +3114,22 @@ public class JarvisSessionService extends VoiceInteractionSessionService {
                 keepSpeakingOnHide = false;
             }
 
-            // 13B. Low STT confidence -> light Hinglish confirmation before giving up
-            if (!confirmedAlready && topConfidence > 0f && topConfidence < 0.45f && low.length() >= 3) {
-                pendingConfirmRaw = spokenRaw;
-                pendingConfirmMatches = allMatches;
-                convState = CONV_CONFIRM_HEARD;
-                replyAndListenAgain("Thoda kam sunai diya " + callMe + ", kya aapne " + spokenRaw + " kaha? Haan ya nahi");
+            // 13B. Low STT confidence (< 0.6) -> Hinglish confirmation before giving up
+            if (!confirmedAlready && topConfidence > 0f && topConfidence < MiniFixes.LOW_CONFIDENCE_THRESHOLD && low.length() >= 2) {
+                askConfirmHeard(spokenRaw, allMatches, null, CONV_NONE);
+                return;
+            }
+
+            // 13C. User just confirmed or auto-corrected a short phrase (like "pal pal") -> offer "Gaana chalau ya search karun?"
+            if ((confirmedAlready || fixWasAutoApplied) && MiniNlu.isSafeAppCandidate(low) && low.length() >= 2) {
+                askDisambiguate(
+                        "Gaana chalau ya search karun?",
+                        low,
+                        "gaana chalao " + low,
+                        "yahan search karo " + low,
+                        MiniNlu.IntentType.PLAY_SONG,
+                        MiniNlu.IntentType.SEARCH_IN_APP
+                );
                 return;
             }
 
@@ -2781,6 +3142,85 @@ public class JarvisSessionService extends VoiceInteractionSessionService {
             } else {
                 replyAndStay("Samajh nahi aaya, kya karna hai " + callMe + "? (" + BUILD_TAG + "). Dobara bolo ya orb tap karo");
             }
+        }
+
+        private MiniFixes fixesMem() {
+            return MiniFixes.get(getContext());
+        }
+
+        private void askConfirmHeard(String bestGuess, List<String> matches, String fixKey, int prevState) {
+            pendingConfirmRaw = bestGuess;
+            pendingConfirmMatches = matches;
+            pendingConfirmFixKey = fixKey;
+            pendingConfirmPrevState = prevState;
+            convState = CONV_CONFIRM_HEARD;
+            replyAndListenAgain("Kya aapne '" + bestGuess + "' bola? Haan ya nahi");
+        }
+
+        private void askDisambiguate(String prompt, String query, String optA, String optB,
+                                     MiniNlu.IntentType typeA, MiniNlu.IntentType typeB) {
+            pendingDisambigQuery = query;
+            pendingDisambigOptionA = optA;
+            pendingDisambigOptionB = optB;
+            pendingDisambigTypeA = typeA != null ? typeA : MiniNlu.IntentType.UNKNOWN;
+            pendingDisambigTypeB = typeB != null ? typeB : MiniNlu.IntentType.UNKNOWN;
+            convState = CONV_DISAMBIGUATE;
+            Log.d(TAG, "CONV_DISAMBIGUATE prompt='" + prompt + "' q='" + query + "' A=" + pendingDisambigTypeA + " B=" + pendingDisambigTypeB);
+            replyAndListenAgain(prompt);
+        }
+
+        private void handleUserCorrectionStatement(String correctedText) {
+            String prevHeard = fixesMem().getLastHeardRaw();
+            resetConversation();
+            if (prevHeard != null && !prevHeard.isEmpty() && !prevHeard.equalsIgnoreCase(correctedText)) {
+                MiniFixes.FixEntry saved = fixesMem().learnCorrection(getContext(), prevHeard, correctedText);
+                if (saved != null) {
+                    Log.d(TAG, "Correction saved: '" + saved.heard + "' -> '" + saved.correct + "'");
+                    MiniNlu.Intent corrIntent = MiniNlu.classify(correctedText);
+                    if (corrIntent.type != MiniNlu.IntentType.UNKNOWN) {
+                        handleVoiceCommand(correctedText, null, (float[]) null, true);
+                        return;
+                    }
+                    // Short phrase correction like "nahi, maine pal pal bola tha" -> acknowledge & ask song vs search
+                    askDisambiguate(
+                            "Samajh gayi " + callMe + ", yaad rakh liya: '" + saved.heard + "' matlab '" + saved.correct + "'. Gaana chalau ya search karun?",
+                            correctedText,
+                            "gaana chalao " + correctedText,
+                            "yahan search karo " + correctedText,
+                            MiniNlu.IntentType.PLAY_SONG,
+                            MiniNlu.IntentType.SEARCH_IN_APP
+                    );
+                    return;
+                }
+            }
+            // No previous heard text recorded yet -> still run the corrected command cleanly
+            handleVoiceCommand(correctedText, null, (float[]) null, true);
+        }
+
+        private void executeDisambiguatedSearch(final String query) {
+            if (query == null || query.trim().isEmpty()) {
+                replyAndStay("Kya search karun " + callMe + "?");
+                return;
+            }
+            String pk = currentMediaPkg();
+            if (AccessState.isConnected(getContext()) && pk != null && !pk.isEmpty()) {
+                executeInAppSearch(query);
+                return;
+            }
+            ctxMem().recordSearch(getContext(), "google", query, true);
+            replyAndRun(query + " Google par search kar rahi hoon", new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        Intent i = new Intent(Intent.ACTION_VIEW,
+                                Uri.parse("https://www.google.com/search?q=" + URLEncoder.encode(query, "UTF-8")));
+                        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                        getContext().startActivity(i);
+                    } catch (Exception ignored) {
+                    }
+                    hide();
+                }
+            });
         }
 
         private MiniContext ctxMem() {
@@ -2890,7 +3330,7 @@ public class JarvisSessionService extends VoiceInteractionSessionService {
                 });
                 return;
             }
-            replyAndStay("Pichla action dobara nahi chal paya " + callMe);
+            replyAndStay("Repeat karne ke liye pichla action context me nahi mila " + callMe);
         }
 
         private void replayLastSong(String requestedAppSlot) {
@@ -2945,7 +3385,7 @@ public class JarvisSessionService extends VoiceInteractionSessionService {
                 });
             } else {
                 keepSpeakingOnHide = false;
-                replyAndStay(appName + " dobara nahi khul paya " + callMe);
+                replyAndStay(res.message != null ? res.message : appName + " app phone me install nahi mila " + callMe);
             }
         }
 
@@ -3061,12 +3501,12 @@ public class JarvisSessionService extends VoiceInteractionSessionService {
 
         private void executeInAppSearch(final String qq) {
             if (!AccessState.isConnected(getContext())) {
-                askAccessibility("Search ke liye Accessibility chalu karo " + callMe);
+                askAccessibility("Accessibility connect nahi hai — search ke liye Jarvis Accessibility on karo");
                 return;
             }
             final String pk2 = currentMediaPkg();
             if (pk2 == null || pk2.isEmpty()) {
-                replyAndStay("Pehle koi app kholo " + callMe);
+                replyAndStay("Koi foreground app nahi mila — pehle koi app kholo " + callMe);
                 return;
             }
             final Context appCtx = getContext().getApplicationContext();
@@ -3084,7 +3524,7 @@ public class JarvisSessionService extends VoiceInteractionSessionService {
                         public void done(boolean ok, String message) {
                             keepSpeakingOnHide = false;
                             lastPickIndex = -1;
-                            String outMsg = ok ? "Search kar diya." : (message != null ? message + "." : "Search nahi ho paya.");
+                            String outMsg = ok ? "Search kar diya." : (message != null ? message + "." : "Search box nahi mila.");
                             if (!JarvisInteractionService.triggerFollowUp(outMsg, true) && sessionVisible) {
                                 askNext(outMsg);
                             }
@@ -3184,7 +3624,15 @@ public class JarvisSessionService extends VoiceInteractionSessionService {
             pendingSearch = null;
             pendingConfirmRaw = null;
             pendingConfirmMatches = null;
+            pendingConfirmFixKey = null;
+            pendingConfirmPrevState = CONV_NONE;
+            pendingDisambigQuery = null;
+            pendingDisambigOptionA = null;
+            pendingDisambigOptionB = null;
+            pendingDisambigTypeA = MiniNlu.IntentType.UNKNOWN;
+            pendingDisambigTypeB = MiniNlu.IntentType.UNKNOWN;
             hideQuickChips();
+            hideCommandCatalog();
         }
 
         private JarvisPhonePlugin.MusicApp findMusicAppAcrossMatches(
@@ -3776,6 +4224,15 @@ public class JarvisSessionService extends VoiceInteractionSessionService {
             convState = CONV_CONFIRM_DM;
             keepSpeakingOnHide = false;
             String platLabel = "whatsapp".equals(pendingDmPlatform) ? "WhatsApp par " : "";
+            String targetHint = "";
+            if (!"whatsapp".equals(pendingDmPlatform)) {
+                MiniPersonalStore.ContactResolution cr = MiniPersonalStore.resolveContact(getContext(), name);
+                if (cr.resolvedFromSaved && !cr.target.isEmpty() && !cr.target.equalsIgnoreCase(name)) {
+                    targetHint = " (" + cr.target + ")";
+                    Log.d(TAG, "confirmDm resolved saved nickname '" + name + "' -> '" + cr.target + "'");
+                }
+            }
+            setUiState(STATE_WORKING, cap(name) + targetHint + " ko “" + text + "”", "Confirm (Haan / Nahi)");
             replyAndListenAgain(platLabel + cap(name) + " ko " + text + " bhej doon? Haan ya nahi");
         }
 
@@ -3805,7 +4262,7 @@ public class JarvisSessionService extends VoiceInteractionSessionService {
                                     keepSpeakingOnHide = false;
                                     String follow = ok
                                             ? "Message bhej diya."
-                                            : ((message != null && !message.isEmpty()) ? message + "." : "Message nahi ja paya.");
+                                            : ((message != null && !message.isEmpty()) ? message + "." : "Instagram DM nahi gaya — Search box ya Send button nahi mila.");
                                     Log.d(TAG, "executeInstagramDm finished: ok=" + ok + " follow=" + follow);
                                     notifyFollowUp(follow);
                                 }
@@ -3820,7 +4277,7 @@ public class JarvisSessionService extends VoiceInteractionSessionService {
             AccessState.State waAccState = AccessState.detect(getContext());
             Log.d(TAG, "executeWhatsAppDm: target=" + name + " accessState=" + waAccState.name());
             if (waAccState != AccessState.State.CONNECTED) {
-                askAccessibility("WhatsApp message bhejne ke liye Accessibility chalu karo " + callMe);
+                askAccessibility("Accessibility connect nahi hai — WhatsApp message ke liye Jarvis Accessibility on karo");
                 return;
             }
             final Context appCtx = getContext().getApplicationContext();
@@ -3838,7 +4295,7 @@ public class JarvisSessionService extends VoiceInteractionSessionService {
                                     keepSpeakingOnHide = false;
                                     String follow = ok
                                             ? "WhatsApp message bhej diya."
-                                            : ((message != null && !message.isEmpty()) ? message + "." : "WhatsApp message nahi ja paya.");
+                                            : ((message != null && !message.isEmpty()) ? message + "." : "WhatsApp chat ya Send button nahi mila.");
                                     Log.d(TAG, "executeWhatsAppDm finished: ok=" + ok + " follow=" + follow);
                                     notifyFollowUp(follow);
                                 }
@@ -4100,6 +4557,273 @@ public class JarvisSessionService extends VoiceInteractionSessionService {
                     if (chipsScroll != null) chipsScroll.setVisibility(View.GONE);
                 }
             });
+        }
+
+        /* ---------------- Step 7: App-Aware Chips, Command Catalog & "Galat samjha?" ---------------- */
+
+        private String detectForegroundAppForChips() {
+            String fg = JarvisAccessibilityService.lastExternalPkg;
+            if (fg == null || fg.isEmpty()) {
+                fg = ctxMem().getForegroundPackage();
+            }
+            return fg != null ? fg.toLowerCase(Locale.ROOT) : "";
+        }
+
+        /**
+         * Shows 3 tappable suggestion chips tailored to the current foreground app:
+         * - YouTube/Vanced/YT Music: "dusra video chalao", "options batao", "gaana chalao ..."
+         * - Instagram: "<saved/Riya> ko message karo", "yahan search karo ...", "neeche scroll karo"
+         * - Home/Default: "Instagram kholo", "timer lagao", "status"
+         */
+        private void showContextSuggestionChips() {
+            final String fg = detectForegroundAppForChips();
+            final String[] chips;
+            if (fg.contains("youtube") || fg.contains("vanced") || fg.contains("revanced")) {
+                chips = new String[]{"dusra video chalao", "options batao", "gaana chalao ..."};
+            } else if (fg.contains("instagram")) {
+                String contactLabel = "Riya";
+                List<MiniPersonalStore.ContactEntry> saved = MiniPersonalStore.loadContacts(getContext());
+                if (saved != null && !saved.isEmpty() && !saved.get(0).nickname.isEmpty()) {
+                    contactLabel = saved.get(0).nickname;
+                }
+                chips = new String[]{contactLabel + " ko message karo", "yahan search karo ...", "neeche scroll karo"};
+            } else {
+                chips = new String[]{"Instagram kholo", "timer lagao", "status"};
+            }
+            main.post(new Runnable() {
+                @Override
+                public void run() {
+                    if (chipsScroll == null || chipsContainer == null) return;
+                    chipsContainer.removeAllViews();
+                    for (final String cmd : chips) {
+                        TextView chip = makeChipView(cmd);
+                        chip.setOnClickListener(new View.OnClickListener() {
+                            @Override
+                            public void onClick(View v) {
+                                onSuggestionChipTapped(cmd);
+                            }
+                        });
+                        chipsContainer.addView(chip);
+                    }
+                    chipsScroll.setVisibility(View.VISIBLE);
+                }
+            });
+        }
+
+        private void onSuggestionChipTapped(String cmd) {
+            cancelAutoHide();
+            cancelRetryListen();
+            stopListening();
+            stopTts();
+            hideCommandCatalog();
+            Log.d(TAG, "Suggestion chip tapped: '" + cmd + "'");
+            if (cmd == null) return;
+            String lowCmd = cmd.toLowerCase(Locale.ROOT).trim();
+            if ("gaana chalao ...".equals(lowCmd) || "gaana chalao".equals(lowCmd)) {
+                startInteractiveSongPrompt();
+                return;
+            }
+            if ("yahan search karo ...".equals(lowCmd) || "yahan search karo".equals(lowCmd)) {
+                promptInAppSearchQuery();
+                return;
+            }
+            if ("timer lagao".equals(lowCmd)) {
+                promptTimerDuration();
+                return;
+            }
+            handleVoiceCommand(cmd, null, (float[]) null, true);
+        }
+
+        private void startInteractiveSongPrompt() {
+            List<JarvisPhonePlugin.MusicApp> installed = JarvisPhonePlugin.findInstalledMusicApps(getContext());
+            JarvisPhonePlugin.MusicApp app = lastMusicApp;
+            if (app == null && installed != null && !installed.isEmpty()) {
+                app = installed.get(0);
+            }
+            if (app == null) {
+                app = new JarvisPhonePlugin.MusicApp("com.google.android.youtube", "YouTube", "youtube");
+            }
+            pendingMusicApp = app;
+            convState = CONV_ASK_MUSIC_SONG;
+            showSongSuggestionChips();
+            replyAndListenAgain("Kaunsa gaana chalau " + callMe + "?");
+        }
+
+        private void promptInAppSearchQuery() {
+            if (!AccessState.isConnected(getContext())) {
+                askAccessibility("Accessibility connect nahi hai — search ke liye Jarvis Accessibility on karo");
+                return;
+            }
+            convState = CONV_ASK_SEARCH_QUERY;
+            keepSpeakingOnHide = false;
+            replyAndListenAgain("Yahan kya search karna hai " + callMe + "?");
+        }
+
+        private void promptTimerDuration() {
+            convState = CONV_ASK_TIMER_DURATION;
+            keepSpeakingOnHide = false;
+            replyAndListenAgain("Kitne minute ka timer lagau " + callMe + "?");
+        }
+
+        private void setWrongButtonVisible(final boolean show) {
+            main.post(new Runnable() {
+                @Override
+                public void run() {
+                    if (wrongBtn != null) {
+                        wrongBtn.setVisibility(show ? View.VISIBLE : View.GONE);
+                    }
+                }
+            });
+        }
+
+        private void promptCorrectionFromButton() {
+            cancelAutoHide();
+            cancelRetryListen();
+            stopListening();
+            stopTts();
+            hideCommandCatalog();
+            String prev = fixesMem().getLastHeardRaw();
+            convState = CONV_CORRECTION_INPUT;
+            keepSpeakingOnHide = false;
+            setWrongButtonVisible(false);
+            String sub = prev.isEmpty() ? "Correction" : ("Suna tha: “" + prev + "”");
+            setUiState(STATE_SPEAKING, "Aapne kya bola tha?", sub);
+            replyAndListenAgain("Aapne kya bola tha?");
+        }
+
+        private void onHelpCatalogTapped() {
+            cancelAutoHide();
+            cancelRetryListen();
+            stopListening();
+            stopTts();
+            if (commandCatalogScroll != null && commandCatalogScroll.getVisibility() == View.VISIBLE) {
+                hideCommandCatalog();
+                showContextSuggestionChips();
+            } else {
+                showCommandCatalog();
+            }
+        }
+
+        private void hideCommandCatalog() {
+            main.post(new Runnable() {
+                @Override
+                public void run() {
+                    if (commandCatalogScroll != null) {
+                        commandCatalogScroll.setVisibility(View.GONE);
+                    }
+                }
+            });
+        }
+
+        private void showCommandCatalog() {
+            final List<MiniNlu.CommandCategory> categories = MiniNlu.commandCatalog();
+            main.post(new Runnable() {
+                @Override
+                public void run() {
+                    if (commandCatalogScroll == null || commandCatalogList == null) return;
+                    commandCatalogList.removeAllViews();
+                    Context c = getContext();
+
+                    TextView header = new TextView(c);
+                    header.setText("📋 Kya bol sakta hoon? (" + categories.size() + " categories — tap karke chalao)");
+                    header.setTextColor(Color.parseColor("#FF9BE0"));
+                    header.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+                    header.setTypeface(Typeface.DEFAULT_BOLD);
+                    header.setPadding(dp(2), dp(2), dp(2), dp(6));
+                    commandCatalogList.addView(header);
+
+                    for (MiniNlu.CommandCategory cat : categories) {
+                        TextView catTitle = new TextView(c);
+                        catTitle.setText(cat.title);
+                        catTitle.setTextColor(Color.parseColor("#C4B5FD"));
+                        catTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+                        catTitle.setTypeface(Typeface.DEFAULT_BOLD);
+                        LinearLayout.LayoutParams tLp = new LinearLayout.LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                        tLp.topMargin = dp(6);
+                        tLp.bottomMargin = dp(3);
+                        commandCatalogList.addView(catTitle, tLp);
+
+                        for (final String example : cat.examples) {
+                            TextView item = new TextView(c);
+                            item.setText("• " + example);
+                            item.setTextColor(Color.WHITE);
+                            item.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+                            item.setPadding(dp(10), dp(6), dp(10), dp(6));
+                            GradientDrawable bg = new GradientDrawable();
+                            bg.setColor(Color.parseColor("#281F4A"));
+                            bg.setCornerRadius(dp(10));
+                            item.setBackground(bg);
+                            LinearLayout.LayoutParams iLp = new LinearLayout.LayoutParams(
+                                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                            iLp.bottomMargin = dp(4);
+                            item.setLayoutParams(iLp);
+                            item.setOnClickListener(new View.OnClickListener() {
+                                @Override
+                                public void onClick(View v) {
+                                    onSuggestionChipTapped(example);
+                                }
+                            });
+                            commandCatalogList.addView(item);
+                        }
+                    }
+
+                    TextView closeCat = new TextView(c);
+                    closeCat.setText("✕ List band karo");
+                    closeCat.setTextColor(Color.WHITE);
+                    closeCat.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+                    closeCat.setTypeface(Typeface.DEFAULT_BOLD);
+                    closeCat.setGravity(Gravity.CENTER);
+                    closeCat.setPadding(dp(10), dp(8), dp(10), dp(8));
+                    GradientDrawable closeBg = new GradientDrawable();
+                    closeBg.setColor(Color.parseColor("#3B2B6E"));
+                    closeBg.setCornerRadius(dp(12));
+                    closeCat.setBackground(closeBg);
+                    LinearLayout.LayoutParams cLp = new LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                    cLp.topMargin = dp(6);
+                    closeCat.setLayoutParams(cLp);
+                    closeCat.setOnClickListener(new View.OnClickListener() {
+                        @Override
+                        public void onClick(View v) {
+                            hideCommandCatalog();
+                            showContextSuggestionChips();
+                        }
+                    });
+                    commandCatalogList.addView(closeCat);
+
+                    if (chipsScroll != null) chipsScroll.setVisibility(View.GONE);
+                    commandCatalogScroll.scrollTo(0, 0);
+                    commandCatalogScroll.setVisibility(View.VISIBLE);
+                }
+            });
+            cancelAutoHide();
+            setUiState(STATE_SPEAKING, "Ye rahe saare commands — kisi par bhi tap karo ya bolo", "Commands");
+            speakAndThen("Ye rahe saare commands " + callMe + ". Kisi par bhi tap kar sakte ho ya bol sakte ho.", null);
+        }
+
+        private String describeSttError(int error) {
+            switch (error) {
+                case SpeechRecognizer.ERROR_AUDIO:
+                    return "Mic audio record nahi ho paya (koi aur app mic use kar raha hai)";
+                case SpeechRecognizer.ERROR_CLIENT:
+                    return "Mic engine start nahi ho paya";
+                case SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS:
+                    return "Mic permission band hai";
+                case SpeechRecognizer.ERROR_NETWORK:
+                case SpeechRecognizer.ERROR_NETWORK_TIMEOUT:
+                    return "Voice recognition ke liye internet nahi mil raha";
+                case SpeechRecognizer.ERROR_NO_MATCH:
+                    return "Awaaz samajh nahi aayi";
+                case SpeechRecognizer.ERROR_RECOGNIZER_BUSY:
+                    return "Speech recognizer busy hai, 1 second baad try karo";
+                case SpeechRecognizer.ERROR_SERVER:
+                    return "Speech server jawab nahi de raha";
+                case SpeechRecognizer.ERROR_SPEECH_TIMEOUT:
+                    return "Koi awaaz sunai nahi di";
+                default:
+                    return "Speech service available nahi hai (code " + error + ")";
+            }
         }
 
         private String extractAppName(String low) {

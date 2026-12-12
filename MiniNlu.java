@@ -157,7 +157,7 @@ public final class MiniNlu {
         putAll(SPELLING_MAP, "chalao", "chalao", "chalau", "chalu", "chaloo", "chala", "chla", "play", "lagao", "laga", "bajao", "baja", "sunao", "suna");
         putAll(SPELLING_MAP, "kholo", "kholo", "khol", "kholdo", "kholde", "kholna", "open", "launch");
         putAll(SPELLING_MAP, "bhejo", "bhejo", "bhej", "bhejna", "vaj", "vej", "bhaj", "send");
-        putAll(SPELLING_MAP, "message", "message", "massage", "msage", "masage", "msg", "dm", "text");
+        putAll(SPELLING_MAP, "message", "message", "massage", "msage", "masage", "mesage", "messege", "messej", "mesaj", "msg", "dm", "text");
         putAll(SPELLING_MAP, "search", "search", "sarch", "serch", "dhundo", "khojo");
         putAll(SPELLING_MAP, "scroll", "scroll", "skrol", "scrol", "skroll");
         putAll(SPELLING_MAP, "swipe", "swipe", "swaip", "svaip");
@@ -168,15 +168,17 @@ public final class MiniNlu {
         putAll(SPELLING_MAP, "vanced", "vanced", "vanished", "vanish", "vance", "banced", "bance", "vansh");
         putAll(SPELLING_MAP, "revanced", "revanced", "revanished", "rvx");
         putAll(SPELLING_MAP, "spotify", "spotify", "spotifi", "spotfy", "ispotify");
-        putAll(SPELLING_MAP, "instagram", "instagram", "insta", "instgram", "instagrm");
-        putAll(SPELLING_MAP, "whatsapp", "whatsapp", "watsapp", "whatsap", "vhatsapp", "vhatsaep", "watsp");
+        putAll(SPELLING_MAP, "instagram", "instagram", "insta", "instgram", "instagrm", "instagaram");
+        putAll(SPELLING_MAP, "whatsapp", "whatsapp", "watsapp", "whatsap", "watsap", "whatsp", "vhatsapp", "vhatsaep", "watsp");
+        putAll(SPELLING_MAP, "pause", "pause", "paws", "paush", "paus");
+        putAll(SPELLING_MAP, "resume", "resume", "rezyum", "rijyum", "resum");
 
         // Utility & diagnostics
         putAll(SPELLING_MAP, "debug", "debug", "dibag", "debag", "deebag", "diagnose", "dayagnos", "diagnos");
         putAll(SPELLING_MAP, "status", "status", "stetas", "statas", "stetus");
         putAll(SPELLING_MAP, "torch", "torch", "tourch", "torcha", "flashlight");
         putAll(SPELLING_MAP, "volume", "volume", "volyum", "awaaz", "awaz", "aawaz");
-        putAll(SPELLING_MAP, "bluetooth", "bluetooth", "blutooth", "blututh");
+        putAll(SPELLING_MAP, "bluetooth", "bluetooth", "blutooth", "blututh", "blutoth");
         putAll(SPELLING_MAP, "battery", "battery", "baitri", "batry");
         putAll(SPELLING_MAP, "timer", "timer", "taimar");
         putAll(SPELLING_MAP, "alarm", "alarm", "alaram");
@@ -301,13 +303,24 @@ public final class MiniNlu {
                 .trim();
         s = s.replaceFirst("^(?:hey|ok|okay|hi|hello|oye|suno)\\s+(?:mini|jarvis)\\s+", "");
         s = s.replaceFirst("^(?:mini|jarvis)\\s+", "").trim();
-        // Multi-word compound normalization
+        // Multi-word compound normalization (common Indian English / Hinglish STT splits)
         s = s.replaceAll("\\byou\\s+tube\\b", "youtube");
+        s = s.replaceAll("\\binsta\\s+gram\\b", "instagram");
         s = s.replaceAll("\\bwhats\\s+app\\b", "whatsapp");
+        s = s.replaceAll("\\bwhat\\s+s\\s+app\\b", "whatsapp");
+        s = s.replaceAll("\\bsnap\\s+chat\\b", "snapchat");
+        s = s.replaceAll("\\btele\\s+gram\\b", "telegram");
+        s = s.replaceAll("\\bface\\s+book\\b", "facebook");
+        s = s.replaceAll("\\bpay\\s+tm\\b", "paytm");
+        s = s.replaceAll("\\bphone\\s+pe\\b", "phonepe");
+        s = s.replaceAll("\\bg\\s+pay\\b", "gpay");
         s = s.replaceAll("\\bre\\s+vanced\\b", "revanced");
         s = s.replaceAll("\\bre\\s+vanished\\b", "revanced");
         s = s.replaceAll("\\bwi\\s+fi\\b", "wifi");
         s = s.replaceAll("\\bwai\\s+fai\\b", "wifi");
+        s = s.replaceAll("\\bblue\\s+tooth\\b", "bluetooth");
+        s = s.replaceAll("\\bhot\\s+spot\\b", "hotspot");
+        s = s.replaceAll("\\bflash\\s+light\\b", "flashlight");
         s = s.replaceAll("\\bd\\s+bug\\b", "debug");
         s = s.replaceAll("\\bde\\s+bug\\b", "debug");
         s = s.replaceAll("\\bupar\\s*wala\\b", "upar wala");
@@ -697,20 +710,21 @@ public final class MiniNlu {
         }
 
         // System settings toggles & shortcuts
-        if (clean.matches(".*\\b(wifi|bluetooth|blutooth|mobile\\s*data|hotspot|airplane|flight\\s*mode|auto\\s*rotate|dark\\s*mode|location|gps|display|brightness|accessibility|assessibility|accesibility)\\b.*")
+        if ((canonSet.contains("bluetooth") || canonSet.contains("hotspot") || canonSet.contains("brightness") || canonSet.contains("accessibility")
+                || clean.matches(".*\\b(wifi|bluetooth|blutooth|blututh|blutoth|mobile\\s*data|hotspot|airplane|flight\\s*mode|auto\\s*rotate|dark\\s*mode|location|gps|display|brightness|accessibility|assessibility|accesibility)\\b.*"))
                 && clean.matches(".*\\b(kholo|khol|open|settings|setting|on|off|chalu|band|karo|kar|toggle|badhao|kam)\\b.*")
                 && !canonSet.contains("gaana")) {
             String setting = "network";
             if (clean.contains("wifi")) setting = "wifi";
             else if (canonSet.contains("bluetooth") || clean.contains("bluetooth")) setting = "bluetooth";
             else if (clean.contains("mobile data")) setting = "mobile_data";
-            else if (clean.contains("hotspot")) setting = "hotspot";
+            else if (canonSet.contains("hotspot") || clean.contains("hotspot")) setting = "hotspot";
             else if (clean.contains("airplane") || clean.contains("flight")) setting = "airplane";
             else if (clean.contains("rotate")) setting = "auto_rotate";
             else if (clean.contains("dark")) setting = "dark_mode";
             else if (clean.contains("location") || clean.contains("gps")) setting = "location";
-            else if (clean.contains("display") || clean.contains("brightness")) setting = "display";
-            else if (clean.contains("access")) setting = "accessibility";
+            else if (canonSet.contains("brightness") || clean.contains("display") || clean.contains("brightness")) setting = "display";
+            else if (canonSet.contains("accessibility") || clean.contains("access")) setting = "accessibility";
 
             String action = "open";
             if (clean.matches(".*\\b(off|band)\\b.*")) action = "off";
@@ -740,20 +754,21 @@ public final class MiniNlu {
             int idx = clean.indexOf(" ko ");
             if (idx > 0) {
                 String namePart = clean.substring(0, idx)
-                        .replaceAll("\\b(whatsapp|watsapp|whats\\s*app|insta|instagram|par|pe|me|mein|bhai|yaar|sir|please|zara|ek)\\b", " ")
-                        .replaceAll("\\b(ko|ka|ke|ki|message|massage|msg|dm|text|karo|kar|do|bhejo|bhej|send)\\b", " ")
+                        .replaceAll("\\b(whatsapp|watsapp|whatsap|watsap|whatsp|vhatsapp|vhatsaep|watsp|whats\\s*app|insta|instagram|instgram|instagrm|instagaram|par|pe|me|mein|bhai|yaar|sir|please|zara|ek)\\b", " ")
+                        .replaceAll("\\b(ko|ka|ke|ki|message|massage|msage|masage|mesage|messege|messej|mesaj|msg|dm|text|karo|kar|do|bhejo|bhej|send)\\b", " ")
                         .replaceAll("\\s+", " ").trim();
                 if (namePart.isEmpty() || namePart.matches(".*\\b(video|vidiyo|screen|skrin|gaana|gana|song|app|phone|wala|vala|kitab|book|english|hindi)\\b.*")) {
                     return null;
                 }
                 String rest = clean.substring(idx + 4)
-                        .replaceAll("\\b(message|massage|msage|msg|dm|text|insta|instagram|whatsapp|watsapp|whats\\s*app|par|pe|me|mein)\\b", " ")
+                        .replaceAll("\\b(message|massage|msage|masage|mesage|messege|messej|mesaj|msg|dm|text|insta|instagram|instgram|instagrm|instagaram|whatsapp|watsapp|whatsap|watsap|whatsp|vhatsapp|vhatsaep|watsp|whats\\s*app|par|pe|me|mein)\\b", " ")
                         .replaceAll("\\s+", " ").trim();
                 boolean hasBhiOrSame = rest.matches(".*\\b(bhi|wahi|wohi|vahi|vohi|same)\\b.*")
                         || clean.substring(0, idx).matches(".*\\b(wahi|wohi|same)\\b.*");
                 String body = rest
                         .replaceAll("\\s*\\b(?:bh?e+j|vaj|vej|bhaj)\\s*(?:do|de|dena|o|na)?\\s*$", "")
                         .replaceAll("\\s*\\b(?:likh\\s*do|likho|bol\\s*do|bolo|send\\s*(?:it|karo|kar\\s*do)?|kar\\s*do|karo)\\s*$", "")
+                        .replaceAll("^(?:bhejo|bhej\\s*do|bhej\\s*de|bhej|bhaj|vaj|vej|send|karo|kar\\s*do)\\s+", "")
                         .replaceAll("^(?:karo|kar|do|bhejo|bhej|send)\\s*$", "")
                         .replaceAll("\\s+", " ").trim();
                 String bodyNoReuse = body
@@ -934,12 +949,14 @@ public final class MiniNlu {
             slots.put("action", "prev");
             return new Intent(IntentType.MEDIA_CONTROL, slots, 0.95f, norm);
         }
-        if (clean.matches("^(pause|gaana\\s+roko|gaana\\s+pause(\\s+karo)?|song\\s+pause(\\s+karo)?|music\\s+pause(\\s+karo)?|video\\s+pause(\\s+karo)?|pause\\s+(song|gaana|music|video|karo)|gaana\\s+band\\s+karo|music\\s+band\\s+karo)$")) {
+        if (clean.matches("^(pause|gaana\\s+roko|gaana\\s+pause(\\s+karo)?|song\\s+pause(\\s+karo)?|music\\s+pause(\\s+karo)?|video\\s+pause(\\s+karo)?|pause\\s+(song|gaana|music|video|karo)|gaana\\s+band\\s+karo|music\\s+band\\s+karo)$")
+                || norm.matches("^(pause|gaana\\s+roko|gaana\\s+pause(\\s+karo)?|video\\s+pause(\\s+karo)?|pause\\s+(gaana|video|karo)|gaana\\s+band\\s+karo)$")) {
             Map<String, String> slots = new LinkedHashMap<String, String>();
             slots.put("action", "pause");
             return new Intent(IntentType.MEDIA_CONTROL, slots, 0.95f, norm);
         }
-        if (clean.matches("^(resume|gaana\\s+resume(\\s+karo)?|song\\s+resume(\\s+karo)?|music\\s+resume(\\s+karo)?|video\\s+resume(\\s+karo)?|resume\\s+(song|gaana|music|video|karo))$")) {
+        if (clean.matches("^(resume|gaana\\s+resume(\\s+karo)?|song\\s+resume(\\s+karo)?|music\\s+resume(\\s+karo)?|video\\s+resume(\\s+karo)?|resume\\s+(song|gaana|music|video|karo))$")
+                || norm.matches("^(resume|gaana\\s+resume(\\s+karo)?|video\\s+resume(\\s+karo)?|resume\\s+(gaana|video|karo))$")) {
             Map<String, String> slots = new LinkedHashMap<String, String>();
             slots.put("action", "resume");
             return new Intent(IntentType.MEDIA_CONTROL, slots, 0.95f, norm);
@@ -1094,10 +1111,156 @@ public final class MiniNlu {
         if (canonSet.contains("battery") && !hasNegationOrConfusion(clean)) {
             return smallTalkIntent("battery", 0.92f, norm);
         }
-        if (clean.matches(".*\\b(kya\\s*kya\\s*kar|kya\\s*kar\\s*sak|help|madad|features|kya\\s*aata)\\b.*")) {
-            return smallTalkIntent("help", 0.92f, norm);
+        if (isCommandHelpQuery(clean)) {
+            return smallTalkIntent("help", 0.94f, norm);
         }
         return null;
+    }
+
+    /** True when the user asks "Kya bol sakta hoon?" / "commands batao" / "kya kar sakti ho" / "help". */
+    public static boolean isCommandHelpQuery(String raw) {
+        if (raw == null) return false;
+        String clean = cleanRaw(raw);
+        if (clean.isEmpty()) return false;
+        return clean.matches(".*\\b(kya\\s*(?:kya\\s*)?bol\\s*sak(?:ta|ti|te)(?:\\s*(?:hoon|hu|hun|hain|hai))?|kya\\s*kya\\s*kar(?:\\w*)?|kya\\s*kar\\s*sak(?:ta|ti|te)?|commands?\\s*(?:batao|dikhao|list)|all\\s*commands|help|madad|features|kya\\s*aata|kaam\\s*kya)\\b.*");
+    }
+
+    public static final class CommandCategory {
+        public final IntentType intentType;
+        public final String title;
+        public final String[] examples;
+
+        public CommandCategory(IntentType intentType, String title, String[] examples) {
+            this.intentType = intentType;
+            this.title = title;
+            this.examples = examples;
+        }
+    }
+
+    /**
+     * Scrollable command catalog built directly from the MiniNlu IntentType list
+     * for the "Kya bol sakta hoon?" UI and web chat help.
+     */
+    public static List<CommandCategory> commandCatalog() {
+        List<CommandCategory> list = new ArrayList<CommandCategory>();
+        for (IntentType t : IntentType.values()) {
+            switch (t) {
+                case PLAY_VISIBLE_ITEM:
+                    list.add(new CommandCategory(t, "📺 Screen Video & Feed", new String[]{
+                            "dusra video chalao",
+                            "neeche wala video chalao",
+                            "options batao",
+                            "jo screen par dikh raha hai chalao"
+                    }));
+                    break;
+                case PLAY_SONG:
+                    list.add(new CommandCategory(t, "🎵 Music & Songs", new String[]{
+                            "Arijit Singh ka gaana chalao",
+                            "wahi gaana dobara chalao",
+                            "Spotify par romantic song chalao"
+                    }));
+                    break;
+                case OPEN_APP:
+                    list.add(new CommandCategory(t, "📱 Apps Kholo", new String[]{
+                            "Instagram kholo",
+                            "YouTube kholo",
+                            "WhatsApp kholo"
+                    }));
+                    break;
+                case SEND_MESSAGE:
+                    list.add(new CommandCategory(t, "💬 Instagram & WhatsApp DM", new String[]{
+                            "Riya ko message karo",
+                            "Riya ko hello bhej do",
+                            "Priya ko bhi bhej do",
+                            "WhatsApp par Rahul ko hi bhej do"
+                    }));
+                    break;
+                case SEARCH_IN_APP:
+                    list.add(new CommandCategory(t, "🔍 App Ke Andar Search", new String[]{
+                            "yahan search karo lofi beats",
+                            "andar Arijit search karo"
+                    }));
+                    break;
+                case SCROLL:
+                    list.add(new CommandCategory(t, "📜 Scroll & Reels", new String[]{
+                            "neeche scroll karo",
+                            "upar scroll karo",
+                            "agla reel"
+                    }));
+                    break;
+                case MEDIA_CONTROL:
+                    list.add(new CommandCategory(t, "⏯️ Media Control", new String[]{
+                            "gaana pause karo",
+                            "resume karo",
+                            "agla gaana",
+                            "skip ad"
+                    }));
+                    break;
+                case TIMER_ALARM:
+                    list.add(new CommandCategory(t, "⏰ Timer & Alarm", new String[]{
+                            "5 minute ka timer lagao",
+                            "subah 7 baje ka alarm lagao",
+                            "padhai mode"
+                    }));
+                    break;
+                case CALL:
+                    list.add(new CommandCategory(t, "📞 Phone Calls", new String[]{
+                            "Mummy ko call karo",
+                            "9876543210 par call karo"
+                    }));
+                    break;
+                case SETTINGS:
+                    list.add(new CommandCategory(t, "⚙️ Phone Controls & Routines", new String[]{
+                            "torch on karo",
+                            "volume 50 percent",
+                            "wifi settings kholo",
+                            "good night routine chalao"
+                    }));
+                    break;
+                case CALC:
+                    list.add(new CommandCategory(t, "🧮 Calculator", new String[]{
+                            "25 guna 4",
+                            "20 percent of 500"
+                    }));
+                    break;
+                case NOTE:
+                    list.add(new CommandCategory(t, "📝 Notes & Yaad", new String[]{
+                            "yaad rakho kal physics test hai",
+                            "mere notes batao"
+                    }));
+                    break;
+                case REPEAT_ACTION:
+                    list.add(new CommandCategory(t, "🔁 Repeat & Context", new String[]{
+                            "dobara chalao",
+                            "usko chalao"
+                    }));
+                    break;
+                case RESET_CONTEXT:
+                    list.add(new CommandCategory(t, "🧹 Memory & Corrections", new String[]{
+                            "sab bhool jao",
+                            "galtiyan batao",
+                            "galtiyan hatao"
+                    }));
+                    break;
+                case STATUS:
+                    list.add(new CommandCategory(t, "🩺 Status & Diagnostics", new String[]{
+                            "status",
+                            "debug"
+                    }));
+                    break;
+                case SMALL_TALK:
+                    list.add(new CommandCategory(t, "💬 Baat-Cheet & Info", new String[]{
+                            "hello mini",
+                            "time kya hua",
+                            "battery kitni hai",
+                            "joke sunao"
+                    }));
+                    break;
+                default:
+                    break;
+            }
+        }
+        return list;
     }
 
     private static Intent smallTalkIntent(String action, float conf, String norm) {

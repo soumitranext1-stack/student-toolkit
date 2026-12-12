@@ -66,7 +66,7 @@ jobs:
       - name: Native files repo me hain ya nahi, check karo
         run: |
           missing=0
-          for f in MainActivity.java JarvisPhonePlugin.java JarvisAccessibilityService.java AccessState.java JarvisInteractionService.java JarvisSessionService.java JarvisRecognitionService.java MiniNlu.java MiniContext.java jarvis_accessibility.xml jarvis_voice_interaction.xml patch_manifest.py; do
+          for f in MainActivity.java JarvisPhonePlugin.java JarvisAccessibilityService.java AccessState.java JarvisInteractionService.java JarvisSessionService.java JarvisRecognitionService.java MiniNlu.java MiniContext.java MiniFixes.java MiniPersonalStore.java jarvis_accessibility.xml jarvis_voice_interaction.xml patch_manifest.py; do
             if [ ! -f "$f" ]; then echo "::error::$f repo ke sabse upar (root) me nahi mili, upload karo"; missing=1; fi
           done
           exit $missing
@@ -93,7 +93,7 @@ jobs:
           cd jarvis-build
           PKGDIR="android/app/src/main/java/$(echo "$APP_ID" | tr . /)"
           mkdir -p "$PKGDIR" android/app/src/main/res/xml
-          for f in MainActivity JarvisPhonePlugin JarvisAccessibilityService AccessState JarvisInteractionService JarvisSessionService JarvisRecognitionService MiniNlu MiniContext; do
+          for f in MainActivity JarvisPhonePlugin JarvisAccessibilityService AccessState JarvisInteractionService JarvisSessionService JarvisRecognitionService MiniNlu MiniContext MiniFixes MiniPersonalStore; do
             sed "s/__APP_ID__/$APP_ID/g" "../$f.java" > "$PKGDIR/$f.java"
           done
           cp ../jarvis_accessibility.xml android/app/src/main/res/xml/

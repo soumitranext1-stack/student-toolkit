@@ -10,7 +10,7 @@
    ===================================================================== */
 "use strict";
 (function (w) {
-  var BUILD_TAG = "mini-build-2026-12-11-l";
+  var BUILD_TAG = "mini-build-2026-12-11-p";
   var plugin = null;
   var nativeSpeaking = false;
 
@@ -273,6 +273,9 @@
     if (/^(?:phone|voice|jarvis|mini\s+voice)\s+(help|commands|madad)$/.test(clean)) {
       return "phone_help";
     }
+    if (/\b(kya\s*(?:kya\s*)?bol\s*sak(?:ta|ti|te)(?:\s*(?:hoon|hu|hun|hain|hai))?|commands?\s*(?:batao|dikhao|list)|all\s*commands)\b/.test(clean)) {
+      return "commands";
+    }
     return null;
   }
 
@@ -369,6 +372,72 @@
     };
   }
 
+  function getCommandCatalogCategories() {
+    if (w.MiniNlu && typeof w.MiniNlu.commandCatalog === "function") {
+      return w.MiniNlu.commandCatalog();
+    }
+    return [
+      { intentType: "PLAY_VISIBLE_ITEM", title: "📺 Screen Video & Feed", examples: ["dusra video chalao", "neeche wala video chalao", "options batao", "jo screen par dikh raha hai chalao"] },
+      { intentType: "PLAY_SONG", title: "🎵 Music & Songs", examples: ["Arijit Singh ka gaana chalao", "wahi gaana dobara chalao", "Spotify par romantic song chalao"] },
+      { intentType: "OPEN_APP", title: "📱 Apps Kholo", examples: ["Instagram kholo", "YouTube kholo", "WhatsApp kholo"] },
+      { intentType: "SEND_MESSAGE", title: "💬 Instagram & WhatsApp DM", examples: ["Riya ko message karo", "Riya ko hello bhej do", "Priya ko bhi bhej do", "WhatsApp par Rahul ko hi bhej do"] },
+      { intentType: "SEARCH_IN_APP", title: "🔍 App Ke Andar Search", examples: ["yahan search karo lofi beats", "andar Arijit search karo"] },
+      { intentType: "SCROLL", title: "📜 Scroll & Reels", examples: ["neeche scroll karo", "upar scroll karo", "agla reel"] },
+      { intentType: "MEDIA_CONTROL", title: "⏯️ Media Control", examples: ["gaana pause karo", "resume karo", "agla gaana", "skip ad"] },
+      { intentType: "TIMER_ALARM", title: "⏰ Timer & Alarm", examples: ["5 minute ka timer lagao", "subah 7 baje ka alarm lagao", "padhai mode"] },
+      { intentType: "CALL", title: "📞 Phone Calls", examples: ["Mummy ko call karo", "9876543210 par call karo"] },
+      { intentType: "SETTINGS", title: "⚙️ Phone Controls & Routines", examples: ["torch on karo", "volume 50 percent", "wifi settings kholo", "good night routine chalao"] },
+      { intentType: "CALC", title: "🧮 Calculator", examples: ["25 guna 4", "20 percent of 500"] },
+      { intentType: "NOTE", title: "📝 Notes & Yaad", examples: ["yaad rakho kal physics test hai", "mere notes batao"] },
+      { intentType: "REPEAT_ACTION", title: "🔁 Repeat & Context", examples: ["dobara chalao", "usko chalao"] },
+      { intentType: "RESET_CONTEXT", title: "🧹 Memory & Corrections", examples: ["sab bhool jao", "galtiyan batao", "galtiyan hatao"] },
+      { intentType: "STATUS", title: "🩺 Status & Diagnostics", examples: ["status", "debug"] },
+      { intentType: "SMALL_TALK", title: "💬 Baat-Cheet & Info", examples: ["hello mini", "time kya hua", "battery kitni hai", "joke sunao"] }
+    ];
+  }
+
+  function formatCommandCatalog(st, callMe) {
+    var tag = (st && st.buildTag) || BUILD_TAG;
+    var who = callMe || "Boss";
+    var cats = getCommandCatalogCategories();
+    var rows = cats.map(function (c) {
+      return c.title + ": " + c.examples.map(function (ex) { return "'" + ex + "'"; }).join(" · ");
+    });
+    return {
+      bubbles: ["Ye rahe saare voice commands " + who + " 🎙️ (NLU categories, Build: " + tag + "):"],
+      cards: [{
+        type: "list",
+        title: "📋 Kya bol sakta hoon? (" + cats.length + " categories)",
+        rows: rows
+      }],
+      actions: []
+    };
+  }
+
+  function getSuggestionChipsForApp(foregroundPkg, firstSavedNickname) {
+    var pkg = String(foregroundPkg || "").toLowerCase();
+    if (pkg.indexOf("youtube") >= 0 || pkg.indexOf("vanced") >= 0 || pkg.indexOf("revanced") >= 0) {
+      return [
+        { label: "dusra video chalao", cmd: "dusra video chalao" },
+        { label: "options batao", cmd: "options batao" },
+        { label: "gaana chalao ...", cmd: "gaana chalao ..." }
+      ];
+    }
+    if (pkg.indexOf("instagram") >= 0) {
+      var who = String(firstSavedNickname || "").trim() || "Riya";
+      return [
+        { label: who + " ko message karo", cmd: who + " ko message karo" },
+        { label: "yahan search karo ...", cmd: "yahan search karo ..." },
+        { label: "neeche scroll karo", cmd: "neeche scroll karo" }
+      ];
+    }
+    return [
+      { label: "Instagram kholo", cmd: "Instagram kholo" },
+      { label: "timer lagao", cmd: "timer lagao" },
+      { label: "status", cmd: "status" }
+    ];
+  }
+
   function formatPhoneHelp(st, callMe) {
     var tag = (st && st.buildTag) || BUILD_TAG;
     var who = callMe || "Boss";
@@ -383,11 +452,179 @@
           "⚙️ Quick Toggles: 'wifi on/off', 'bluetooth on/off', 'mobile data on/off', 'silent mode', 'volume 50 percent', 'torch on'",
           "💬 Messaging & Calls: 'Riya ko message karo' (Insta), 'WhatsApp par Rahul ko hi bhej do', 'Mummy ko call karo'",
           "🎵 Music & Camera: 'Arijit Singh ka gaana chala do', 'dusra wala chalao', 'full screen karo', 'selfie lo', 'photo khicho'",
-          "⏰ Tools & Debug: '5 minute ka timer', 'subah 7 baje ka alarm', 'yaad rakho ...', 'status', 'debug'"
+          "⏰ Tools & Debug: '5 minute ka timer', 'subah 7 baje ka alarm', 'yaad rakho ...', 'status', 'kya bol sakta hoon'"
         ]
       }],
       actions: []
     };
+  }
+
+  /* ---- Step 6: Nicknames/Contacts (mini_contacts) + Routines (mini_routines) ---- */
+  var LS_CONTACTS = "mini_contacts";
+  var LS_ROUTINES = "mini_routines";
+
+  function defaultRoutinesList() {
+    if (w.MiniPersonalStore && typeof w.MiniPersonalStore.defaultRoutines === "function") {
+      return w.MiniPersonalStore.defaultRoutines();
+    }
+    return [
+      {
+        id: "good_night",
+        name: "good night",
+        actions: [
+          { type: "torch_off", value: "" },
+          { type: "music_pause", value: "" },
+          { type: "volume", value: "15" }
+        ]
+      },
+      {
+        id: "padhai_mode",
+        name: "padhai mode",
+        actions: [
+          { type: "set_timer", value: "25" },
+          { type: "music_pause", value: "" },
+          { type: "torch_off", value: "" }
+        ]
+      }
+    ];
+  }
+
+  function cleanContactsList(list) {
+    if (w.MiniPersonalStore && typeof w.MiniPersonalStore.sanitizeContacts === "function") {
+      return w.MiniPersonalStore.sanitizeContacts(list);
+    }
+    if (!Array.isArray(list)) return [];
+    var out = [];
+    for (var i = 0; i < list.length; i++) {
+      var c = list[i];
+      if (!c) continue;
+      var nick = String(c.nickname || "").trim();
+      var tgt = String(c.target || "").trim();
+      if (nick && tgt) out.push({ nickname: nick, target: tgt });
+    }
+    return out;
+  }
+
+  function cleanRoutinesList(list) {
+    if (w.MiniPersonalStore && typeof w.MiniPersonalStore.sanitizeRoutines === "function") {
+      return w.MiniPersonalStore.sanitizeRoutines(list);
+    }
+    var valid = ["torch_off", "music_pause", "set_alarm", "set_timer", "open_app", "volume"];
+    if (!Array.isArray(list)) return defaultRoutinesList();
+    var out = [];
+    for (var i = 0; i < list.length; i++) {
+      var r = list[i];
+      if (!r || !String(r.name || "").trim()) continue;
+      var name = String(r.name).trim();
+      var id = String(r.id || "").trim() || name.toLowerCase().replace(/[^a-z0-9]+/g, "_");
+      var acts = [];
+      var rawActs = Array.isArray(r.actions) ? r.actions : [];
+      for (var j = 0; j < rawActs.length; j++) {
+        var a = rawActs[j];
+        if (!a) continue;
+        var t = String(a.type || "").trim().toLowerCase();
+        var v = String(a.value == null ? "" : a.value).trim();
+        if (valid.indexOf(t) >= 0) acts.push({ type: t, value: v });
+      }
+      if (acts.length) out.push({ id: id, name: name, actions: acts });
+    }
+    return out.length ? out : defaultRoutinesList();
+  }
+
+  function lsReadJson(key, fallback) {
+    try {
+      if (!w.localStorage) return fallback;
+      var raw = w.localStorage.getItem(key);
+      if (!raw) return fallback;
+      return JSON.parse(raw);
+    } catch (e) {
+      return fallback;
+    }
+  }
+
+  function lsWriteJson(key, val) {
+    try {
+      if (w.localStorage) w.localStorage.setItem(key, JSON.stringify(val));
+    } catch (e) {}
+  }
+
+  function getContacts() {
+    var p = P();
+    if (isNative() && p && typeof p.getContacts === "function") {
+      return Promise.resolve(p.getContacts())
+        .then(function (r) {
+          var parsed = [];
+          try { parsed = JSON.parse((r && r.json) || "[]"); } catch (e) {}
+          var clean = cleanContactsList(parsed);
+          lsWriteJson(LS_CONTACTS, clean);
+          return clean;
+        })
+        .catch(function () { return cleanContactsList(lsReadJson(LS_CONTACTS, [])); });
+    }
+    return Promise.resolve(cleanContactsList(lsReadJson(LS_CONTACTS, [])));
+  }
+
+  function saveContacts(list) {
+    var clean = cleanContactsList(list);
+    lsWriteJson(LS_CONTACTS, clean);
+    var p = P();
+    if (isNative() && p && typeof p.saveContacts === "function") {
+      return Promise.resolve(p.saveContacts({ json: JSON.stringify(clean) }))
+        .then(function (r) { return !!(r && r.ok); })
+        .catch(function () { return false; });
+    }
+    return Promise.resolve(true);
+  }
+
+  function getRoutines() {
+    var p = P();
+    if (isNative() && p && typeof p.getRoutines === "function") {
+      return Promise.resolve(p.getRoutines())
+        .then(function (r) {
+          var parsed = null;
+          try { parsed = JSON.parse((r && r.json) || "[]"); } catch (e) {}
+          var clean = cleanRoutinesList(parsed);
+          lsWriteJson(LS_ROUTINES, clean);
+          return clean;
+        })
+        .catch(function () { return cleanRoutinesList(lsReadJson(LS_ROUTINES, null)); });
+    }
+    var local = lsReadJson(LS_ROUTINES, null);
+    var res = cleanRoutinesList(local);
+    if (!local) lsWriteJson(LS_ROUTINES, res);
+    return Promise.resolve(res);
+  }
+
+  function saveRoutines(list) {
+    var clean = cleanRoutinesList(list);
+    lsWriteJson(LS_ROUTINES, clean);
+    var p = P();
+    if (isNative() && p && typeof p.saveRoutines === "function") {
+      return Promise.resolve(p.saveRoutines({ json: JSON.stringify(clean) }))
+        .then(function (r) { return !!(r && r.ok); })
+        .catch(function () { return false; });
+    }
+    return Promise.resolve(true);
+  }
+
+  function runRoutine(name) {
+    var cleanName = String(name || "").trim();
+    if (!cleanName) return Promise.resolve({ ok: false, message: "Routine ka naam khali hai" });
+    var p = P();
+    if (isNative() && p && typeof p.runRoutine === "function") {
+      return Promise.resolve(p.runRoutine({ name: cleanName })).catch(function (e) {
+        return { ok: false, message: String((e && e.message) || e) };
+      });
+    }
+    return getRoutines().then(function (list) {
+      var found = null;
+      for (var i = 0; i < list.length; i++) {
+        if (String(list[i].name || "").toLowerCase() === cleanName.toLowerCase()) { found = list[i]; break; }
+      }
+      if (!found) return { ok: false, message: "Routine '" + cleanName + "' nahi mila" };
+      var steps = found.actions.map(function (a) { return a.type + (a.value ? " " + a.value : ""); }).join(", ");
+      return { ok: true, message: "Browser preview: '" + found.name + "' routine (" + steps + ") APK me chalega" };
+    });
   }
 
   var api = {
@@ -402,11 +639,19 @@
     openMiniPopup: openMiniPopup,
     requestMicPermission: requestMicPermission,
     status: status,
+    getContacts: getContacts,
+    saveContacts: saveContacts,
+    getRoutines: getRoutines,
+    saveRoutines: saveRoutines,
+    runRoutine: runRoutine,
     googleIdToken: googleIdToken,
     webLogin: webLogin,
     matchChatDiagnostic: matchChatDiagnostic,
     formatStatusReport: formatStatusReport,
-    formatPhoneHelp: formatPhoneHelp
+    formatPhoneHelp: formatPhoneHelp,
+    formatCommandCatalog: formatCommandCatalog,
+    getCommandCatalogCategories: getCommandCatalogCategories,
+    getSuggestionChipsForApp: getSuggestionChipsForApp
   };
 
   w.JarvisPhone = api;

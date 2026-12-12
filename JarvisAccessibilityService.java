@@ -1210,7 +1210,14 @@ public class JarvisAccessibilityService extends AccessibilityService {
             Log.d(TAG, "clickResultNamed: matched '" + q + "' score=" + bestScore
                     + " text=" + truncate(String.valueOf(best.getText()), 40)
                     + " top=" + bestTop + " (searchBottom=" + searchBottom + ")");
-            return clickNode(best);
+            if (clickNode(best)) return true;
+            Rect br = new Rect();
+            best.getBoundsInScreen(br);
+            if (br.width() > 8 && br.height() > 8) {
+                Log.d(TAG, "clickResultNamed: clickNode failed, falling back to gesture tap at (" + br.centerX() + "," + br.centerY() + ")");
+                return tap(br.centerX(), br.centerY());
+            }
+            return false;
         }
         Log.d(TAG, "clickResultNamed: no matching row for '" + q + "' (candidates=" + candidates.size()
                 + ", searchBottom=" + searchBottom + ")");

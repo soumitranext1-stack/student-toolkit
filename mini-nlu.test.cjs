@@ -38,11 +38,11 @@ function parseMarkdownExamples(mdPath) {
 
 const examples = parseMarkdownExamples("./docs/NLU_EXAMPLES.md");
 
-test("docs/NLU_EXAMPLES.md contains at least 150 Hinglish test phrases", () => {
-  assert.ok(examples.length >= 150, `Expected >= 150 examples, got ${examples.length}`);
+test("docs/NLU_EXAMPLES.md contains at least 230 Hinglish & real-STT-mistake test phrases", () => {
+  assert.ok(examples.length >= 230, `Expected >= 230 examples, got ${examples.length}`);
 });
 
-test("All 180 Hinglish phrases in docs/NLU_EXAMPLES.md match expected intent, slots, and confidence 0..1", () => {
+test("All 230 Hinglish & real-STT-mistake phrases in docs/NLU_EXAMPLES.md match expected intent, slots, and confidence 0..1", () => {
   for (const ex of examples) {
     const res = MiniNlu.classify(ex.phrase);
     assert.equal(
@@ -219,4 +219,17 @@ test("Step 4 JarvisAccessibilityService ad-skip regex & tokens cover all require
   }
 });
 
-
+test("Step 7 MiniNlu.isCommandHelpQuery and commandCatalog cover 'Kya bol sakta hoon?' and all core intents", () => {
+  for (const phrase of ["Kya bol sakta hoon?", "kya bol sakte hain", "commands batao", "kya kar sakti ho", "help"]) {
+    assert.equal(MiniNlu.isCommandHelpQuery(phrase), true, `Expected help query for "${phrase}"`);
+    const r = MiniNlu.classify(phrase);
+    assert.equal(r.type, "SMALL_TALK");
+    assert.equal(r.slot("action"), "help");
+  }
+  const cat = MiniNlu.commandCatalog();
+  assert.ok(cat.length >= 15, `Expected >=15 NLU intent categories, got ${cat.length}`);
+  const intentTypes = new Set(cat.map((c) => c.intentType));
+  for (const mustHave of ["PLAY_VISIBLE_ITEM", "PLAY_SONG", "OPEN_APP", "SEND_MESSAGE", "SEARCH_IN_APP", "TIMER_ALARM", "STATUS"]) {
+    assert.ok(intentTypes.has(mustHave), `Expected commandCatalog to include ${mustHave}`);
+  }
+});

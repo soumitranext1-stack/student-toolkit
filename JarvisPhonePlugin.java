@@ -66,7 +66,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 @CapacitorPlugin(name = "JarvisPhone")
 public class JarvisPhonePlugin extends Plugin {
     private static final String TAG = "MiniVoice";
-    public static final String BUILD_TAG = "mini-build-2026-12-11-l";
+    public static final String BUILD_TAG = "mini-build-2026-12-11-p";
     public static final String PREFS_NAME = "jarvis_mini_prefs";
     public static final String KEY_NAME = "assistant_name";
     public static final String KEY_CALL_ME = "call_me";
@@ -1391,7 +1391,14 @@ public class JarvisPhonePlugin extends Plugin {
      */
     public static void sendInstagramDmStatic(final Context c, final Handler h, final String name,
                                              final String text, final DmCallback cb) {
-        Log.d(TAG, "sendInstagramDmStatic START: name='" + name + "' textLen=" + (text == null ? 0 : text.length()));
+        final MiniPersonalStore.ContactResolution resolved = MiniPersonalStore.resolveContact(c, name);
+        final String searchTarget = (resolved.target != null && !resolved.target.isEmpty()) ? resolved.target : name;
+        final String displayTarget = resolved.resolvedFromSaved
+                ? (name + " (" + searchTarget + ")")
+                : searchTarget;
+        Log.d(TAG, "sendInstagramDmStatic START: spoken='" + name + "' searchTarget='" + searchTarget
+                + "' resolvedFromSaved=" + resolved.resolvedFromSaved
+                + " textLen=" + (text == null ? 0 : text.length()));
         AccessState.State accSt = AccessState.detect(c);
         if (accSt != AccessState.State.CONNECTED || JarvisAccessibilityService.instance == null) {
             String reason = AccessState.messageForState(accSt);
@@ -1401,8 +1408,8 @@ public class JarvisPhonePlugin extends Plugin {
         }
         ActionResult open = openAppStatic(c, "instagram");
         if (!open.ok) {
-            Log.d(TAG, "sendInstagramDmStatic: Instagram launch failed");
-            cb.done(false, open.message != null ? open.message : "Instagram nahi khul paya");
+            Log.d(TAG, "sendInstagramDmStatic: Step 1 Instagram launch failed");
+            cb.done(false, open.message != null ? ("Step 1 fail: " + open.message) : "Step 1 fail: Instagram app nahi khul paya");
             return;
         }
         final int[] phase = {0};   // 0=inbox kholo, 1=search bar open+type, 2=contact row dabao, 3=composer text+send
@@ -1428,16 +1435,16 @@ public class JarvisPhonePlugin extends Plugin {
                     boolean readable = s.rootForPackage(IG_PKG) != null;
                     String reason;
                     if (!readable) {
-                        reason = "Instagram ki screen Accessibility se padh nahi pa rahi (saamne app: "
+                        reason = "Step 1 fail: Instagram ki screen Accessibility se padh nahi pa rahi (saamne app: "
                                 + (JarvisAccessibilityService.lastExternalPkg.isEmpty() ? "pata nahi" : JarvisAccessibilityService.lastExternalPkg) + ")";
                     } else if (phase[0] == 0) {
-                        reason = "Instagram me Messages/Inbox tab nahi mila";
+                        reason = "Step 2 fail: Instagram me Messages ya Inbox button nahi mila";
                     } else if (phase[0] == 1) {
-                        reason = "Instagram inbox me Search box nahi mila ya naam likh nahi paya";
+                        reason = "Step 3 fail: Instagram inbox me Search box nahi mila ya '" + searchTarget + "' type nahi ho paya";
                     } else if (phase[0] == 2) {
-                        reason = "Instagram search me '" + name + "' naam ka contact nahi mila";
+                        reason = "Step 4 fail: Instagram search me '" + displayTarget + "' naam ka contact nahi mila";
                     } else {
-                        reason = "Chat khul gayi par message likhne ka box nahi mila";
+                        reason = "Step 5 fail: Chat khul gayi par message box me text nahi likha gaya";
                     }
                     Log.d(TAG, "sendInstagramDmStatic TIMEOUT at phase=" + phase[0] + " readable=" + readable + " reason=" + reason);
                     cb.done(false, reason);
@@ -1465,8 +1472,8 @@ public class JarvisPhonePlugin extends Plugin {
                         boolean hasAnyEdit = hasSearchEdit || s.hasEdit(IG_PKG, "");
                         if (hasAnyEdit) {
                             String hint = hasSearchEdit ? "search" : "";
-                            if (s.typeInto(IG_PKG, hint, name)) {
-                                Log.d(TAG, "DM phase 1: typed '" + name + "' into search box");
+                            if (s.typeInto(IG_PKG, hint, searchTarget)) {
+                                Log.d(TAG, "DM phase 1: typed '" + searchTarget + "' into search box");
                                 advanced = true;
                             }
                         } else {
@@ -1483,11 +1490,15 @@ public class JarvisPhonePlugin extends Plugin {
                     } else if (phase[0] == 2) {
                         // Search results load hone ke liye 1.6s ruko
                         if (System.currentTimeMillis() - phaseSince[0] > 1600) {
-                            if (s.clickResultNamed(IG_PKG, name)) {
-                                Log.d(TAG, "DM phase 2: clicked contact row for '" + name + "'");
+                            boolean clickedRow = s.clickResultNamed(IG_PKG, searchTarget);
+                            if (!clickedRow && resolved.resolvedFromSaved && name != null && !name.equalsIgnoreCase(searchTarget)) {
+                                clickedRow = s.clickResultNamed(IG_PKG, name);
+                            }
+                            if (clickedRow) {
+                                Log.d(TAG, "DM phase 2: clicked contact row for '" + displayTarget + "'");
                                 advanced = true;
                             } else {
-                                Log.d(TAG, "DM phase 2[try=" + tries[0] + "]: contact row '" + name + "' not found yet");
+                                Log.d(TAG, "DM phase 2[try=" + tries[0] + "]: contact row '" + displayTarget + "' not found yet");
                             }
                         }
                     } else if (phase[0] == 3) {
@@ -1499,13 +1510,24 @@ public class JarvisPhonePlugin extends Plugin {
                                     @Override
                                     public void run() {
                                         JarvisAccessibilityService s2 = JarvisAccessibilityService.instance;
-                                        boolean sent = false;
-                                        if (s2 != null) {
-                                            sent = s2.clickInstagramSend(IG_PKG);
+                                        boolean sent = s2 != null && s2.clickInstagramSend(IG_PKG);
+                                        Log.d(TAG, "DM phase 3: send attempt1=" + sent);
+                                        if (sent) {
+                                            finished[0] = true;
+                                            cb.done(true, null);
+                                            return;
                                         }
-                                        Log.d(TAG, "DM phase 3: send clicked=" + sent);
-                                        finished[0] = true;
-                                        cb.done(sent, sent ? null : "Text likh diya par Send button nahi mila");
+                                        // Retry Send button once after 600ms (some IG builds enable Send slightly later)
+                                        h.postDelayed(new Runnable() {
+                                            @Override
+                                            public void run() {
+                                                JarvisAccessibilityService s3 = JarvisAccessibilityService.instance;
+                                                boolean sent2 = s3 != null && s3.clickInstagramSend(IG_PKG);
+                                                Log.d(TAG, "DM phase 3: send attempt2=" + sent2);
+                                                finished[0] = true;
+                                                cb.done(sent2, sent2 ? null : "Step 6 fail: Message likh diya par Send button nahi mila");
+                                            }
+                                        }, 600L);
                                     }
                                 }, 800L);
                                 return;
@@ -1995,6 +2017,185 @@ public class JarvisPhonePlugin extends Plugin {
         call.resolve(r);
     }
 
+    /* ---------------- Step 6: Nicknames (mini_contacts) & Routines (mini_routines) ---------------- */
+
+    @PluginMethod
+    public void getContacts(PluginCall call) {
+        JSObject r = new JSObject();
+        r.put("json", MiniPersonalStore.getContactsJson(ctx()));
+        call.resolve(r);
+    }
+
+    @PluginMethod
+    public void saveContacts(PluginCall call) {
+        String json = call.getString("json", "[]");
+        boolean ok = MiniPersonalStore.saveContactsJson(ctx(), json);
+        JSObject r = new JSObject();
+        r.put("ok", ok);
+        r.put("json", MiniPersonalStore.getContactsJson(ctx()));
+        call.resolve(r);
+    }
+
+    @PluginMethod
+    public void getRoutines(PluginCall call) {
+        JSObject r = new JSObject();
+        r.put("json", MiniPersonalStore.getRoutinesJson(ctx()));
+        call.resolve(r);
+    }
+
+    @PluginMethod
+    public void saveRoutines(PluginCall call) {
+        String json = call.getString("json", "[]");
+        boolean ok = MiniPersonalStore.saveRoutinesJson(ctx(), json);
+        JSObject r = new JSObject();
+        r.put("ok", ok);
+        r.put("json", MiniPersonalStore.getRoutinesJson(ctx()));
+        call.resolve(r);
+    }
+
+    @PluginMethod
+    public void runRoutine(PluginCall call) {
+        String name = call.getString("name", "");
+        MiniPersonalStore.Routine found = null;
+        for (MiniPersonalStore.Routine rt : MiniPersonalStore.loadRoutines(ctx())) {
+            if (rt.name.equalsIgnoreCase(name.trim())) {
+                found = rt;
+                break;
+            }
+        }
+        if (found == null) {
+            done(call, false, "Routine '" + name + "' nahi mila");
+            return;
+        }
+        String summary = executeRoutineStatic(ctx(), main, found);
+        done(call, true, summary);
+    }
+
+    /**
+     * Executes every action in a MiniPersonalStore.Routine in order
+     * (torch_off, music_pause, set_alarm HH:MM, set_timer N, open_app X, volume N).
+     */
+    public static String executeRoutineStatic(final Context c, final Handler h, final MiniPersonalStore.Routine routine) {
+        if (c == null || routine == null || routine.actions.isEmpty()) {
+            return "Routine me koi action nahi hai.";
+        }
+        final Context appCtx = c.getApplicationContext();
+        List<String> doneSteps = new ArrayList<String>();
+        long intentDelayMs = 0L;
+
+        for (final MiniPersonalStore.RoutineAction act : routine.actions) {
+            if (act == null || act.type == null) continue;
+            Log.d(TAG, "executeRoutineStatic[" + routine.name + "]: type=" + act.type + " val='" + act.value + "'");
+            try {
+                if (MiniPersonalStore.ACT_TORCH_OFF.equals(act.type)) {
+                    setTorchStatic(appCtx, false);
+                    doneSteps.add("torch off");
+                } else if (MiniPersonalStore.ACT_MUSIC_PAUSE.equals(act.type)) {
+                    dispatchMediaStatic(appCtx, "pause");
+                    doneSteps.add("music pause");
+                } else if (MiniPersonalStore.ACT_VOLUME.equals(act.type)) {
+                    int pct = 20;
+                    try {
+                        pct = Integer.parseInt(act.value.replaceAll("[^0-9]", ""));
+                    } catch (Exception ignored) {
+                    }
+                    if (pct < 0) pct = 0;
+                    if (pct > 100) pct = 100;
+                    setVolumePercentStatic(appCtx, pct, AudioManager.STREAM_MUSIC);
+                    doneSteps.add("volume " + pct + "%");
+                } else if (MiniPersonalStore.ACT_SET_TIMER.equals(act.type)) {
+                    int mins = 25;
+                    try {
+                        mins = Integer.parseInt(act.value.replaceAll("[^0-9]", ""));
+                    } catch (Exception ignored) {
+                    }
+                    if (mins <= 0) mins = 25;
+                    final int secs = mins * 60;
+                    final long d = intentDelayMs;
+                    intentDelayMs += 450L;
+                    Runnable runTimer = new Runnable() {
+                        @Override
+                        public void run() {
+                            try {
+                                Intent ti = new Intent(android.provider.AlarmClock.ACTION_SET_TIMER);
+                                ti.putExtra(android.provider.AlarmClock.EXTRA_LENGTH, secs);
+                                ti.putExtra(android.provider.AlarmClock.EXTRA_SKIP_UI, true);
+                                ti.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                                appCtx.startActivity(ti);
+                            } catch (Exception e) {
+                                Log.d(TAG, "routine set_timer error: " + e.getMessage());
+                            }
+                        }
+                    };
+                    if (h != null && d > 0L) h.postDelayed(runTimer, d);
+                    else runTimer.run();
+                    doneSteps.add(mins + " min timer");
+                } else if (MiniPersonalStore.ACT_SET_ALARM.equals(act.type)) {
+                    int hh = 7;
+                    int mm = 0;
+                    try {
+                        String[] parts = act.value.split(":");
+                        if (parts.length >= 1) hh = Integer.parseInt(parts[0].replaceAll("[^0-9]", ""));
+                        if (parts.length >= 2) mm = Integer.parseInt(parts[1].replaceAll("[^0-9]", ""));
+                    } catch (Exception ignored) {
+                    }
+                    if (hh < 0 || hh > 23) hh = 7;
+                    if (mm < 0 || mm > 59) mm = 0;
+                    final int fH = hh;
+                    final int fM = mm;
+                    final long d = intentDelayMs;
+                    intentDelayMs += 450L;
+                    Runnable runAlarm = new Runnable() {
+                        @Override
+                        public void run() {
+                            try {
+                                Intent ai = new Intent(android.provider.AlarmClock.ACTION_SET_ALARM);
+                                ai.putExtra(android.provider.AlarmClock.EXTRA_HOUR, fH);
+                                ai.putExtra(android.provider.AlarmClock.EXTRA_MINUTES, fM);
+                                ai.putExtra(android.provider.AlarmClock.EXTRA_SKIP_UI, true);
+                                ai.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                                appCtx.startActivity(ai);
+                            } catch (Exception e) {
+                                Log.d(TAG, "routine set_alarm error: " + e.getMessage());
+                            }
+                        }
+                    };
+                    if (h != null && d > 0L) h.postDelayed(runAlarm, d);
+                    else runAlarm.run();
+                    doneSteps.add(String.format(Locale.ENGLISH, "alarm %02d:%02d", fH, fM));
+                } else if (MiniPersonalStore.ACT_OPEN_APP.equals(act.type) && !act.value.isEmpty()) {
+                    final String appNm = act.value;
+                    final long d = intentDelayMs + 250L;
+                    intentDelayMs += 550L;
+                    Runnable runApp = new Runnable() {
+                        @Override
+                        public void run() {
+                            openAppStatic(appCtx, appNm);
+                        }
+                    };
+                    if (h != null) h.postDelayed(runApp, d);
+                    else runApp.run();
+                    doneSteps.add(appNm + " open");
+                }
+            } catch (Exception e) {
+                Log.d(TAG, "executeRoutineStatic action error: " + e.getMessage());
+            }
+        }
+
+        if (doneSteps.isEmpty()) {
+            return routine.name + " routine me koi valid action nahi mila.";
+        }
+        StringBuilder sb = new StringBuilder();
+        sb.append(routine.name).append(" routine chala diya: ");
+        for (int i = 0; i < doneSteps.size(); i++) {
+            if (i > 0) sb.append(", ");
+            sb.append(doneSteps.get(i));
+        }
+        sb.append(".");
+        Log.d(TAG, "executeRoutineStatic DONE: " + sb.toString());
+        return sb.toString();
+    }
+
     /* ---------------- Full-Phone Voice Control Static Automations ---------------- */
 
     /** WhatsApp (normal ya Business) khol kar contact dhoondh kar message bhejta hai. */
@@ -2271,7 +2472,7 @@ public class JarvisPhonePlugin extends Plugin {
             }
             return new ActionResult(false, "Sound settings khol di hai, wahan se silent kar lo", null);
         } catch (Exception e) {
-            return new ActionResult(false, "Ringer mode nahi badal paya", null);
+            return new ActionResult(false, "Do Not Disturb permission ke bina ringer mode nahi badal paya", null);
         }
     }
 
@@ -2279,14 +2480,14 @@ public class JarvisPhonePlugin extends Plugin {
     public static ActionResult setVolumePercentStatic(Context c, int percent, int streamType) {
         try {
             AudioManager am = (AudioManager) c.getSystemService(Context.AUDIO_SERVICE);
-            if (am == null) return new ActionResult(false, "Volume control nahi mila", null);
+            if (am == null) return new ActionResult(false, "Audio service nahi mili", null);
             int p = Math.max(0, Math.min(100, percent));
             int max = am.getStreamMaxVolume(streamType);
             int target = Math.round((max * p) / 100f);
             am.setStreamVolume(streamType, target, AudioManager.FLAG_SHOW_UI);
             return new ActionResult(true, "Volume " + p + " percent kar diya", null);
         } catch (Exception e) {
-            return new ActionResult(false, "Volume set nahi ho paya", null);
+            return new ActionResult(false, "Audio service busy hai — volume set nahi ho paya", null);
         }
     }
 

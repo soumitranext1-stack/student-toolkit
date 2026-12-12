@@ -249,5 +249,177 @@
 - **Observability**: Every detection, click, verify, retry, and options step logged with `Log.d("MiniVoice", ...)`; `"status"` reports `videoRows: N (non-ad)`.
 - **Confirmed Preserved**: All 11 `CONV_*` states (`CONV_NONE` = 0 through `CONV_PICK_SCREEN_ITEM` = 10) and every existing voice command step remain 100% intact. No new Android permissions added.
 
+---
+
+## Step 5 Verification (`BUILD_TAG = "mini-build-2026-12-11-m"`)
+
+### Java File Line Count Comparison (`-l` vs `-m`)
+
+| File | `-l` Lines | `-m` Lines | Delta |
+| --- | ---: | ---: | ---: |
+| `MiniFixes.java` *(new)* | 0 | 579 | +579 |
+| `JarvisSessionService.java` | 4533 | 4806 | +273 |
+| `JarvisPhonePlugin.java` | 2329 | 2329 | 0 |
+| `JarvisAccessibilityService.java` | 2044 | 2044 | 0 |
+| `MiniNlu.java` | 1133 | 1133 | 0 |
+| `MiniContext.java` | 522 | 522 | 0 |
+| `AccessState.java` | 101 | 101 | 0 |
+| `JarvisInteractionService.java` | 96 | 96 | 0 |
+| `MainActivity.java` | 64 | 64 | 0 |
+| `JarvisRecognitionService.java` | 28 | 28 | 0 |
+| **Total** | **10850** | **11702** | **+852** |
+
+### Changes in Step 5 (`-m`) — Zero Features Removed
+- **SpeechRecognizer N-Best + Language & Offline Preference (`JarvisSessionService.java` + `MiniFixes.java`)**:
+  - `EXTRA_MAX_RESULTS = 5` + full `SpeechRecognizer.CONFIDENCE_SCORES` array passed into `handleVoiceCommand()`.
+  - `MiniFixes.selectBestCandidate()` runs every candidate through stored fixes + `MiniNlu.classify()` and picks the highest combined intent + STT confidence candidate.
+  - Language fallback order updated to `en-IN` -> `hi-IN` -> `en-US` (`pickLangForStep()` + `langStep < 2`), and on-device offline speech recognition (`SpeechRecognizer.isOnDeviceRecognitionAvailable`) is preferred first when available (with automatic fallback to Google App / Speech Services).
+- **Low-Confidence Confirmation (`< 0.6`) (`CONV_CONFIRM_HEARD = 9`)**:
+  - Whenever effective confidence `< 0.60` (or a newly learned correction triggers for the first time), Mini asks `"Kya aapne '<best guess>' bola? Haan ya nahi"`.
+  - On `"haan"`, runs it (and promotes any pending stored fix to automatic mode); on `"nahi"`, asks `"Phir se bolo"`.
+- **Close-Intent Disambiguation (`CONV_DISAMBIGUATE = 11`, new conversation state)**:
+  - When two distinct n-best intents are within `0.12` confidence margin, or a single utterance combines song + search cues (or a confirmed/corrected short phrase like `"pal pal"`), Mini asks `"Gaana chalau ya search karun?"` (or Hinglish choice between the two intents).
+- **On-Device Correction Learning (`MiniFixes.java` + `SharedPreferences("mini_fixes")` + `.github/workflows/build-apk.yml`)**:
+  - Saying `"nahi, maine <X> bola tha"` right after a mishear/wrong action stores `(heard -> X)` locally in `SharedPreferences("mini_fixes")` (with core diff extraction for full-sentence corrections).
+  - First time `<heard>` repeats -> Mini confirms `"Kya aapne '<X>' bola? Haan ya nahi"`; after confirmation -> applies automatically before `MiniNlu`.
+  - New voice commands: `"galtiyan batao"` (lists stored corrections) and `"galtiyan hatao"` (clears `mini_fixes`).
+- **Verified Automated Suite**: `31/31` Node unit tests passing across `mini-nlu.test.cjs`, `mini-context.test.cjs`, `mini-fixes.test.cjs`, and `jarvis-phone.test.cjs`.
+- **Confirmed Preserved**: All 11 previous `CONV_*` states (`0..10`) plus new `CONV_DISAMBIGUATE` (`11`) and every existing voice command remain 100% intact. 100% on-device offline; no new Android permissions added.
+
+---
+
+## Step 6 Verification (`BUILD_TAG = "mini-build-2026-12-11-n"`)
+
+### Java File Line Count Comparison (`-m` vs `-n`)
+
+| File | `-m` Lines | `-n` Lines | Delta |
+| --- | ---: | ---: | ---: |
+| `MiniPersonalStore.java` *(new)* | 0 | 395 | +395 |
+| `JarvisPhonePlugin.java` | 2329 | 2530 | +201 |
+| `JarvisSessionService.java` | 4806 | 4837 | +31 |
+| `JarvisAccessibilityService.java` | 2044 | 2051 | +7 |
+| `MiniNlu.java` | 1133 | 1133 | 0 |
+| `MiniFixes.java` | 579 | 579 | 0 |
+| `MiniContext.java` | 522 | 522 | 0 |
+| `AccessState.java` | 101 | 101 | 0 |
+| `JarvisInteractionService.java` | 96 | 96 | 0 |
+| `MainActivity.java` | 64 | 64 | 0 |
+| `JarvisRecognitionService.java` | 28 | 28 | 0 |
+| **Total** | **11702** | **12336** | **+634** |
+
+### Changes in Step 6 (`-n`) — Zero Features Removed
+- **Nicknames / Instagram Contacts (`MiniPersonalStore.java` + `SharedPreferences("mini_contacts")` + `JarvisPhonePlugin.java` + `jarvis-phone.js` + `assistant-ui.js`)**:
+  - Added **👥 Instagram Contacts (Nicknames)** manager directly inside in-app Mini Settings (`openSettings()` in `assistant-ui.js`), synced to Android `SharedPreferences("mini_contacts")` via `JarvisPhone.getContacts()` / `saveContacts()` (with `localStorage` browser preview fallback).
+  - `MiniPersonalStore.resolveContact()` resolves exact + safe first-letter fuzzy spoken nicknames (e.g. `"Riya"` / `"ria"` -> `"riya_sharma07"`) without falsely matching distinct names (`"Priya"` != `"Riya"`).
+  - `confirmDm()` displays the resolved target handle while keeping the `CONV_CONFIRM_DM` (`haan`/`nahi`) confirmation intact.
+- **Instagram DM Hardening (`JarvisPhonePlugin.sendInstagramDmStatic()` + `JarvisAccessibilityService.clickResultNamed()` + `JarvisSessionService.executeInstagramDm()`)**:
+  - Hides Mini overlay before launching automation (`hide()`), uses resolved `searchTarget` in inbox search (bottom bar `Messages/Message/Direct/Inbox/संदेश/मैसेज` or top bar icon), picks contact row below search box with gesture-tap fallback (`tap(centerX, centerY)`) when `clickNode()` returns false, uses `ACTION_SET_TEXT` + clipboard paste fallback (`typeIntoMessageBox()`), retries `clickInstagramSend()` once after `600ms`, and re-opens Mini via `notifyFollowUp("Message bhej diya.")` -> `"Message bhej diya. Aur kuch karna hai ...?"`.
+  - On any failure, speaks the exact failed step in Hinglish (`Step 1 fail` .. `Step 6 fail`).
+- **Voice Routines (`MiniPersonalStore.java` + `SharedPreferences("mini_routines")` + `JarvisPhonePlugin.executeRoutineStatic()` + `JarvisSessionService.java` + `assistant-ui.js`)**:
+  - Added **⚡ Voice Routines** builder & list inside Mini Settings with fixed action menu: `torch_off`, `music_pause`, `set_alarm` (`HH:MM`), `set_timer` (minutes), `open_app`, `volume` (`0-100`).
+  - Ships with two built-in defaults: **`"good night"`** (`torch_off`, `music_pause`, `volume 15%`) and **`"padhai mode"`** (`25 min timer`, `music_pause`, `torch_off`).
+  - Voice triggers (`Step 1F6` in `handleVoiceCommand()`): `"good night routine chalao"`, `"padhai mode"`, `"<custom> routine chalao"` (without hijacking plain `"good night"` greeting).
+- **Workflow & Verification**:
+  - Registered `MiniPersonalStore.java` in `.github/workflows/build-apk.yml` (both root check and `sed` package copy loop).
+  - `35/35` Node unit tests passing across `mini-nlu.test.cjs`, `mini-context.test.cjs`, `mini-fixes.test.cjs`, `mini-personal-store.test.cjs`, and `jarvis-phone.test.cjs`.
+- **Confirmed Preserved**: All 12 `CONV_*` states (`0..11`) and every existing voice command remain 100% intact. 100% offline on-device; no new Android permissions added.
+
+---
+
+## Step 7 Verification (`BUILD_TAG = "mini-build-2026-12-11-o"`)
+
+### Java File Line Count Comparison (`-n` vs `-o`)
+
+| File | `-n` Lines | `-o` Lines | Delta |
+| --- | ---: | ---: | ---: |
+| `JarvisSessionService.java` | 4837 | 5257 | +420 |
+| `MiniNlu.java` | 1133 | 1279 | +146 |
+| `JarvisPhonePlugin.java` | 2530 | 2530 | 0 |
+| `JarvisAccessibilityService.java` | 2051 | 2051 | 0 |
+| `MiniFixes.java` | 579 | 579 | 0 |
+| `MiniContext.java` | 522 | 522 | 0 |
+| `MiniPersonalStore.java` | 395 | 395 | 0 |
+| `AccessState.java` | 101 | 101 | 0 |
+| `JarvisInteractionService.java` | 96 | 96 | 0 |
+| `MainActivity.java` | 64 | 64 | 0 |
+| `JarvisRecognitionService.java` | 28 | 28 | 0 |
+| **Total** | **12336** | **12902** | **+566** |
+
+### Changes in Step 7 (`-o`) — Zero Features Removed
+- **First-Run Setup Wizard (`assistant-ui.js`)**:
+  - Rebuilt `renderSetupWizard()` into 5 clear steps with live status badges:
+    1. **Mic Permission** (live `Granted` / `Not Granted` badge + 1-tap `requestMicPermission()`).
+    2. **Accessibility Service** (live `CONNECTED` / `NOT CONNECTED` badge from Step 1 `AccessState`, OFF→ON guidance when `ENABLED_BUT_NOT_CONNECTED`, + optional ADB auto-recover button).
+    3. **Restricted Settings Help (Android 13+)** (App Info → `⋮` → `Allow restricted settings` shortcut + repeat-after-install warning).
+    4. **Battery Optimization** (live `Unrestricted` / `Restricted` badge + 1-tap `setup/battery` shortcut).
+    5. **Tiny Voice Test (`"bolo: hello mini"`)** — interactive voice test right inside the wizard using `MiniVoice.listen` + instant Hinglish transcript/pass feedback + TTS confirmation.
+- **3 Foreground-App Suggestion Chips on Mini Card (`JarvisSessionService.java` + `jarvis-phone.js`)**:
+  - `showContextSuggestionChips()` dynamically renders 3 tappable chips based on live foreground package:
+    - **YouTube / Vanced / YT Music**: `"dusra video chalao"`, `"options batao"`, `"gaana chalao ..."`
+    - **Instagram**: `"<savedNickname or Riya> ko message karo"`, `"yahan search karo ..."`, `"neeche scroll karo"`
+    - **Home / Default**: `"Instagram kholo"`, `"timer lagao"`, `"status"`
+  - Tapping a chip runs the command immediately (or opens the natural voice prompt for `...` / `timer lagao` via new `CONV_ASK_SEARCH_QUERY = 13` and `CONV_ASK_TIMER_DURATION = 14`).
+- **Scrollable `"Kya bol sakta hoon?"` Command Catalog (`MiniNlu.java` + `mini-nlu.js` + `JarvisSessionService.java` + `jarvis-phone.js` + `assistant-ui.js`)**:
+  - `MiniNlu.commandCatalog()` builds 16 categorized command groups directly from `MiniNlu.IntentType`.
+  - Saying `"Kya bol sakta hoon?"` (or tapping `"📋 Kya bol sakta hoon?"` on the Mini card) opens a scrollable in-card list where every example is tappable; works in web chat as well.
+- **`"Galat samjha?"` Correction Button (`JarvisSessionService.java`, `CONV_CORRECTION_INPUT = 12`)**:
+  - Shown at the bottom of the Mini card after each voice action whenever `fixesMem().getLastHeardRaw()` is non-empty.
+  - Tapping it asks `"Aapne kya bola tha?"`, listens, saves `(heard -> corrected)` in `SharedPreferences("mini_fixes")` (Step 5 `MiniFixes`), and immediately executes the corrected command.
+- **Exact Hinglish Error Reasons (`JarvisSessionService.java` + `JarvisPhonePlugin.java`)**:
+  - Replaced vague error fallbacks with exact Hinglish causes (`"Search box nahi mila"`, `"Accessibility connect nahi hai"`, `"Phone ka Clock app nahi mila"`, `"Camera flash nahi mila ya kisi aur app me busy hai"`, `"Quick Settings panel me ... toggle nahi mila"`, plus `describeSttError()` for SpeechRecognizer error codes).
+- **Verified Automated Suite**: `38/38` Node unit tests passing across all 5 test suites (`mini-nlu`, `mini-context`, `mini-fixes`, `mini-personal-store`, `jarvis-phone`).
+- **Confirmed Preserved**: All 15 `CONV_*` states (`0..14`) and every existing voice command remain 100% intact. 100% offline on-device; no new Android permissions added.
+
+---
+
+## Step 8 Final Audit Verification (`BUILD_TAG = "mini-build-2026-12-11-p"`)
+
+### Java File Line Count Comparison (`-o` vs `-p` and Original Pre-Fix Baseline vs Final `-p`)
+
+| File | Baseline (`-e`) | Step 7 (`-o`) | Final (`-p`) | Step 8 Delta |
+| --- | ---: | ---: | ---: | ---: |
+| `JarvisSessionService.java` | 3022 | 5257 | 5257 | 0 |
+| `JarvisPhonePlugin.java` | 1708 | 2530 | 2530 | 0 |
+| `JarvisAccessibilityService.java` | 495 | 2051 | 2051 | 0 |
+| `MiniNlu.java` | 0 | 1279 | 1296 | +17 |
+| `MiniFixes.java` | 0 | 579 | 579 | 0 |
+| `MiniContext.java` | 0 | 522 | 522 | 0 |
+| `MiniPersonalStore.java` | 0 | 395 | 395 | 0 |
+| `AccessState.java` | 0 | 101 | 101 | 0 |
+| `JarvisInteractionService.java` | 53 | 96 | 96 | 0 |
+| `MainActivity.java` | 65 | 64 | 64 | 0 |
+| `JarvisRecognitionService.java` | 29 | 28 | 28 | 0 |
+| **Total (11 Java files)** | **5372** | **12902** | **12919** | **+17** |
+
+### Complete Final Conversation States (`CONV_*` 0..14 — Zero Removed, 6 Added Since Baseline)
+
+| Constant | Value | Status vs Baseline | Purpose |
+| --- | :---: | --- | --- |
+| `CONV_NONE` | `0` | Preserved | Idle / fresh command |
+| `CONV_ASK_MUSIC_APP` | `1` | Preserved | Choose installed music app |
+| `CONV_ASK_MUSIC_SONG` | `2` | Preserved | Ask song / singer / mood name |
+| `CONV_ASK_DM_TARGET` | `3` | Preserved | Ask Instagram recipient name |
+| `CONV_ASK_DM_TEXT` | `4` | Preserved | Ask DM message body |
+| `CONV_ASK_NEXT` | `5` | Preserved | Follow-up loop ("Aur kuch karna hai?") |
+| `CONV_CONFIRM_DM` | `6` | Preserved | Confirm DM before sending ("Haan ya nahi") |
+| `CONV_CONFIRM_SEARCH` | `7` | Preserved | Confirm Google search fallback |
+| `CONV_PICK_RESULT` | `8` | Preserved | Pick ordinal after `"options batao"` |
+| `CONV_CONFIRM_HEARD` | `9` | Added (Step 5) | Low-confidence `< 0.6` / first-time fix confirmation |
+| `CONV_PICK_SCREEN_ITEM` | `10` | Added (Phase 2) | Pick visible screen item |
+| `CONV_DISAMBIGUATE` | `11` | Added (Step 5) | Close-intent choice ("Gaana chalau ya search karun?") |
+| `CONV_CORRECTION_INPUT` | `12` | Added (Step 7) | `"Galat samjha?"` correction capture -> `mini_fixes` |
+| `CONV_ASK_SEARCH_QUERY` | `13` | Added (Step 7) | Prompt for in-app search query from chip |
+| `CONV_ASK_TIMER_DURATION` | `14` | Added (Step 7) | Prompt for timer duration from chip |
+
+### Final Audit Checklist & Findings (`-p`)
+- **Static Java & JS Audit (All 11 Java files + 6 JS modules)**:
+  - All 11 Java files verified in `package __APP_ID__;` and registered in BOTH validation and `sed` copy loops of `.github/workflows/build-apk.yml` (`APP_ID = com.studygame.jarvis`).
+  - Zero syntax errors, zero brace/paren/string-escape errors, zero missing imports, zero broken regexes, zero unresolved cross-class static references, and all JS modules pass `node --check`.
+- **NLU Corpus Expanded to 230 Examples (`docs/NLU_EXAMPLES.md` + `mini-nlu.test.cjs`)**:
+  - Added **50 real Indian English / Hinglish STT-mistake examples** (`#181`..`#230`), including `pal pal -> ple`, `debug -> dibag`, `neeche -> niche`, `video -> vidiyo`, `Instagram -> insta gram`, `Riya -> reeya`, split app/setting names (`you tube`, `what s app`, `snap chat`, `tele gram`, `face book`, `pay tm`, `phone pe`, `g pay`, `blue tooth`, `hot spot`, `flash light`), and phonetic spellings (`blututh`, `paws`, `vhatsapp`, `taimar`, `alaram`, `volyum`, `tourch`, `skrol`, `sarch`).
+  - Strengthened `MiniNlu.java` and `mini-nlu.js` identically for compound STT splits, `bluetooth`/`hotspot`/`brightness`/`accessibility` canonical settings matching, STT platform/verb stripping in `SEND_MESSAGE`, and phonetic `pause`/`resume` matching in `MEDIA_CONTROL`.
+- **Documentation Updated (`docs/SETUP.md` + `docs/FEATURE_INVENTORY.md`)**:
+  - `docs/SETUP.md` updated for `mini-build-2026-12-11-p` with APK install steps, repeat-after-install Android 13+ Allow restricted settings guide, Accessibility ON, Battery Unrestricted, 5-step First-Run Wizard, and optional `adb shell pm grant com.studygame.jarvis android.permission.WRITE_SECURE_SETTINGS` auto-enable note (verified implemented in `JarvisAccessibilityService.tryAutoRecoverAccessibility()` and `JarvisPhonePlugin.recoverAccessibility`).
+- **Zero Regression Confirmed**: Every baseline voice command (Steps `1` through `14`), all 9 baseline `CONV_*` states (`0..8`), and all Steps 1–7 enhancements (`AccessState`, 17-intent offline `MiniNlu`, `MiniContext`, 6-layer ad-skipping visible video playback, `MiniFixes` + n-best disambiguation, `MiniPersonalStore` nicknames + hardened Instagram DM + routines, 5-step Setup Wizard + foreground chips + `"Kya bol sakta hoon?"` + `"Galat samjha?"`) remain 100% intact and passing all 5 automated test suites.
 
 

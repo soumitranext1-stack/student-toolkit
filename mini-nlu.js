@@ -100,7 +100,7 @@ putAll("last", ["last", "aakhri", "akhri", "aakhiri", "akhiri"]);
 putAll("chalao", ["chalao", "chalau", "chalu", "chaloo", "chala", "chla", "play", "lagao", "laga", "bajao", "baja", "sunao", "suna"]);
 putAll("kholo", ["kholo", "khol", "kholdo", "kholde", "kholna", "open", "launch"]);
 putAll("bhejo", ["bhejo", "bhej", "bhejna", "vaj", "vej", "bhaj", "send"]);
-putAll("message", ["message", "massage", "msage", "masage", "msg", "dm", "text"]);
+putAll("message", ["message", "massage", "msage", "masage", "mesage", "messege", "messej", "mesaj", "msg", "dm", "text"]);
 putAll("search", ["search", "sarch", "serch", "dhundo", "khojo"]);
 putAll("scroll", ["scroll", "skrol", "scrol", "skroll"]);
 putAll("swipe", ["swipe", "swaip", "svaip"]);
@@ -110,14 +110,16 @@ putAll("youtube", ["youtube", "utube", "yutyub", "yt"]);
 putAll("vanced", ["vanced", "vanished", "vanish", "vance", "banced", "bance", "vansh"]);
 putAll("revanced", ["revanced", "revanished", "rvx"]);
 putAll("spotify", ["spotify", "spotifi", "spotfy", "ispotify"]);
-putAll("instagram", ["instagram", "insta", "instgram", "instagrm"]);
-putAll("whatsapp", ["whatsapp", "watsapp", "whatsap", "vhatsapp", "vhatsaep", "watsp"]);
+putAll("instagram", ["instagram", "insta", "instgram", "instagrm", "instagaram"]);
+putAll("whatsapp", ["whatsapp", "watsapp", "whatsap", "watsap", "whatsp", "vhatsapp", "vhatsaep", "watsp"]);
+putAll("pause", ["pause", "paws", "paush", "paus"]);
+putAll("resume", ["resume", "rezyum", "rijyum", "resum"]);
 
 putAll("debug", ["debug", "dibag", "debag", "deebag", "diagnose", "dayagnos", "diagnos"]);
 putAll("status", ["status", "stetas", "statas", "stetus"]);
 putAll("torch", ["torch", "tourch", "torcha", "flashlight"]);
 putAll("volume", ["volume", "volyum", "awaaz", "awaz", "aawaz"]);
-putAll("bluetooth", ["bluetooth", "blutooth", "blututh"]);
+putAll("bluetooth", ["bluetooth", "blutooth", "blututh", "blutoth"]);
 putAll("battery", ["battery", "baitri", "batry"]);
 putAll("timer", ["timer", "taimar"]);
 putAll("alarm", ["alarm", "alaram"]);
@@ -198,11 +200,22 @@ function cleanRaw(raw) {
   s = s.replace(/^(?:hey|ok|okay|hi|hello|oye|suno)\s+(?:mini|jarvis)\s+/, "");
   s = s.replace(/^(?:mini|jarvis)\s+/, "").trim();
   s = s.replace(/\byou\s+tube\b/g, "youtube");
+  s = s.replace(/\binsta\s+gram\b/g, "instagram");
   s = s.replace(/\bwhats\s+app\b/g, "whatsapp");
+  s = s.replace(/\bwhat\s+s\s+app\b/g, "whatsapp");
+  s = s.replace(/\bsnap\s+chat\b/g, "snapchat");
+  s = s.replace(/\btele\s+gram\b/g, "telegram");
+  s = s.replace(/\bface\s+book\b/g, "facebook");
+  s = s.replace(/\bpay\s+tm\b/g, "paytm");
+  s = s.replace(/\bphone\s+pe\b/g, "phonepe");
+  s = s.replace(/\bg\s+pay\b/g, "gpay");
   s = s.replace(/\bre\s+vanced\b/g, "revanced");
   s = s.replace(/\bre\s+vanished\b/g, "revanced");
   s = s.replace(/\bwi\s+fi\b/g, "wifi");
   s = s.replace(/\bwai\s+fai\b/g, "wifi");
+  s = s.replace(/\bblue\s+tooth\b/g, "bluetooth");
+  s = s.replace(/\bhot\s+spot\b/g, "hotspot");
+  s = s.replace(/\bflash\s+light\b/g, "flashlight");
   s = s.replace(/\bd\s+bug\b/g, "debug");
   s = s.replace(/\bde\s+bug\b/g, "debug");
   s = s.replace(/\bupar\s*wala\b/g, "upar wala");
@@ -444,7 +457,8 @@ function classify(rawInput) {
       return makeIntent("SETTINGS", { setting, action: "on" }, 0.94, norm);
     }
     if (
-      /\b(wifi|bluetooth|blutooth|mobile\s*data|hotspot|airplane|flight\s*mode|auto\s*rotate|dark\s*mode|location|gps|display|brightness|accessibility|assessibility|accesibility)\b/.test(clean) &&
+      (canonSet.has("bluetooth") || canonSet.has("hotspot") || canonSet.has("brightness") || canonSet.has("accessibility") ||
+        /\b(wifi|bluetooth|blutooth|blututh|blutoth|mobile\s*data|hotspot|airplane|flight\s*mode|auto\s*rotate|dark\s*mode|location|gps|display|brightness|accessibility|assessibility|accesibility)\b/.test(clean)) &&
       /\b(kholo|khol|open|settings|setting|on|off|chalu|band|karo|kar|toggle|badhao|kam)\b/.test(clean) &&
       !canonSet.has("gaana")
     ) {
@@ -452,13 +466,13 @@ function classify(rawInput) {
       if (clean.includes("wifi")) setting = "wifi";
       else if (canonSet.has("bluetooth") || clean.includes("bluetooth")) setting = "bluetooth";
       else if (clean.includes("mobile data")) setting = "mobile_data";
-      else if (clean.includes("hotspot")) setting = "hotspot";
+      else if (canonSet.has("hotspot") || clean.includes("hotspot")) setting = "hotspot";
       else if (clean.includes("airplane") || clean.includes("flight")) setting = "airplane";
       else if (clean.includes("rotate")) setting = "auto_rotate";
       else if (clean.includes("dark")) setting = "dark_mode";
       else if (clean.includes("location") || clean.includes("gps")) setting = "location";
-      else if (clean.includes("display") || clean.includes("brightness")) setting = "display";
-      else if (clean.includes("access")) setting = "accessibility";
+      else if (canonSet.has("brightness") || clean.includes("display") || clean.includes("brightness")) setting = "display";
+      else if (canonSet.has("accessibility") || clean.includes("access")) setting = "accessibility";
       let action = "open";
       if (/\b(off|band)\b/.test(clean)) action = "off";
       else if (/\b(on|chalu)\b/.test(clean)) action = "on";
@@ -479,18 +493,19 @@ function classify(rawInput) {
       const idx = clean.indexOf(" ko ");
       if (idx > 0) {
         const namePart = clean.slice(0, idx)
-          .replace(/\b(whatsapp|watsapp|whats\s*app|insta|instagram|par|pe|me|mein|bhai|yaar|sir|please|zara|ek)\b/g, " ")
-          .replace(/\b(ko|ka|ke|ki|message|massage|msg|dm|text|karo|kar|do|bhejo|bhej|send)\b/g, " ")
+          .replace(/\b(whatsapp|watsapp|whatsap|watsap|whatsp|vhatsapp|vhatsaep|watsp|whats\s*app|insta|instagram|instgram|instagrm|instagaram|par|pe|me|mein|bhai|yaar|sir|please|zara|ek)\b/g, " ")
+          .replace(/\b(ko|ka|ke|ki|message|massage|msage|masage|mesage|messege|messej|mesaj|msg|dm|text|karo|kar|do|bhejo|bhej|send)\b/g, " ")
           .replace(/\s+/g, " ").trim();
         if (namePart && !/\b(video|vidiyo|screen|skrin|gaana|gana|song|app|phone|wala|vala|kitab|book|english|hindi)\b/.test(namePart)) {
           const rest = clean.slice(idx + 4)
-            .replace(/\b(message|massage|msage|msg|dm|text|insta|instagram|whatsapp|watsapp|whats\s*app|par|pe|me|mein)\b/g, " ")
+            .replace(/\b(message|massage|msage|masage|mesage|messege|messej|mesaj|msg|dm|text|insta|instagram|instgram|instagrm|instagaram|whatsapp|watsapp|whatsap|watsap|whatsp|vhatsapp|vhatsaep|watsp|whats\s*app|par|pe|me|mein)\b/g, " ")
             .replace(/\s+/g, " ").trim();
           const hasBhiOrSame = /\b(bhi|wahi|wohi|vahi|vohi|same)\b/.test(rest)
             || /\b(wahi|wohi|same)\b/.test(clean.slice(0, idx));
           let body = rest
             .replace(/\s*\b(?:bh?e+j|vaj|vej|bhaj)\s*(?:do|de|dena|o|na)?\s*$/, "")
             .replace(/\s*\b(?:likh\s*do|likho|bol\s*do|bolo|send\s*(?:it|karo|kar\s*do)?|kar\s*do|karo)\s*$/, "")
+            .replace(/^(?:bhejo|bhej\s*do|bhej\s*de|bhej|bhaj|vaj|vej|send|karo|kar\s*do)\s+/, "")
             .replace(/^(?:karo|kar|do|bhejo|bhej|send)\s*$/, "")
             .replace(/\s+/g, " ").trim();
           const bodyNoReuse = body.replace(/\b(bhi|wahi|wohi|vahi|vohi|same)\b/g, " ").replace(/\s+/g, " ").trim();
@@ -626,10 +641,12 @@ function classify(rawInput) {
     if (/\b(previous|prev|pichla)\b.*\b(gaana|gana|song|music|video|track)\b/.test(clean) || /^(previous|prev|pichla\s+gaana|pichla\s+song)$/.test(clean)) {
       return makeIntent("MEDIA_CONTROL", { action: "prev" }, 0.95, norm);
     }
-    if (/^(pause|gaana\s+roko|gaana\s+pause(\s+karo)?|song\s+pause(\s+karo)?|music\s+pause(\s+karo)?|video\s+pause(\s+karo)?|pause\s+(song|gaana|music|video|karo)|gaana\s+band\s+karo|music\s+band\s+karo)$/.test(clean)) {
+    if (/^(pause|gaana\s+roko|gaana\s+pause(\s+karo)?|song\s+pause(\s+karo)?|music\s+pause(\s+karo)?|video\s+pause(\s+karo)?|pause\s+(song|gaana|music|video|karo)|gaana\s+band\s+karo|music\s+band\s+karo)$/.test(clean)
+      || /^(pause|gaana\s+roko|gaana\s+pause(\s+karo)?|video\s+pause(\s+karo)?|pause\s+(gaana|video|karo)|gaana\s+band\s+karo)$/.test(norm)) {
       return makeIntent("MEDIA_CONTROL", { action: "pause" }, 0.95, norm);
     }
-    if (/^(resume|gaana\s+resume(\s+karo)?|song\s+resume(\s+karo)?|music\s+resume(\s+karo)?|video\s+resume(\s+karo)?|resume\s+(song|gaana|music|video|karo))$/.test(clean)) {
+    if (/^(resume|gaana\s+resume(\s+karo)?|song\s+resume(\s+karo)?|music\s+resume(\s+karo)?|video\s+resume(\s+karo)?|resume\s+(song|gaana|music|video|karo))$/.test(clean)
+      || /^(resume|gaana\s+resume(\s+karo)?|video\s+resume(\s+karo)?|resume\s+(gaana|video|karo))$/.test(norm)) {
       return makeIntent("MEDIA_CONTROL", { action: "resume" }, 0.95, norm);
     }
   }
@@ -743,14 +760,41 @@ function classify(rawInput) {
   if (canonSet.has("battery") && !hasNegationOrConfusion(clean)) {
     return makeIntent("SMALL_TALK", { action: "battery" }, 0.92, norm);
   }
-  if (/\b(kya\s*kya\s*kar|kya\s*kar\s*sak|help|madad|features|kya\s*aata)\b/.test(clean)) {
-    return makeIntent("SMALL_TALK", { action: "help" }, 0.92, norm);
+  if (isCommandHelpQuery(clean)) {
+    return makeIntent("SMALL_TALK", { action: "help" }, 0.94, norm);
   }
 
   return makeIntent("UNKNOWN", {}, 0, norm);
 }
 
-  const api = { classify, normalize, devaToRoman, cleanRaw, canonicalToken, isSafeAppCandidate, levenshtein };
+  function isCommandHelpQuery(raw) {
+    const clean = cleanRaw(raw);
+    if (!clean) return false;
+    return /\b(kya\s*(?:kya\s*)?bol\s*sak(?:ta|ti|te)(?:\s*(?:hoon|hu|hun|hain|hai))?|kya\s*kya\s*kar(?:\w*)?|kya\s*kar\s*sak(?:ta|ti|te)?|commands?\s*(?:batao|dikhao|list)|all\s*commands|help|madad|features|kya\s*aata|kaam\s*kya)\b/.test(clean);
+  }
+
+  function commandCatalog() {
+    return [
+      { intentType: "PLAY_VISIBLE_ITEM", title: "📺 Screen Video & Feed", examples: ["dusra video chalao", "neeche wala video chalao", "options batao", "jo screen par dikh raha hai chalao"] },
+      { intentType: "PLAY_SONG", title: "🎵 Music & Songs", examples: ["Arijit Singh ka gaana chalao", "wahi gaana dobara chalao", "Spotify par romantic song chalao"] },
+      { intentType: "OPEN_APP", title: "📱 Apps Kholo", examples: ["Instagram kholo", "YouTube kholo", "WhatsApp kholo"] },
+      { intentType: "SEND_MESSAGE", title: "💬 Instagram & WhatsApp DM", examples: ["Riya ko message karo", "Riya ko hello bhej do", "Priya ko bhi bhej do", "WhatsApp par Rahul ko hi bhej do"] },
+      { intentType: "SEARCH_IN_APP", title: "🔍 App Ke Andar Search", examples: ["yahan search karo lofi beats", "andar Arijit search karo"] },
+      { intentType: "SCROLL", title: "📜 Scroll & Reels", examples: ["neeche scroll karo", "upar scroll karo", "agla reel"] },
+      { intentType: "MEDIA_CONTROL", title: "⏯️ Media Control", examples: ["gaana pause karo", "resume karo", "agla gaana", "skip ad"] },
+      { intentType: "TIMER_ALARM", title: "⏰ Timer & Alarm", examples: ["5 minute ka timer lagao", "subah 7 baje ka alarm lagao", "padhai mode"] },
+      { intentType: "CALL", title: "📞 Phone Calls", examples: ["Mummy ko call karo", "9876543210 par call karo"] },
+      { intentType: "SETTINGS", title: "⚙️ Phone Controls & Routines", examples: ["torch on karo", "volume 50 percent", "wifi settings kholo", "good night routine chalao"] },
+      { intentType: "CALC", title: "🧮 Calculator", examples: ["25 guna 4", "20 percent of 500"] },
+      { intentType: "NOTE", title: "📝 Notes & Yaad", examples: ["yaad rakho kal physics test hai", "mere notes batao"] },
+      { intentType: "REPEAT_ACTION", title: "🔁 Repeat & Context", examples: ["dobara chalao", "usko chalao"] },
+      { intentType: "RESET_CONTEXT", title: "🧹 Memory & Corrections", examples: ["sab bhool jao", "galtiyan batao", "galtiyan hatao"] },
+      { intentType: "STATUS", title: "🩺 Status & Diagnostics", examples: ["status", "debug"] },
+      { intentType: "SMALL_TALK", title: "💬 Baat-Cheet & Info", examples: ["hello mini", "time kya hua", "battery kitni hai", "joke sunao"] }
+    ];
+  }
+
+  const api = { classify, normalize, devaToRoman, cleanRaw, canonicalToken, isSafeAppCandidate, levenshtein, isCommandHelpQuery, commandCatalog };
   w.MiniNlu = api;
   if (typeof module !== "undefined" && module.exports) {
     module.exports = api;

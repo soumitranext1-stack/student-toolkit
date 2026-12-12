@@ -1,4 +1,4 @@
-# MiniNlu — Offline Hinglish NLU Examples & Expected Intents (180 Cases)
+# MiniNlu — Offline Hinglish NLU Examples & Expected Intents (230 Cases)
 
 > Verified automatically via `node --test mini-nlu.test.cjs` against the exact JS mirror of `MiniNlu.java`.
 > Covers all 17 intent types (`PLAY_VISIBLE_ITEM`, `PLAY_SONG`, `OPEN_APP`, `SEND_MESSAGE`, `SEARCH_IN_APP`, `SCROLL`, `MEDIA_CONTROL`, `TIMER_ALARM`, `CALL`, `SETTINGS`, `CALC`, `NOTE`, `SMALL_TALK`, `STATUS`, `RESET_CONTEXT`, `REPEAT_ACTION`, `UNKNOWN`), Devanagari->Roman, fuzzy spelling variants, long sentences, Step 3 conversation context references, and anti-false-positive safety rules.
@@ -222,4 +222,62 @@
 | 178 | `dobara karo` | `REPEAT_ACTION` | `target=last` |
 | 179 | `reset context` | `RESET_CONTEXT` | `` |
 | 180 | `sab bhool jao` | `RESET_CONTEXT` | `` |
+
+## 9. REAL STT MISTAKES & PHONETIC VARIANTS (50 Examples — Step 8 Final Audit)
+
+> Real Indian English / Hinglish speech-to-text errors (e.g. `pal pal` -> `ple`, `debug` -> `dibag`, `neeche` -> `niche`, `video` -> `vidiyo`, `Instagram` -> `insta gram`, `Riya` -> `reeya`, split app names, and phonetic spellings).
+
+| # | Spoken Hinglish Phrase (Real STT Output) | Expected Intent | Expected Slots |
+| --- | --- | --- | --- |
+| 181 | `ple gana chalao` | `PLAY_SONG` | `query=ple` |
+| 182 | `ple song laga do` | `PLAY_SONG` | `query=ple` |
+| 183 | `yutyub par ple gana chalao` | `PLAY_SONG` | `app=youtube,query=ple` |
+| 184 | `dibag` | `STATUS` | `` |
+| 185 | `dibag dikhao` | `STATUS` | `` |
+| 186 | `deebag` | `STATUS` | `` |
+| 187 | `stetas batao` | `STATUS` | `` |
+| 188 | `niche vala vidiyo chalao` | `PLAY_VISIBLE_ITEM` | `position=neeche` |
+| 189 | `nichey wala vedio chala do` | `PLAY_VISIBLE_ITEM` | `position=neeche` |
+| 190 | `vidiyo jo skrin par dikh raha hai chalao` | `PLAY_VISIBLE_ITEM` | `position=screen` |
+| 191 | `ooper wala vidio chalao` | `PLAY_VISIBLE_ITEM` | `position=upar` |
+| 192 | `pahla vedio laga do` | `PLAY_VISIBLE_ITEM` | `position=pehla` |
+| 193 | `doosra vidiyo chala de` | `PLAY_VISIBLE_ITEM` | `position=dusra` |
+| 194 | `tisra vdo chalao` | `PLAY_VISIBLE_ITEM` | `position=teesra` |
+| 195 | `chotha vidyo play karo` | `PLAY_VISIBLE_ITEM` | `position=chautha` |
+| 196 | `aakhri vidiyo chala do` | `PLAY_VISIBLE_ITEM` | `position=last` |
+| 197 | `insta gram kholo` | `OPEN_APP` | `app=instagram` |
+| 198 | `instagaram open karo` | `OPEN_APP` | `app=instagram` |
+| 199 | `insta gram par reeya ko msg bhejo hi` | `SEND_MESSAGE` | `platform=instagram,contact=reeya,text=hi` |
+| 200 | `reeya ko massage bhejo hello` | `SEND_MESSAGE` | `platform=instagram,contact=reeya,text=hello` |
+| 201 | `reeya ko insta gram par dm karo kaisi ho` | `SEND_MESSAGE` | `platform=instagram,contact=reeya,text=kaisi ho` |
+| 202 | `reeya ko messej bhej do` | `SEND_MESSAGE` | `platform=instagram,contact=reeya` |
+| 203 | `reeya ko bhi bhaj do` | `SEND_MESSAGE` | `platform=last,contact=reeya,reuse_last_text=true` |
+| 204 | `vhatsapp par reeya ko msage bhej do` | `SEND_MESSAGE` | `platform=whatsapp,contact=reeya` |
+| 205 | `what s app kholo` | `OPEN_APP` | `app=whatsapp` |
+| 206 | `you tube kholo` | `OPEN_APP` | `app=youtube` |
+| 207 | `utube vanced kholo` | `OPEN_APP` | `app=youtube vanced` |
+| 208 | `you tube vanished khol do` | `OPEN_APP` | `app=youtube vanced` |
+| 209 | `re vanished kholo` | `OPEN_APP` | `app=revanced` |
+| 210 | `spotifi par kesariya gana bajao` | `PLAY_SONG` | `app=spotify,query=kesariya` |
+| 211 | `snap chat kholo` | `OPEN_APP` | `app=snapchat` |
+| 212 | `tele gram kholo` | `OPEN_APP` | `app=telegram` |
+| 213 | `face book khol do` | `OPEN_APP` | `app=facebook` |
+| 214 | `pay tm kholo` | `OPEN_APP` | `app=paytm` |
+| 215 | `phone pe kholo` | `OPEN_APP` | `app=phonepe` |
+| 216 | `g pay kholo` | `OPEN_APP` | `app=gpay` |
+| 217 | `niche skrol karo` | `SCROLL` | `direction=down` |
+| 218 | `ooper scrol kar do` | `SCROLL` | `direction=up` |
+| 219 | `niche swaip karo` | `SCROLL` | `direction=down` |
+| 220 | `yahan sarch karo arijit singh` | `SEARCH_IN_APP` | `query=arijit singh` |
+| 221 | `5 minute ka taimar laga do` | `TIMER_ALARM` | `action=timer,number=5 minute` |
+| 222 | `subah 6 baje ka alaram lagao` | `TIMER_ALARM` | `action=alarm,number=6` |
+| 223 | `wai fai band karo` | `SETTINGS` | `setting=wifi,action=off` |
+| 224 | `blue tooth chalu karo` | `SETTINGS` | `setting=bluetooth,action=on` |
+| 225 | `blututh on karo` | `SETTINGS` | `setting=bluetooth,action=on` |
+| 226 | `tourch jala do` | `SETTINGS` | `setting=torch,action=on` |
+| 227 | `flash light band karo` | `SETTINGS` | `setting=torch,action=off` |
+| 228 | `volyum badhao` | `SETTINGS` | `setting=volume,action=up` |
+| 229 | `hot spot chalu karo` | `SETTINGS` | `setting=hotspot,action=on` |
+| 230 | `gana paws karo` | `MEDIA_CONTROL` | `action=pause` |
+
 
